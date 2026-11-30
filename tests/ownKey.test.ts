@@ -53,12 +53,11 @@ describe("chooseKey", () => {
         expect(chooseKey(null, { requireUserKey: true, hasServerKey: true })).toEqual({ ok: false, status: 403, reason: NEEDS_OWN_KEY });
     });
 
-    // enable once chooseKey's TODO is done
-    it.skip("falls back to the server's key when that is allowed and set", () => {
+    it("falls back to the server's key when that is allowed and set", () => {
         expect(chooseKey(null, { requireUserKey: false, hasServerKey: true })).toEqual({ ok: true });
     });
 
-    it.skip("refuses when there is no key anywhere", () => {
+    it("refuses when there is no key anywhere", () => {
         expect(chooseKey(null, { requireUserKey: false, hasServerKey: false })).toMatchObject({ ok: false, status: 503 });
     });
 });

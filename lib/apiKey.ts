@@ -36,9 +36,10 @@ export function readUserKey(req: Request): string | null | undefined {
 
 export function chooseKey(userKey: string | null, server: ServerKeys): KeyChoice {
     if (userKey) return { ok: true, userKey };
-    // TODO(human): decide what happens to a run without a user key. use server.requireUserKey and
-    // server.hasServerKey. until then every such run is refused, so the owner's key is never spent
-    return { ok: false, status: 403, reason: NEEDS_OWN_KEY };
+    // the policy is checked first: a required user key holds even when the server has a key of its own
+    if (server.requireUserKey) return { ok: false, status: 403, reason: NEEDS_OWN_KEY };
+    if (!server.hasServerKey) return { ok: false, status: 503, reason: NO_KEY_AT_ALL };
+    return { ok: true };
 }
 
 // removes the key from any text on its way to the browser or a log, in case an error message quotes it

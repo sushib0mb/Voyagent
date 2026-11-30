@@ -13,9 +13,9 @@ Cut from `main` at `ee1b61e`. Not merged or pushed.
 | Free demo | `/try`: a sample trip is checked, saved as the visitor's trip and opened. No Claude call. Past sample dates move forward by whole weeks. | `app/try`, `components/SampleTrips.tsx`, `lib/sampleDates.ts` |
 | For future sessions | `CLAUDE.md` | |
 
-## Unfinished: one TODO
+## Which key a run uses
 
-`chooseKey()` in `lib/apiKey.ts` has a `TODO(human)`. **Until it is written, every run without a user key is refused (403), even when `REQUIRE_USER_KEY` is off**, so the server's `ANTHROPIC_API_KEY` is not used. Two tests in `tests/ownKey.test.ts` are skipped until then.
+`chooseKey()` in `lib/apiKey.ts`: the user's key if sent; otherwise 403 when `REQUIRE_USER_KEY` is on, 503 when the server has no key, else the server's key.
 
 ## Behavior changes
 
