@@ -11,7 +11,7 @@ export default function Home() {
                 budget. When something does not fit, it says so and reschedules, and you can ask for changes in plain words.
             </p>
             <p>
-                <Link href="/trips/new">Start a trip</Link> · <Link href="/trips">See my trips</Link>
+                <Link href="/trips/new">Start a trip</Link> · <Link href="/try">Try a sample trip</Link> · <Link href="/trips">See my trips</Link>
             </p>
         </section>
     );

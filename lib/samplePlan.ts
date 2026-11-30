@@ -1,7 +1,7 @@
 import boston from "./samples/boston.json";
 import type { Draft, Intake, Place, Registry } from "./types";
 
-// fixed trips for the dev buttons, checked and routed like a real plan but never sent to claude
+// fixed trips for the public sample page and the dev buttons, checked and routed like a real plan but never sent to claude
 // place ids, coordinates and hours are real nominatim results
 // tokyo and paris are written by hand, files in samples/ are real agent runs saved with "dev: save as sample"
 
@@ -125,7 +125,7 @@ const TOKYO_DRAFT: Draft = {
             stops: [{ place_id: "n7626527973", start_after: "11:30", duration_min: 60, cost_per_person: 12, meal: "lunch" }],
         },
     ],
-    summary: "dev sample plan, no claude call: asakusa and skytree, ueno museums, then meiji jingu and shibuya from a shinjuku base",
+    summary: "Asakusa and Skytree, the Ueno museums, then Meiji Jingu and Shibuya from a Shinjuku base.",
 };
 
 const PARIS_INTAKE: Intake = {
@@ -222,7 +222,7 @@ const PARIS_DRAFT: Draft = {
             ],
         },
     ],
-    summary: "dev sample plan, no claude call: louvre, orsay, the eiffel tower and the marais from a gare de l'est base",
+    summary: "The Louvre, Orsay, the Eiffel Tower and the Marais from a Gare de l'Est base.",
 };
 
 export const SAMPLES: Sample[] = [
