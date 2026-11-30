@@ -1,3 +1,32 @@
+# Wave 2: MCP server (branch `claude/mcp-server`)
+
+Cut from `main` at `0f3f2c1`. Not merged or pushed. **Before testing, run `supabase/migrations/0002_agent_tokens.sql` in the Supabase SQL Editor.**
+
+| Area | Change | Where |
+|---|---|---|
+| Shared tools | The planner's schedule / choose meals / finalize tools moved into `PlanSession`, used by the built-in planner and MCP. No behavior change: the eval dry run gives identical plans. | `lib/planSession.ts`, `lib/planner.ts` |
+| Agent tokens | Personal tokens (`voy_...`), created and revoked on `/connect`, stored as sha-256 hashes, at most 10 per user, last use recorded. | `lib/agentTokens.ts`, `lib/store.ts`, `app/api/agent-tokens`, `components/AgentTokens.tsx` |
+| MCP endpoint | `/api/mcp`, stateless Streamable HTTP with JSON responses, bearer token auth, per-user limit (`agentLimiter`), slow tools also take a check slot. `maxDuration` 300 s. | `app/api/mcp/route.ts`, `lib/mcp/server.ts` |
+| Tools | list_trips, get_trip, create_trip, find_place, search_places, schedule_trip, choose_meals, finalize_trip, remove_stop, move_to_day, add_stop, check_trip; prompt `plan_trip`. | `lib/mcp/server.ts` |
+| Work in progress | Places found and the planning session are kept in `trips.work` between calls, without changing the plan's version. finalize_trip saves the plan and clears it. | migration 0002, `lib/store.ts` |
+| Live updates | The trip page listens to Supabase Realtime and reloads when the trip's version goes up elsewhere. A trip with no plan yet says so. | `lib/supabase/browser.ts` (`watchTrip`), `components/TripView.tsx` |
+
+Tests: `tests/mcp.test.ts` drives the server with a real MCP client over an in-memory transport (fake store, mocked map apis and checker).
+
+**Checked** over real HTTP with a real token (local production build, real map and transit apis, no Claude calls): token created on `/connect`; create_trip, find_place, schedule_trip, get_trip, finalize_trip (5 s), remove_stop and add_stop, each saving a new version; 401 without a token. finalize_trip now refuses while meal slots are empty, after a test run saved placeholder meals that failed the check.
+
+**Live updates do not work yet.** Supabase sends trip change events to a server-key subscriber without a row filter (the large columns are dropped, `id` and `version` arrive), but nothing with an `id=eq.` filter, and the browser page has not received any events, even after switching to filtering in the browser. Next suspects: Realtime authorization for the signed-in guest (row level security on `trips`) or the browser client's realtime token. Until then the page shows an agent's change on reload, and an autosave over it gets the usual 409 "reload latest".
+
+**Claude Desktop works** (Windows, Microsoft Store install, through `mcp-remote`): it planned a trip that showed up on `/trips`. What it took:
+- This install reads `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`, not `%APPDATA%\Claude\...`; Settings → Developer → Edit Config is the reliable way to find it.
+- The token must be in the server entry's `env` block, as the Connect page shows: Desktop does not pass the user's own environment variables to `mcp-remote`. Without a token, `mcp-remote` falls back to OAuth and fails with a 404.
+- Start the app before Desktop, or reconnect Voyagent from Settings → Developer; otherwise it fails with "fetch failed".
+- Closing the Desktop window does not quit it; quit from the tray icon.
+
+**Not checked yet:** MCP Inspector, Claude Code, Codex, a manual edit's opening-hours effect (removing a stop can move the next one before its opening time; the checker flags it, nothing re-arranges it).
+
+---
+
 # Wave 1: accounts and access (branch `claude/accounts-access-8c2512`)
 
 Cut from `main` at `ee1b61e`. Not merged or pushed.

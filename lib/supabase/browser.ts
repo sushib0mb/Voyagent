@@ -2,8 +2,9 @@ import { createClient, type AuthError, type SupabaseClient } from "@supabase/sup
 import { accountOf, authMessage, type Account } from "../account";
 import { forgetKey } from "../browserKey";
 
-// the browser's supabase client, with the public (anon / publishable) key only. it is used for one thing:
-// signing the visitor in, so the server can tell whose trips are whose. a visitor starts as an anonymous user
+// the browser's supabase client, with the public (anon / publishable) key only. it is used for two things:
+// signing the visitor in, so the server can tell whose trips are whose, and hearing when one of their trips
+// changes (watchTrip). a visitor starts as an anonymous user
 // and can link an email to keep the same user, and so the same trips, on other devices. all trip reads and
 // writes go through the app's own /api/trips routes with that sign-in's access token
 
@@ -48,6 +49,35 @@ export async function authedFetch(input: string, init: RequestInit = {}): Promis
     headers.set("Authorization", `Bearer ${token}`);
     if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     return fetch(input, { ...init, headers });
+}
+
+// calls back with the trip's new version whenever it is saved anywhere, e.g. by the user's agent over MCP.
+// row level security lets only the trip's owner hear about it. returns the unsubscribe function
+export function watchTrip(id: string, onVersion: (version: number) => void): () => void {
+    const db = supabaseBrowser();
+    let channel: ReturnType<SupabaseClient["channel"]> | undefined;
+    let stopped = false;
+    // the realtime connection must carry the user's token, or row level security hides every change
+    void ensureSession().then((token) => {
+        if (stopped) return;
+        void db.realtime.setAuth(token);
+        channel = db
+            .channel(`trip-${id}`)
+            // all of the user's trips, picked out here: a server-side id filter delivered nothing in testing,
+            // and large rows arrive without their big columns, but id and version are always there
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips" }, (change) => {
+                const row = change.new as { id?: unknown; version?: unknown };
+                if (row.id === id && typeof row.version === "number") onVersion(row.version);
+            })
+            .subscribe((status, err) => {
+                // the page still works without live updates; say why they are off
+                if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.warn(`live updates are off for this trip: ${status}${err ? ` ${err.message}` : ""}`);
+            });
+    });
+    return () => {
+        stopped = true;
+        if (channel) void db.removeChannel(channel);
+    };
 }
 
 // ---- accounts ---------------------------------------------------------------------------------------------

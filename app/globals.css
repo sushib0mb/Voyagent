@@ -135,3 +135,11 @@ body {
     align-items: baseline;
     margin-left: auto;
 }
+
+/* setup snippets on the Connect page: long tokens and commands wrap instead of widening the page */
+.token-created pre {
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: #f4f4f4;
+    padding: 0.5rem;
+}

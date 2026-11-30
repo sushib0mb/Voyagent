@@ -29,12 +29,14 @@ The planning pipeline, in order:
 - `lib/apiKey.ts`: whose Anthropic key a run uses (the user's own, or the server's unless `REQUIRE_USER_KEY`).
 - `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, linking an email, sign in and out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
+- `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
+- `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
 
 ## Pages (`app/`)
 
 `/` landing, `/try` free sample trips, `/account` sign-in and API key, `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
-`/connect` placeholder for the planned MCP server, `/dev` development-only tools (404 in production).
+`/connect` agent tokens and setup for the MCP server, `/dev` development-only tools (404 in production).
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
 `TripView.tsx`, `TripMap.tsx`, `Itinerary.tsx`. Styling is deliberately minimal.

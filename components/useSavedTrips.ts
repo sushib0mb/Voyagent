@@ -114,6 +114,13 @@ export function useSavedTrips() {
         return trip;
     }, []);
 
+    // whether a version heard from elsewhere is newer than what this page last loaded or saved; waits for this
+    // page's own saves first, so hearing about them never counts as someone else's change
+    const isNewer = useCallback(async (id: string, version: number) => {
+        await queue.current;
+        return slot.current.id === id && version > slot.current.version;
+    }, []);
+
     const remove = useCallback(
         async (id: string) => {
             await queue.current;
@@ -125,5 +132,5 @@ export function useSavedTrips() {
         [refresh, startNew],
     );
 
-    return { available: savingAvailable, trips, currentId, status, save, startNew, open, remove };
+    return { available: savingAvailable, trips, currentId, status, save, startNew, open, remove, isNewer };
 }

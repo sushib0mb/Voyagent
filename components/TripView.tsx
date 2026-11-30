@@ -7,6 +7,7 @@ import Itinerary from "@/components/Itinerary";
 import type { Focus } from "@/components/TripMap";
 import { checkPlan, devPlanner, failureText, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { watchTrip } from "@/lib/supabase/browser";
 import type { Draft } from "@/lib/types";
 
 // the map needs the browser
@@ -28,7 +29,9 @@ export default function TripView({ id, initial }: Props) {
     // the replan in progress, so it can be stopped before it spends more tokens
     const [running, setRunning] = useState<AbortController | null>(null);
     const saved = useSavedTrips();
-    const { open } = saved;
+    const { open, isNewer } = saved;
+    // set when the trip was changed somewhere else, e.g. by the user's agent, and reloaded here
+    const [liveNote, setLiveNote] = useState<string | null>(null);
 
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
     const fail = (e: unknown) => addLog(failureText(e));
@@ -56,6 +59,30 @@ export default function TripView({ id, initial }: Props) {
             live = false;
         };
     }, [id, open, saved.available]);
+
+    // an edit saved anywhere else, such as by the user's agent over MCP, shows up here without a reload
+    useEffect(() => {
+        if (!id || !saved.available) return;
+        let live = true;
+        const stop = watchTrip(id, (version) => {
+            void isNewer(id, version).then((newer) => {
+                if (!newer || !live) return;
+                open(id)
+                    .then((trip) => {
+                        if (!live) return;
+                        setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                        setDay((d) => (d !== null && d < trip.evaluation.days.length ? d : null));
+                        setFocus(null);
+                        setLiveNote(`updated from elsewhere at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+                    })
+                    .catch(() => {});
+            });
+        });
+        return () => {
+            live = false;
+            stop();
+        };
+    }, [id, open, isNewer, saved.available]);
 
     // shows a changed plan with the whole trip in view, and saves it over this trip
     function setPlan(next: Plan) {
@@ -115,44 +142,51 @@ export default function TripView({ id, initial }: Props) {
                     </button>
                 )}
             </p>
-            <p>{plan.draft.summary}</p>
-            <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
-            <form
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (instruction.trim()) replan(plan);
-                }}
-            >
-                <input size={60} placeholder="ask for a change, e.g. swap day 2 and 3, add a park on day 1" value={instruction} onChange={(e) => setInstruction(e.target.value)} />{" "}
-                <button type="submit" disabled={busy}>
-                    replan
-                </button>{" "}
-                {running && (
-                    <button type="button" onClick={() => running.abort()}>
-                        stop planning
-                    </button>
-                )}
-            </form>
-            {log.length > 0 && (
-                // stays scrolled to the newest line
-                <pre ref={(el) => el?.scrollTo(0, el.scrollHeight)} style={{ maxHeight: 160, overflow: "auto" }}>
-                    {log.join("\n")}
-                </pre>
+            {liveNote && <p role="status">{liveNote}</p>}
+            {plan.draft.days.length === 0 ? (
+                <p>No plan yet. If your agent is planning this trip, it appears here as soon as the agent finalizes it.</p>
+            ) : (
+                <>
+                    <p>{plan.draft.summary}</p>
+                    <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (instruction.trim()) replan(plan);
+                        }}
+                    >
+                        <input size={60} placeholder="ask for a change, e.g. swap day 2 and 3, add a park on day 1" value={instruction} onChange={(e) => setInstruction(e.target.value)} />{" "}
+                        <button type="submit" disabled={busy}>
+                            replan
+                        </button>{" "}
+                        {running && (
+                            <button type="button" onClick={() => running.abort()}>
+                                stop planning
+                            </button>
+                        )}
+                    </form>
+                    {log.length > 0 && (
+                        // stays scrolled to the newest line
+                        <pre ref={(el) => el?.scrollTo(0, el.scrollHeight)} style={{ maxHeight: 160, overflow: "auto" }}>
+                            {log.join("\n")}
+                        </pre>
+                    )}
+                    <Itinerary
+                        reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
+                        evaluation={plan.evaluation}
+                        registry={plan.registry}
+                        currency={plan.intake.currency}
+                        busy={busy}
+                        onRemove={removeStop}
+                        focus={focus}
+                        onFocus={(f) => {
+                            // a step picked in the list shows on the map; switch to its day when one other day is shown
+                            if (f && day !== null && day !== f.day) setDay(f.day);
+                            setFocus(f);
+                        }}
+                    />
+                </>
             )}
-            <Itinerary
-                reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
-                evaluation={plan.evaluation}
-                registry={plan.registry}
-                currency={plan.intake.currency}
-                busy={busy}
-                onRemove={removeStop}
-                focus={focus}
-                onFocus={(f) => {
-                    // a step picked in the list shows on the map; switch to its day when one other day is shown
-                    if (f && day !== null && day !== f.day) setDay(f.day);
-                    setFocus(f);
-                }}
-            />
         </section>
     );
 }

@@ -1,30 +1,19 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { callModel, knownPlaces, modelClient, placeLine, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
-import { haversineKm, searchPlaces } from "./geo";
-import { mealMisfit, schedule, type MealSlotInfo, type ScheduleResult } from "./scheduler";
-import { DINNER, LUNCH } from "./rules";
-import { addDays, minToHhmm } from "./time";
-import type { Draft, Intake, Place, Prior, Registry, Shortlist, ShortlistItem, StreamEvent } from "./types";
-import { verify, type Verified } from "./verify";
+import { DEFAULT_LIMITS, notableNearby, PlanSession } from "./planSession";
+import { addDays } from "./time";
+import type { Draft, Intake, Prior, Registry, StreamEvent } from "./types";
 
 // the agent chooses what is worth doing, the scheduler arranges it, then the agent picks restaurants for the
-// meal slots the scheduler left, using web search for quality, and real transit verifies the plan once
+// meal slots the scheduler left, using web search for quality, and real transit verifies the plan once.
+// the planning tools themselves are in lib/planSession.ts, shared with agents connected over MCP
 
-const MAX_SCHEDULES = 4;
-const MAX_MEAL_ROUNDS = 3;
-const MAX_FINALIZES = 2;
+const MAX_SCHEDULES = DEFAULT_LIMITS.schedules;
 const MAX_TURNS = 40;
 // web searches per run. a fixed number keeps the tool list identical across trips, so the prompt cache that
 // starts with it can be shared; search results are the largest thing the conversation carries
 const WEB_SEARCHES = 6;
-// nearby open restaurants listed per meal slot, and how far around the slot to look
-const CANDIDATES_PER_SLOT = 6;
-const CANDIDATE_RADIUS_M = 700;
-// notable sights looked up before the agent starts, so it needs fewer search turns
-const NOTABLE_KEYWORDS = ["attraction", "museum"];
-const NOTABLE_RADIUS_M = 6000;
-const MAX_NOTABLE = 25;
 
 const SYSTEM = `You are the planning agent inside a trip planner. You decide what is worth doing and where to eat; the app's scheduler decides days, order and times.
 
@@ -44,46 +33,6 @@ Shortlist rules:
 - Write everything in English. When a place's name is in another script, set name_en to its common English name or a romanization, for example "Ueno Seiyoken".
 - ARR and DEP are the airports; the app adds airport transfers. Never put airports in the shortlist.
 - If no hotel is given, pick a well-connected central place from your results as the base.`;
-
-const ItemSchema = z.object({
-    place_id: z.string(),
-    priority: z.enum(["must", "nice"]),
-    duration_min: z.number().min(5).max(600),
-    cost_per_person: z.number().min(0),
-    meal: z.enum(["lunch", "dinner"]).optional(),
-    name_en: z.string().optional(),
-    note: z.string().optional(),
-    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    time: z.enum(["morning", "afternoon", "evening"]).optional(),
-    start_after: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-});
-const ShortlistSchema = z.object({
-    hotel_place_id: z.string(),
-    local_costs: z.object({
-        transit_fare: z.number().min(0),
-        taxi_base: z.number().min(0),
-        taxi_per_km: z.number().min(0),
-        fuel_per_km: z.number().min(0),
-        parking_per_stop: z.number().min(0),
-    }),
-    items: z.array(ItemSchema).min(1),
-    together: z.array(z.array(z.string()).min(2)).optional(),
-    apart: z.array(z.array(z.string()).min(2)).optional(),
-    summary: z.string(),
-});
-const MealsSchema = z.object({
-    choices: z
-        .array(
-            z.object({
-                slot: z.string(),
-                place_id: z.string(),
-                cost_per_person: z.number().min(0),
-                name_en: z.string().optional(),
-                note: z.string().optional(),
-            }),
-        )
-        .min(1),
-});
 
 const groups = { type: "array", items: { type: "array", items: { type: "string" } } };
 
@@ -171,62 +120,6 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
     },
 ];
 
-const mealLength = (slot: MealSlotInfo) => (slot.kind === "lunch" ? LUNCH.length : DINNER.length);
-const RESTAURANT = /amenity=(restaurant|cafe|pub|food_court)/;
-
-// restaurants near each open meal slot that are open then, added to the registry so the agent can pick them by id
-async function mealCandidates(result: ScheduleResult, registry: Registry, log: (m: string) => void) {
-    const lines: string[] = [];
-    for (const slot of result.slots) {
-        const where = slot.from.id === slot.to.id ? slot.from.name : `${slot.from.name}, then ${slot.to.name}`;
-        if (slot.chosen) {
-            lines.push(`[${slot.key}] ~${minToHhmm(slot.at)} near ${where}: ${slot.chosen}`);
-            continue;
-        }
-        log(`finding restaurants for ${slot.key}`);
-        const hits = await searchPlaces(slot.center, "restaurant", CANDIDATE_RADIUS_M).catch(() => []);
-        const near = hits
-            .filter((p) => RESTAURANT.test(p.kind) || (slot.kind === "lunch" && p.kind === "amenity=fast_food"))
-            .filter((p) => mealMisfit(slot, p) === null)
-            .slice(0, CANDIDATES_PER_SLOT);
-        for (const p of near) registry[p.id] ??= p;
-        lines.push(`[${slot.key}] ~${minToHhmm(slot.at)}, ${mealLength(slot)} min, near ${where}; nearby and open:`);
-        lines.push(...(near.length ? near.map((p) => `    ${placeLine(p)} | ${Math.round(haversineKm(slot.center, p) * 1000)} m`) : ["    none listed; find one with web_search and geocode"]));
-    }
-    return `meal slots, choose with choose_meals:\n${lines.join("\n")}`;
-}
-
-// well-known sights around the destination from the map data (places with a wikipedia or wikidata link),
-// so the agent can shortlist the obvious highlights without spending turns finding them
-async function notableNearby(center: Place, registry: Registry, log: (m: string) => void): Promise<Place[]> {
-    log("looking up notable sights nearby");
-    const found = new Map<string, Place>();
-    for (const keyword of NOTABLE_KEYWORDS) {
-        const hits = await searchPlaces(center, keyword, NOTABLE_RADIUS_M).catch(() => []);
-        for (const p of hits) if (p.notable && !found.has(p.id)) found.set(p.id, p);
-    }
-    const list = [...found.values()].slice(0, MAX_NOTABLE);
-    for (const p of list) registry[p.id] ??= p;
-    return list;
-}
-
-// what the agent reads after the real check: problems, then each day as it will be shown
-function describeFinal(v: Verified, registry: Registry) {
-    const lines: string[] = [];
-    const errors = v.evaluation.issues.filter((i) => i.level === "error");
-    const warnings = v.evaluation.issues.filter((i) => i.level === "warning");
-    lines.push(`errors: ${errors.length}`, ...errors.map((e) => `  [${e.code}] ${e.day ?? ""} ${e.message}`));
-    lines.push(`warnings: ${warnings.length}`, ...warnings.map((w) => `  [${w.code}] ${w.day ?? ""} ${w.message}`));
-    if (v.adjustments.length) lines.push("automatic fixes and notes:", ...v.adjustments.map((a) => `  ${a}`));
-    for (const d of v.evaluation.days) {
-        const last = d.legs[d.legs.length - 1];
-        const stops = d.stops.map((s) => `${minToHhmm(s.startMin)} ${s.name}${s.meal ? ` (${s.meal})` : ""}`).join(", ");
-        lines.push(`${d.date}: ${stops || "no stops"}${last ? `; ends ${minToHhmm(last.arriveMin)} at ${registry[last.toId]?.name ?? last.toId}` : ""}`);
-    }
-    const t = v.evaluation.totals;
-    lines.push(`total ${Math.round(t.total)} of budget ${t.budget}`);
-    return lines.join("\n");
-}
 
 // the previous plan in a form the agent can rebuild a shortlist from
 function describePrior(draft: Draft, registry: Registry) {
@@ -241,6 +134,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
     const registry: Registry = prior ? { ...prior.registry } : await prepareRegistry(intake, log);
     const lastDate = addDays(intake.startDate, intake.nights);
     const usage = new UsageTotals();
+    const session = new PlanSession(intake, registry, { log, signal, previous: prior?.draft });
 
     let userText = `Trip request (dates ${intake.startDate} to ${lastDate}, ${intake.nights} nights):\n${JSON.stringify(intake, null, 2)}\n\nKnown places (id | name | kind | area | lat,lon | hours):\n${knownPlaces(registry, prior?.draft)}`;
     if (prior) {
@@ -253,21 +147,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
     }
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: userText }];
 
-    let list: Shortlist | undefined;
-    let scheduled: ScheduleResult | undefined;
-    let final: Verified | undefined;
-    // restaurants chosen per meal slot, kept across later schedule rounds
-    const meals = new Map<string, ShortlistItem>();
-    let schedules = 0;
-    let mealRounds = 0;
-    let finalizes = 0;
     let reply = "";
-
-    const rescheduled = async () => {
-        scheduled = await schedule(intake, list!, registry, { previous: scheduled?.draft ?? prior?.draft, fixedMeals: meals });
-        log(`scheduled: ${scheduled.dropped.length} dropped, ${scheduled.problems.length} problems`);
-        return `${scheduled.report}\n\n${await mealCandidates(scheduled, registry, log)}`;
-    };
 
     try {
         for (let turn = 0; turn < MAX_TURNS; turn++) {
@@ -296,48 +176,11 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
                 try {
                     const searched = await runSearch(call, registry, log);
                     if (searched) out = searched;
-                    else if (call.name === "schedule_trip") {
-                        if (schedules >= MAX_SCHEDULES) out = { text: "No more schedule_trip calls are allowed. Choose meals, then call finalize_trip.", error: true };
-                        else {
-                            list = ShortlistSchema.parse(call.input) as Shortlist;
-                            schedules++;
-                            log(`scheduling ${list.items.length} places (round ${schedules})`);
-                            out = { text: `${await rescheduled()}\n\nschedule_trip calls left: ${MAX_SCHEDULES - schedules}`, error: false };
-                        }
-                    } else if (call.name === "choose_meals") {
-                        if (!scheduled || !list) out = { text: "Call schedule_trip first.", error: true };
-                        else if (mealRounds >= MAX_MEAL_ROUNDS) out = { text: "No more choose_meals calls are allowed. Call finalize_trip now.", error: true };
-                        else {
-                            mealRounds++;
-                            const input = MealsSchema.parse(call.input);
-                            const rejected: string[] = [];
-                            const slots = new Map(scheduled.slots.map((s) => [s.key, s]));
-                            for (const c of input.choices) {
-                                const slot = slots.get(c.slot);
-                                const p = registry[c.place_id];
-                                // only picks for slots that still exist count; an old pick for a slot that moved away
-                                // must not block the same restaurant elsewhere
-                                const usedElsewhere = [...meals].some(([key, m]) => key !== c.slot && slots.has(key) && m.place_id === c.place_id);
-                                const misfit = slot && p ? mealMisfit(slot, p) : null;
-                                if (!slot) rejected.push(`${c.slot}: no such meal slot in the latest schedule`);
-                                else if (!p) rejected.push(`${c.slot}: unknown place id ${c.place_id}; geocode it first`);
-                                else if (misfit) rejected.push(`${c.slot}: ${misfit}`);
-                                else if (usedElsewhere) rejected.push(`${c.slot}: ${p.name} is already used for another meal`);
-                                else meals.set(c.slot, { place_id: c.place_id, priority: "nice", duration_min: mealLength(slot), cost_per_person: c.cost_per_person, meal: slot.kind, name_en: c.name_en, note: c.note });
-                            }
-                            log(`meals chosen: ${input.choices.length - rejected.length} of ${input.choices.length}`);
-                            const report = await rescheduled();
-                            out = { text: `${rejected.length ? `rejected:\n${rejected.map((r) => `  ${r}`).join("\n")}\n\n` : ""}${report}\n\nchoose_meals calls left: ${MAX_MEAL_ROUNDS - mealRounds}`, error: false };
-                        }
-                    } else if (call.name === "finalize_trip") {
-                        if (!scheduled || !list) out = { text: "Call schedule_trip first.", error: true };
-                        else if (finalizes >= MAX_FINALIZES) out = { text: "No more finalize_trip calls are allowed. Write your summary for the traveler now.", error: true };
-                        else {
-                            finalizes++;
-                            log("checking the schedule with real transit");
-                            final = await verify(intake, list, scheduled.draft, registry, { log, meals, signal });
-                            out = { text: `${describeFinal(final, registry)}\n\nNow reply with 2-3 sentences for the traveler about this final plan.`, error: false };
-                        }
+                    else if (call.name === "schedule_trip") out = await session.scheduleTrip(call.input);
+                    else if (call.name === "choose_meals") out = await session.chooseMeals(call.input);
+                    else if (call.name === "finalize_trip") {
+                        out = await session.finalizeTrip();
+                        if (!out.error) out = { text: `${out.text}\n\nNow reply with 2-3 sentences for the traveler about this final plan.`, error: false };
                     } else out = { text: `unknown tool ${call.name}`, error: true };
                 } catch (e) {
                     // a cancelled run stops here instead of telling the model about it
@@ -355,12 +198,9 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
     }
 
     // the agent may stop without finalizing, the last schedule is still checked before it is shown
-    if (!final && scheduled && list) {
-        log("checking the last schedule with real transit");
-        final = await verify(intake, list, scheduled.draft, registry, { log, meals, signal });
-    }
+    const final = await session.result();
     if (!final) throw new Error("the agent never scheduled a plan");
     for (const a of final.adjustments) log(a);
-    const summary = (finalizes > 0 && reply) || list?.summary || "";
+    const summary = (session.finalizes > 0 && reply) || session.list?.summary || "";
     emit({ type: "result", draft: { ...final.draft, summary }, evaluation: final.evaluation, registry });
 }

@@ -106,9 +106,9 @@ const defaultTitle = (intake: Intake) => `${intake.destination.trim() || "Trip"}
 
 // a database failure as an ApiError; the details go to the server log, not to the visitor
 function dbError(error: PostgrestError): ApiError {
-    // the tables were never created: point at the fix
-    if (error.code === "42P01" || error.code === "PGRST205") {
-        return new ApiError(503, "the trips table does not exist yet; run supabase/migrations/0001_trips_and_expenses.sql in the Supabase SQL Editor");
+    // a table or column was never created: point at the fix
+    if (error.code === "42P01" || error.code === "PGRST205" || error.code === "42703" || error.code === "PGRST204") {
+        return new ApiError(503, "the database is not up to date; run the files in supabase/migrations, in order, in the Supabase SQL Editor");
     }
     console.error("supabase:", error.code, error.message);
     return new ApiError(500, "the database could not save or load the trip");
@@ -120,6 +120,7 @@ const saved = (row: { id: string; version: number; updated_at: string }): SavedV
 
 export function createStore(db: SupabaseClient) {
     const trips = () => db.from("trips");
+    const tokens = () => db.from("agent_tokens");
 
     return {
         async list(userId: string): Promise<TripSummary[]> {
@@ -182,8 +183,88 @@ export function createStore(db: SupabaseClient) {
             if (error) throw dbError(error);
             if (!data?.length) throw notFound();
         },
+
+        // ---- an agent's planning work in progress, kept on the trip between tool calls ----
+
+        async getWork(userId: string, id: string): Promise<unknown> {
+            if (!UUID.test(id)) throw notFound();
+            const { data, error } = await trips().select("work").eq("user_id", userId).eq("id", id).maybeSingle();
+            if (error) throw dbError(error);
+            if (!data) throw notFound();
+            return (data as { work: unknown }).work ?? null;
+        },
+
+        // the work is the agent's scratch space: saving it does not change the plan or its version, so it never
+        // conflicts with the website's saves. null clears it
+        async saveWork(userId: string, id: string, work: unknown): Promise<void> {
+            if (!UUID.test(id)) throw notFound();
+            if (work !== null && JSON.stringify(work).length > MAX_TRIP_BYTES) throw new ApiError(413, "the planning work for this trip is too large");
+            const { data, error } = await trips().update({ work }).eq("user_id", userId).eq("id", id).select("id");
+            if (error) throw dbError(error);
+            if (!data?.length) throw notFound();
+        },
+
+        // ---- agent tokens: only their hash is stored ----
+
+        async listTokens(userId: string): Promise<AgentToken[]> {
+            const { data, error } = await tokens().select(TOKEN_FIELDS).eq("user_id", userId).is("revoked_at", null).order("created_at", { ascending: false });
+            if (error) throw dbError(error);
+            return (data as TokenRow[]).map(tokenOut);
+        },
+
+        async createToken(userId: string, name: string, hash: string, prefix: string): Promise<AgentToken> {
+            const { count, error: counting } = await tokens().select("id", { count: "exact", head: true }).eq("user_id", userId).is("revoked_at", null);
+            if (counting) throw dbError(counting);
+            if ((count ?? 0) >= MAX_TOKENS) throw new ApiError(409, `you already have ${MAX_TOKENS} agent tokens; revoke one first`);
+            const { data, error } = await tokens().insert({ user_id: userId, name, token_hash: hash, prefix }).select(TOKEN_FIELDS).single();
+            if (error) throw dbError(error);
+            return tokenOut(data as TokenRow);
+        },
+
+        async revokeToken(userId: string, id: string): Promise<void> {
+            if (!UUID.test(id)) throw notFound();
+            const { data, error } = await tokens().update({ revoked_at: new Date().toISOString() }).eq("user_id", userId).eq("id", id).is("revoked_at", null).select("id");
+            if (error) throw dbError(error);
+            if (!data?.length) throw new ApiError(404, "no such token");
+        },
+
+        // the user a token belongs to, or null for an unknown or revoked one. the one query not filtered by a
+        // user: finding out who is asking is its purpose, and it matches only on the hash of a secret
+        async tokenUser(hash: string): Promise<string | null> {
+            const { data, error } = await tokens().select("id, user_id").eq("token_hash", hash).is("revoked_at", null).maybeSingle();
+            if (error) throw dbError(error);
+            if (!data) return null;
+            const row = data as { id: string; user_id: string };
+            // when it was last used, for the /connect page; a failure here must not block the request
+            void tokens().update({ last_used_at: new Date().toISOString() }).eq("id", row.id).then(({ error: e }) => e && console.error("supabase:", e.code, e.message));
+            return row.user_id;
+        },
     };
 }
+
+// ---- agent tokens -----------------------------------------------------------------------------------------
+
+export const MAX_TOKENS = 10;
+
+export interface AgentToken {
+    id: string;
+    name: string;
+    prefix: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+}
+
+interface TokenRow {
+    id: string;
+    name: string;
+    prefix: string;
+    created_at: string;
+    last_used_at: string | null;
+}
+
+const TOKEN_FIELDS = "id, name, prefix, created_at, last_used_at";
+
+const tokenOut = (r: TokenRow): AgentToken => ({ id: r.id, name: r.name, prefix: r.prefix, createdAt: r.created_at, lastUsedAt: r.last_used_at });
 
 export type Store = ReturnType<typeof createStore>;
 
