@@ -5,6 +5,7 @@ import { useState } from "react";
 import Itinerary from "@/components/Itinerary";
 import TripForm from "@/components/TripForm";
 import type { Focus } from "@/components/TripMap";
+import { useSavedTrips, type SaveStatus } from "@/components/useSavedTrips";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Intake, Registry, StreamEvent } from "@/lib/types";
 
@@ -31,10 +32,35 @@ const DEFAULT_INTAKE: Intake = {
     interests: "temples, museums, ramen",
 };
 
+// a plan and the trip request it was made for, which can differ from what the form holds by now
 interface Plan {
+    intake: Intake;
     draft: Draft;
     evaluation: Evaluation;
     registry: Registry;
+}
+
+// what /api/plan takes
+interface PlanRequest {
+    intake: Intake;
+    planner: "scheduler" | "agent";
+    prior?: Omit<Plan, "intake"> & { instruction: string };
+}
+
+function statusText(s: SaveStatus) {
+    switch (s.kind) {
+        case "off":
+            return "saving is off: Supabase is not configured on this server";
+        case "idle":
+            return "plans are saved automatically";
+        case "saving":
+            return "saving...";
+        case "saved":
+            return `saved ${s.at}`;
+        case "conflict":
+        case "error":
+            return s.message;
+    }
 }
 
 // a failed request's own message, e.g. the rate limit, instead of a json parse error
@@ -57,6 +83,7 @@ export default function Home() {
     const [focus, setFocus] = useState<Focus | null>(null);
     // the plan run in progress, so it can be stopped before it spends more tokens
     const [running, setRunning] = useState<AbortController | null>(null);
+    const saved = useSavedTrips();
 
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
     const fail = (e: unknown) => {
@@ -64,15 +91,16 @@ export default function Home() {
         else addLog("error: " + (e instanceof Error ? e.message : String(e)));
     };
 
-    // a new plan starts with the whole trip in view
-    function setPlan(next: Plan) {
+    // shows a plan with the whole trip in view, and saves it unless it was just loaded from the saved trips
+    function setPlan(next: Plan, save = true) {
         setPlanState(next);
         setFocus(null);
         setDay((d) => (d !== null && d < next.evaluation.days.length ? d : null));
+        if (save) saved.save(next);
     }
 
     // reads the agent's newline-delimited json event stream
-    async function streamPlan(body: object, signal: AbortSignal) {
+    async function streamPlan(body: PlanRequest, signal: AbortSignal) {
         setLog([]);
         const res = await fetch("/api/plan", { method: "POST", body: JSON.stringify(body), signal });
         if (!res.ok || !res.body) {
@@ -93,12 +121,12 @@ export default function Home() {
                 const e = JSON.parse(line) as StreamEvent;
                 if (e.type === "log") addLog(e.msg);
                 else if (e.type === "error") addLog("error: " + e.msg);
-                else setPlan({ draft: e.draft, evaluation: e.evaluation, registry: e.registry });
+                else setPlan({ intake: body.intake, draft: e.draft, evaluation: e.evaluation, registry: e.registry });
             }
         }
     }
 
-    function run(body: object) {
+    function run(body: PlanRequest) {
         const controller = new AbortController();
         setRunning(controller);
         setBusy(true);
@@ -111,11 +139,11 @@ export default function Home() {
     }
 
     // re-routes and re-checks a changed plan without calling the model
-    function check(draft: Draft, registry: Registry, forIntake: Intake = intake) {
+    function check(forIntake: Intake, draft: Draft, registry: Registry) {
         setBusy(true);
         fetch("/api/check", { method: "POST", body: JSON.stringify({ intake: forIntake, draft, registry }) })
             .then((r) => readJson<{ evaluation: Evaluation }>(r))
-            .then((data) => setPlan({ draft, evaluation: data.evaluation, registry }))
+            .then((data) => setPlan({ intake: forIntake, draft, evaluation: data.evaluation, registry }))
             .catch(fail)
             .finally(() => setBusy(false));
     }
@@ -127,14 +155,50 @@ export default function Home() {
             ...plan.draft,
             days: plan.draft.days.map((d) => (d.date === date ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d)),
         };
-        check(draft, plan.registry);
+        check(plan.intake, draft, plan.registry);
+    }
+
+    // a fresh trip: the next plan is saved as a new one
+    function newTrip() {
+        saved.startNew();
+        setPlanState(null);
+        setFocus(null);
+        setDay(null);
+        setLog([]);
+    }
+
+    function openTrip(id: string) {
+        setBusy(true);
+        saved
+            .open(id)
+            .then((trip) => {
+                setIntake(trip.intake);
+                setPlan({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry }, false);
+                setLog([`opened "${trip.title}"`]);
+            })
+            .catch(fail)
+            .finally(() => setBusy(false));
+    }
+
+    function deleteTrip(id: string) {
+        const trip = saved.trips.find((t) => t.id === id);
+        if (!window.confirm(`Delete "${trip?.title ?? "this trip"}"? This cannot be undone.`)) return;
+        const wasOpen = saved.currentId === id;
+        saved
+            .remove(id)
+            .then(() => {
+                if (wasOpen) setPlanState(null);
+                addLog(`deleted "${trip?.title ?? id}"`);
+            })
+            .catch(fail);
     }
 
     // dev only: routes and checks a fixed plan without calling claude
     function loadSample({ name, intake, draft, registry }: Sample) {
+        saved.startNew();
         setLog([`dev: checking ${name} sample plan, no claude call`]);
         setIntake(intake);
-        check(draft, registry, intake);
+        check(intake, draft, registry);
     }
 
     // dev only: rearranges the plan on screen with the scheduler and real transit, no claude call
@@ -142,7 +206,7 @@ export default function Home() {
         if (!plan) return;
         setBusy(true);
         addLog("dev: rescheduling the plan on screen, no claude call");
-        fetch("/api/dev/reschedule", { method: "POST", body: JSON.stringify({ intake, draft: plan.draft, registry: plan.registry }) })
+        fetch("/api/dev/reschedule", { method: "POST", body: JSON.stringify({ intake: plan.intake, draft: plan.draft, registry: plan.registry }) })
             .then((r) => readJson<{ draft: Draft; evaluation: Evaluation; report: string; adjustments: string[] }>(r))
             .then((d) => {
                 setPlan({ ...plan, draft: d.draft, evaluation: d.evaluation });
@@ -155,8 +219,8 @@ export default function Home() {
     // dev only: keeps the plan on screen as a sample file, named after the destination
     function saveSample() {
         if (!plan) return;
-        const name = intake.destination.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-        fetch("/api/dev/save-sample", { method: "POST", body: JSON.stringify({ name, intake, draft: plan.draft, registry: plan.registry }) })
+        const name = plan.intake.destination.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        fetch("/api/dev/save-sample", { method: "POST", body: JSON.stringify({ name, intake: plan.intake, draft: plan.draft, registry: plan.registry }) })
             .then((r) => readJson<{ saved: string }>(r))
             .then((d) => addLog(`dev: saved ${d.saved}`))
             .catch(fail);
@@ -165,7 +229,49 @@ export default function Home() {
     return (
         <main>
             <h1>trip planner</h1>
-            <TripForm intake={intake} busy={busy} onChange={setIntake} onSubmit={() => run({ intake, planner })} />
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, margin: "0 0 10px" }}>
+                {saved.available && (
+                    <>
+                        <label>
+                            my trips{" "}
+                            <select value={saved.currentId ?? ""} disabled={busy} onChange={(e) => e.target.value && openTrip(e.target.value)}>
+                                <option value="">{saved.trips.length ? "open a saved trip..." : "no saved trips yet"}</option>
+                                {saved.trips.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.title} ({t.nights + 1} days)
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <button type="button" disabled={busy} onClick={newTrip}>
+                            new trip
+                        </button>
+                        {saved.currentId && (
+                            <button type="button" disabled={busy} onClick={() => deleteTrip(saved.currentId!)}>
+                                delete trip
+                            </button>
+                        )}
+                    </>
+                )}
+                <span role="status" style={{ color: saved.status.kind === "conflict" || saved.status.kind === "error" ? "#b42318" : "#4b5563" }}>
+                    {statusText(saved.status)}
+                </span>
+                {saved.status.kind === "conflict" && saved.currentId && (
+                    <button type="button" onClick={() => openTrip(saved.currentId!)}>
+                        reload latest
+                    </button>
+                )}
+            </div>
+            <TripForm
+                intake={intake}
+                busy={busy}
+                onChange={setIntake}
+                onSubmit={() => {
+                    // planning from the form makes a new trip; "replan" below changes the current one
+                    saved.startNew();
+                    run({ intake, planner });
+                }}
+            />
             {running && (
                 <button type="button" onClick={() => running.abort()}>
                     stop planning
@@ -211,7 +317,7 @@ export default function Home() {
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
-                            if (instruction.trim()) run({ intake, planner, prior: { ...plan, instruction } });
+                            if (instruction.trim()) run({ intake, planner, prior: { draft: plan.draft, evaluation: plan.evaluation, registry: plan.registry, instruction } });
                         }}
                     >
                         <input
@@ -228,7 +334,7 @@ export default function Home() {
                         reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
                         evaluation={plan.evaluation}
                         registry={plan.registry}
-                        currency={intake.currency}
+                        currency={plan.intake.currency}
                         busy={busy}
                         onRemove={removeStop}
                         focus={focus}

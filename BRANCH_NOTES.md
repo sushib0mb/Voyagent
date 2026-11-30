@@ -87,6 +87,29 @@ This means at most 3 real checks each time `verify()` runs, the same as the old 
 - Legend under the map.
 - The data shaping is in `lib/mapData.ts` (pure, tested); `components/TripMap.tsx` only renders.
 
+### 5. Saved trips (Supabase)
+
+Trips are now saved on the server, so they survive a reload. This is also the groundwork for the planned MCP server (an outside agent edits a trip and the website shows it) and for expense tracking.
+
+**One-time setup for a new Supabase project:**
+1. In the SQL Editor, run `supabase/migrations/0001_trips_and_expenses.sql`. It is safe to run again.
+2. Under Authentication → Sign In / Providers, enable **Anonymous sign-ins**.
+3. Put `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` in `.env` (see `.env.local.example`). Without them the app still plans trips; it just shows "saving is off".
+
+**How it works:**
+- Each visitor is signed in anonymously the first time. The session lives in the browser, so trips belong to that browser until real accounts exist.
+- The browser only signs in. All reads and writes go through `/api/trips` (GET list, POST create) and `/api/trips/[id]` (GET, PUT, DELETE), which check the visitor's token.
+- `lib/store.ts` is the only code that touches the database. It uses the secret key and filters every query by the user. Row-level security in the SQL is a second lock, so even the public key can't read someone else's trips.
+- The secret key is only imported through `lib/supabase/server.ts`, which uses `server-only`, so importing it from browser code fails the build. The build was checked to make sure the key is not in the browser bundle.
+- **Autosave:**
+  - A new plan (from the form or a sample) creates a trip titled "Destination, start date".
+  - Removing a stop, rescheduling or replanning updates that same trip.
+  - Opening a saved trip does not save.
+  - Saves run one at a time (`components/useSavedTrips.ts`).
+- **Conflicts:** every trip has a `version`, and a save only applies over the version the client last saw. A stale save gets **409** with the current version, and the page offers "reload latest". So two tabs, or the website and an agent, can never silently overwrite each other.
+- Bodies are validated with zod (full intake, top-level plan shape) and capped at 4 MB. `/api/trips` has its own rate limit (`TRIP_REQUESTS_PER_HOUR`, `TRIP_MAX_CONCURRENT`).
+- The `expenses` table (amount, currency, category, day, stop, receipt path), with the same owner-only rules, already exists for the upcoming expense tracking. Nothing uses it yet.
+
 ## Internal API changes (if you have code on top of `main`)
 
 | Before | After |
@@ -99,13 +122,20 @@ This means at most 3 real checks each time `verify()` runs, the same as the old 
 | Travel-time guesses spread across files | `estimate.*` in `lib/rules.ts`, shared by the scheduler and checker |
 | `DAY_COLORS[i]` | `dayColor(i)` in `lib/colors.ts` (new palette) |
 
-New files: `lib/verify.ts`, `lib/limits.ts`, `lib/mapData.ts`, `lib/distance.ts`, `vitest.config.ts`, `tests/*`.
+New files: `lib/verify.ts`, `lib/limits.ts`, `lib/mapData.ts`, `lib/distance.ts`, `vitest.config.ts`, `tests/*`. For saved trips: `lib/store.ts`, `lib/auth.ts`, `lib/supabase/server.ts`, `lib/supabase/browser.ts`, `components/useSavedTrips.ts`, `app/api/trips/route.ts`, `app/api/trips/[id]/route.ts`, `supabase/migrations/0001_trips_and_expenses.sql`.
+
+The page's `Plan` now carries the `intake` it was made for. Edits, saves and checks use that intake, not whatever the form holds at the moment.
 
 ## What was checked, and what wasn't
 
 **Checked:**
-- `npm test` (38 passing), `tsc`, `eslint`, `next build`
+- `npm test` (51 passing), `tsc`, `eslint`, `next build`
 - In the browser with the Boston sample: map rendering, day focus, the stepper, the list ↔ map link, removing a lunch kept its museum, and **dev: reschedule** passed the first real check with 0 errors.
+- Saved trips, against the real Supabase project:
+  - the sample saved as a new trip
+  - removing a stop updated that trip (no duplicate)
+  - after a page reload, the trip reopened from "my trips" with the edit intact
+  - a stale save got 409, a request with no sign-in got 401, and an unknown id got 404
 
 **Not checked:**
 - A real `plan trip` run with Claude. There was no API key in the dev environment, so the new prompt, low effort, notable-sight preloading and cost logging haven't run end to end.
@@ -114,5 +144,7 @@ New files: `lib/verify.ts`, `lib/limits.ts`, `lib/mapData.ts`, `lib/distance.ts`
 ## Still open
 
 - **No auth** on `/api/plan`. The rate limit caps abuse but doesn't identify users. This is a product decision.
+- **Anonymous accounts only:** trips belong to one browser. Linking an email (Supabase supports upgrading an anonymous user) would let a traveler use several devices. It is also what an MCP server needs to know whose trips an agent may touch.
+- **Expenses:** the table exists, but nothing reads or writes it yet.
 - **Measure cost:** compare Opus `low` vs `medium`, and try Sonnet 5.5, on a set of 20–30 saved trip requests. The checker's error count works as a free quality score.
 - **Parked:** restaurant picking with a rating system. Intentionally not started; do it after the app is stable.

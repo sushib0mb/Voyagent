@@ -13,11 +13,13 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
+    "@supabase/supabase-js": "^2.120.0",
     "maplibre-gl": "^6.19.0",
     "next": "16.4.6",
     "opening_hours": "^3.16.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
     "tz-lookup": "^6.1.25",
     "zod": "^4.6.7"
   },

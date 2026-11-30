@@ -55,3 +55,5 @@ export function limitedResponse(reason: string, retryAfterS: number) {
 // plans call Claude, checks only call the free map apis
 export const planLimiter = createLimiter(envInt("PLAN_RUNS_PER_HOUR", 10), envInt("PLAN_MAX_CONCURRENT", 3));
 export const checkLimiter = createLimiter(envInt("CHECK_RUNS_PER_HOUR", 120), envInt("CHECK_MAX_CONCURRENT", 6));
+// saving and loading trips is cheap, but every edit autosaves
+export const tripLimiter = createLimiter(envInt("TRIP_REQUESTS_PER_HOUR", 1000), envInt("TRIP_MAX_CONCURRENT", 20));
