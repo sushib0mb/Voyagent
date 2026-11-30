@@ -1,10 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { callModel, knownPlaces, modelClient, placeLine, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
-import { searchPlaces } from "./geo";
-import { DEFAULT_LIMITS, PlanSession } from "./planSession";
+import { DEFAULT_LIMITS, notableNearby, PlanSession } from "./planSession";
 import { addDays } from "./time";
-import type { Draft, Intake, Place, Prior, Registry, StreamEvent } from "./types";
+import type { Draft, Intake, Prior, Registry, StreamEvent } from "./types";
 
 // the agent chooses what is worth doing, the scheduler arranges it, then the agent picks restaurants for the
 // meal slots the scheduler left, using web search for quality, and real transit verifies the plan once.
@@ -15,10 +14,6 @@ const MAX_TURNS = 40;
 // web searches per run. a fixed number keeps the tool list identical across trips, so the prompt cache that
 // starts with it can be shared; search results are the largest thing the conversation carries
 const WEB_SEARCHES = 6;
-// notable sights looked up before the agent starts, so it needs fewer search turns
-const NOTABLE_KEYWORDS = ["attraction", "museum"];
-const NOTABLE_RADIUS_M = 6000;
-const MAX_NOTABLE = 25;
 
 const SYSTEM = `You are the planning agent inside a trip planner. You decide what is worth doing and where to eat; the app's scheduler decides days, order and times.
 
@@ -125,19 +120,6 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
     },
 ];
 
-// well-known sights around the destination from the map data (places with a wikipedia or wikidata link),
-// so the agent can shortlist the obvious highlights without spending turns finding them
-async function notableNearby(center: Place, registry: Registry, log: (m: string) => void): Promise<Place[]> {
-    log("looking up notable sights nearby");
-    const found = new Map<string, Place>();
-    for (const keyword of NOTABLE_KEYWORDS) {
-        const hits = await searchPlaces(center, keyword, NOTABLE_RADIUS_M).catch(() => []);
-        for (const p of hits) if (p.notable && !found.has(p.id)) found.set(p.id, p);
-    }
-    const list = [...found.values()].slice(0, MAX_NOTABLE);
-    for (const p of list) registry[p.id] ??= p;
-    return list;
-}
 
 // the previous plan in a form the agent can rebuild a shortlist from
 function describePrior(draft: Draft, registry: Registry) {

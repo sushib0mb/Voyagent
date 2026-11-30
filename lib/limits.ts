@@ -47,3 +47,6 @@ export const planLimiter = createLimiter(envInt("PLAN_RUNS_PER_HOUR", 10), envIn
 export const checkLimiter = createLimiter(envInt("CHECK_RUNS_PER_HOUR", 120), envInt("CHECK_MAX_CONCURRENT", 6));
 // saving and loading trips is cheap, but every edit autosaves
 export const tripLimiter = createLimiter(envInt("TRIP_REQUESTS_PER_HOUR", 1000), envInt("TRIP_MAX_CONCURRENT", 20));
+// an outside agent's calls to /api/mcp, per user. each tool call is one request; the slow ones (the final
+// check, check_trip) also take a slot of checkLimiter
+export const agentLimiter = createLimiter(envInt("AGENT_REQUESTS_PER_HOUR", 600), envInt("AGENT_MAX_CONCURRENT", 10));

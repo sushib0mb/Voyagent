@@ -4,7 +4,7 @@ import { haversineKm, searchPlaces } from "./geo";
 import { DINNER, LUNCH } from "./rules";
 import { mealMisfit, schedule, type MealSlotInfo, type ScheduleResult } from "./scheduler";
 import { minToHhmm } from "./time";
-import type { Draft, Intake, Registry, Shortlist, ShortlistItem } from "./types";
+import type { Draft, Intake, Place, Registry, Shortlist, ShortlistItem } from "./types";
 import { verify, type Verified } from "./verify";
 
 // the planning tools behind both agents: the built-in Claude planner (lib/planner.ts) and, later, a user's own
@@ -14,6 +14,10 @@ import { verify, type Verified } from "./verify";
 // nearby open restaurants listed per meal slot, and how far around the slot to look
 const CANDIDATES_PER_SLOT = 6;
 const CANDIDATE_RADIUS_M = 700;
+// notable sights looked up when a trip starts, so the agent needs fewer search turns
+const NOTABLE_KEYWORDS = ["attraction", "museum"];
+const NOTABLE_RADIUS_M = 6000;
+const MAX_NOTABLE = 25;
 
 export const ItemSchema = z.object({
     place_id: z.string(),
@@ -102,6 +106,20 @@ async function mealCandidates(result: ScheduleResult, registry: Registry, log: (
     return `meal slots, choose with choose_meals:\n${lines.join("\n")}`;
 }
 
+// well-known sights around the destination from the map data (places with a wikipedia or wikidata link),
+// so the agent can shortlist the obvious highlights without spending turns finding them
+export async function notableNearby(center: Place, registry: Registry, log: (m: string) => void): Promise<Place[]> {
+    log("looking up notable sights nearby");
+    const found = new Map<string, Place>();
+    for (const keyword of NOTABLE_KEYWORDS) {
+        const hits = await searchPlaces(center, keyword, NOTABLE_RADIUS_M).catch(() => []);
+        for (const p of hits) if (p.notable && !found.has(p.id)) found.set(p.id, p);
+    }
+    const list = [...found.values()].slice(0, MAX_NOTABLE);
+    for (const p of list) registry[p.id] ??= p;
+    return list;
+}
+
 // what the agent reads after the real check: problems, then each day as it will be shown
 export function describeFinal(v: Verified, registry: Registry) {
     const lines: string[] = [];
@@ -118,6 +136,17 @@ export function describeFinal(v: Verified, registry: Registry) {
     const t = v.evaluation.totals;
     lines.push(`total ${Math.round(t.total)} of budget ${t.budget}`);
     return lines.join("\n");
+}
+
+// a session's state as plain json, kept on the trip between an outside agent's tool calls. the final checked
+// plan is not part of it: once finalized, the plan itself is saved on the trip and the work is cleared
+export interface SessionSnapshot {
+    list?: Shortlist;
+    scheduled?: ScheduleResult;
+    meals: [string, ShortlistItem][];
+    schedules: number;
+    mealRounds: number;
+    finalizes: number;
 }
 
 export class PlanSession {
@@ -139,6 +168,22 @@ export class PlanSession {
     ) {
         this.limits = { ...DEFAULT_LIMITS, ...options.limits };
         this.log = options.log ?? (() => {});
+    }
+
+    snapshot(): SessionSnapshot {
+        return { list: this.list, scheduled: this.scheduled, meals: [...this.meals], schedules: this.schedules, mealRounds: this.mealRounds, finalizes: this.finalizes };
+    }
+
+    static restore(intake: Intake, registry: Registry, saved: SessionSnapshot | null | undefined, options: SessionOptions = {}): PlanSession {
+        const session = new PlanSession(intake, registry, options);
+        if (!saved) return session;
+        session.list = saved.list;
+        session.scheduled = saved.scheduled;
+        for (const [key, meal] of saved.meals ?? []) session.meals.set(key, meal);
+        session.schedules = saved.schedules ?? 0;
+        session.mealRounds = saved.mealRounds ?? 0;
+        session.finalizes = saved.finalizes ?? 0;
+        return session;
     }
 
     private async reschedule() {

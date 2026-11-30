@@ -1,3 +1,22 @@
+# Wave 2: MCP server (branch `claude/mcp-server`)
+
+Cut from `main` at `0f3f2c1`. Not merged or pushed. **Before testing, run `supabase/migrations/0002_agent_tokens.sql` in the Supabase SQL Editor.**
+
+| Area | Change | Where |
+|---|---|---|
+| Shared tools | The planner's schedule / choose meals / finalize tools moved into `PlanSession`, used by the built-in planner and MCP. No behavior change: the eval dry run gives identical plans. | `lib/planSession.ts`, `lib/planner.ts` |
+| Agent tokens | Personal tokens (`voy_...`), created and revoked on `/connect`, stored as sha-256 hashes, at most 10 per user, last use recorded. | `lib/agentTokens.ts`, `lib/store.ts`, `app/api/agent-tokens`, `components/AgentTokens.tsx` |
+| MCP endpoint | `/api/mcp`, stateless Streamable HTTP with JSON responses, bearer token auth, per-user limit (`agentLimiter`), slow tools also take a check slot. `maxDuration` 300 s. | `app/api/mcp/route.ts`, `lib/mcp/server.ts` |
+| Tools | list_trips, get_trip, create_trip, find_place, search_places, schedule_trip, choose_meals, finalize_trip, remove_stop, move_to_day, add_stop, check_trip; prompt `plan_trip`. | `lib/mcp/server.ts` |
+| Work in progress | Places found and the planning session are kept in `trips.work` between calls, without changing the plan's version. finalize_trip saves the plan and clears it. | migration 0002, `lib/store.ts` |
+| Live updates | The trip page listens to Supabase Realtime and reloads when the trip's version goes up elsewhere. A trip with no plan yet says so. | `lib/supabase/browser.ts` (`watchTrip`), `components/TripView.tsx` |
+
+Tests: `tests/mcp.test.ts` drives the server with a real MCP client over an in-memory transport (fake store, mocked map apis and checker).
+
+**Not checked yet:** the endpoint with a real token (needs the migration), MCP Inspector, Claude Code / Desktop, live updates in the browser, a real map-api run of finalize_trip.
+
+---
+
 # Wave 1: accounts and access (branch `claude/accounts-access-8c2512`)
 
 Cut from `main` at `ee1b61e`. Not merged or pushed.
