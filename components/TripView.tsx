@@ -1,0 +1,213 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import Itinerary from "@/components/Itinerary";
+import type { Focus } from "@/components/TripMap";
+import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
+import { useSavedTrips } from "@/components/useSavedTrips";
+import { watchTrip } from "@/lib/supabase/browser";
+import type { Draft, TripState } from "@/lib/types";
+
+// the map needs the browser
+const TripMap = dynamic(() => import("@/components/TripMap"), { ssr: false });
+
+// one trip: summary, map, itinerary, remove a stop and ask for a change. with an id it loads the saved trip and
+// autosaves every change to it; with only a plan (saving is off on this server) it shows that plan unsaved
+type Props = { id: string; initial?: undefined } | { id?: undefined; initial: Plan };
+
+export default function TripView({ id, initial }: Props) {
+    const [plan, setPlanState] = useState<Plan | null>(initial ?? null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [log, setLog] = useState<string[]>([]);
+    const [busy, setBusy] = useState(!!id);
+    const [instruction, setInstruction] = useState("");
+    // what the map shows and points at, shared with the itinerary
+    const [day, setDay] = useState<number | null>(null);
+    const [focus, setFocus] = useState<Focus | null>(null);
+    // the replan in progress, so it can be stopped before it spends more tokens
+    const [running, setRunning] = useState<AbortController | null>(null);
+    const saved = useSavedTrips();
+    const { open, isNewer } = saved;
+    // set when the trip was changed somewhere else, e.g. by the user's agent, and reloaded here
+    const [liveNote, setLiveNote] = useState<string | null>(null);
+
+    const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
+    const fail = (e: unknown) => addLog(failureText(e));
+
+    // loads the saved trip, which also makes it the one later saves update
+    function load(tripId: string) {
+        setBusy(true);
+        return open(tripId)
+            .then((trip) => {
+                setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                setLoadError(null);
+            })
+            .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
+            .finally(() => setBusy(false));
+    }
+
+    useEffect(() => {
+        if (!id || !saved.available) return;
+        let live = true;
+        open(id)
+            .then((trip) => live && setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry }))
+            .catch((e: unknown) => live && setLoadError(e instanceof Error ? e.message : String(e)))
+            .finally(() => live && setBusy(false));
+        return () => {
+            live = false;
+        };
+    }, [id, open, saved.available]);
+
+    // an edit saved anywhere else, such as by the user's agent over MCP, shows up here without a reload
+    useEffect(() => {
+        if (!id || !saved.available) return;
+        let live = true;
+        const stop = watchTrip(id, (version) => {
+            void isNewer(id, version).then((newer) => {
+                if (!newer || !live) return;
+                open(id)
+                    .then((trip) => {
+                        if (!live) return;
+                        setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                        setDay((d) => (d !== null && d < trip.evaluation.days.length ? d : null));
+                        setFocus(null);
+                        setLiveNote(`updated from elsewhere at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+                    })
+                    .catch(() => {});
+            });
+        });
+        return () => {
+            live = false;
+            stop();
+        };
+    }, [id, open, isNewer, saved.available]);
+
+    // shows a changed plan with the whole trip in view, and saves it over this trip
+    function setPlan(next: Plan) {
+        setPlanState(next);
+        setFocus(null);
+        setDay((d) => (d !== null && d < next.evaluation.days.length ? d : null));
+        if (id) void saved.save(next);
+    }
+
+    function replan(current: Plan) {
+        const controller = new AbortController();
+        setRunning(controller);
+        setBusy(true);
+        setLog([]);
+        const body = { intake: current.intake, prior: { draft: current.draft, evaluation: current.evaluation, registry: current.registry, instruction } };
+        streamPlan(body, controller.signal, addLog, setPlan)
+            .catch(fail)
+            .finally(() => {
+                setRunning(null);
+                setBusy(false);
+            });
+    }
+
+    // by position in the day, so removing a sight never takes the meal held at the same place with it. a sight
+    // leaves the trip and the days are arranged again; a restaurant is swapped for another one nearby. a plan with
+    // no state, e.g. one an agent edited stop by stop, only loses the stop and is checked again
+    function removeStop(date: string, index: number) {
+        if (!plan) return;
+        const stop = plan.draft.days.find((d) => d.date === date)?.stops[index];
+        if (!stop) return;
+        setBusy(true);
+        const state = plan.draft.state;
+        if (!state) {
+            const draft: Draft = {
+                ...plan.draft,
+                days: plan.draft.days.map((d) => (d.date === date ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d)),
+            };
+            checkPlan(plan.intake, draft, plan.registry)
+                .then(setPlan)
+                .catch(fail)
+                .finally(() => setBusy(false));
+            return;
+        }
+        const { list, meals, rejected = [] } = state;
+        const name = stop.name_en ?? plan.registry[stop.place_id]?.name ?? stop.place_id;
+        const next: TripState = stop.meal
+            ? { list, meals: meals.filter((m) => !(m.date === date && m.kind === stop.meal)), rejected: [...rejected, stop.place_id] }
+            : { list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) }, meals, rejected };
+        addLog(stop.meal ? `finding another place for ${stop.meal} instead of ${name}` : `removing ${name} and arranging the days again`);
+        revisePlan(plan, next)
+            .then(({ adjustments, ...p }) => {
+                setPlan(p);
+                addLog(...adjustments);
+            })
+            .catch(fail)
+            .finally(() => setBusy(false));
+    }
+
+    if (id && !saved.available) return <p>Saved trips need Supabase, which is not configured on this server.</p>;
+    if (loadError)
+        return (
+            <p>
+                Could not open this trip: {loadError}. <Link href="/trips">Back to my trips</Link>
+            </p>
+        );
+    if (!plan) return <p>Loading trip...</p>;
+
+    return (
+        <section>
+            <h2>
+                {plan.intake.destination}, {plan.intake.startDate}, {plan.intake.nights + 1} days
+            </h2>
+            <p role="status" style={{ color: saved.status.kind === "conflict" || saved.status.kind === "error" ? "#b42318" : "#4b5563" }}>
+                {id ? statusText(saved.status) : "not saved: saving is off on this server"}{" "}
+                {saved.status.kind === "conflict" && id && (
+                    <button type="button" onClick={() => load(id)}>
+                        reload latest
+                    </button>
+                )}
+            </p>
+            {liveNote && <p role="status">{liveNote}</p>}
+            {plan.draft.days.length === 0 ? (
+                <p>No plan yet. If your agent is planning this trip, it appears here as soon as the agent finalizes it.</p>
+            ) : (
+                <>
+                    <p>{plan.draft.summary}</p>
+                    <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (instruction.trim()) replan(plan);
+                        }}
+                    >
+                        <input size={60} placeholder="ask for a change, e.g. swap day 2 and 3, add a park on day 1" value={instruction} onChange={(e) => setInstruction(e.target.value)} />{" "}
+                        <button type="submit" disabled={busy}>
+                            replan
+                        </button>{" "}
+                        {running && (
+                            <button type="button" onClick={() => running.abort()}>
+                                stop planning
+                            </button>
+                        )}
+                    </form>
+                    {log.length > 0 && (
+                        // stays scrolled to the newest line
+                        <pre ref={(el) => el?.scrollTo(0, el.scrollHeight)} style={{ maxHeight: 160, overflow: "auto" }}>
+                            {log.join("\n")}
+                        </pre>
+                    )}
+                    <Itinerary
+                        reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
+                        evaluation={plan.evaluation}
+                        registry={plan.registry}
+                        currency={plan.intake.currency}
+                        busy={busy}
+                        onRemove={removeStop}
+                        focus={focus}
+                        onFocus={(f) => {
+                            // a step picked in the list shows on the map; switch to its day when one other day is shown
+                            if (f && day !== null && day !== f.day) setDay(f.day);
+                            setFocus(f);
+                        }}
+                    />
+                </>
+            )}
+        </section>
+    );
+}

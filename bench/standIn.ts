@@ -1,5 +1,5 @@
 import { autoMeals } from "../lib/meals";
-import { gapSuggestions } from "../lib/planner";
+import { gapSuggestions } from "../lib/planSession";
 import { schedule } from "../lib/scheduler";
 import { buildTrip, type Built } from "../lib/trip";
 import type { Intake, Registry, Shortlist, ShortlistItem, TripState } from "../lib/types";

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', 'public/maplibre-gl-worker.mjs')\"",
+    "eval": "vite-node eval/run.ts --",
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "tsx bench/score.ts",
@@ -16,11 +17,14 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@supabase/supabase-js": "^2.120.0",
     "maplibre-gl": "^6.19.0",
     "next": "16.4.6",
     "opening_hours": "^3.16.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
     "tz-lookup": "^6.1.25",
     "zod": "^4.6.7"
   },
@@ -32,6 +36,7 @@
     "eslint-config-next": "16.4.6",
     "tsx": "^4.23.15",
     "typescript": "^5",
+    "vite-node": "^3.2.4",
     "vitest": "^3.2.4"
   }
 }

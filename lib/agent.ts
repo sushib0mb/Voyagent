@@ -12,8 +12,17 @@ type Effort = (typeof EFFORTS)[number];
 export const MODEL = process.env.PLANNER_MODEL?.trim() || "claude-opus-5-5";
 export const EFFORT: Effort = EFFORTS.find((e) => e === process.env.PLANNER_EFFORT?.trim()) ?? "low";
 
-// created on first use so the app still loads without a key
-let client: Anthropic | undefined;
+// the server's own client, created on first use so the app still loads without a key
+let serverClient: Anthropic | undefined;
+
+// the client for one run: the user's own key when they sent one, otherwise the server's
+export function modelClient(userKey?: string): Anthropic {
+    // never cached, so a user's key lives only as long as their run. the server's auth token and any base url
+    // override are left out: a user's key goes to anthropic and nowhere else, with nothing of the owner's
+    if (userKey) return new Anthropic({ apiKey: userKey, authToken: null, baseURL: "https://api.anthropic.com" });
+    checkCredentials();
+    return (serverClient ??= new Anthropic());
+}
 
 // $ per million tokens, for the cost line in the log; models not listed only get token counts.
 // cache writes are the 5 minute kind, 1.25x input
@@ -117,9 +126,8 @@ export async function prepareRegistry(intake: Intake, log: (m: string) => void):
     return registry;
 }
 
-export async function callModel(system: string, tools: Anthropic.Beta.BetaToolUnion[], messages: Anthropic.Beta.BetaMessageParam[], signal?: AbortSignal) {
+export async function callModel(client: Anthropic, system: string, tools: Anthropic.Beta.BetaToolUnion[], messages: Anthropic.Beta.BetaMessageParam[], signal?: AbortSignal) {
     signal?.throwIfAborted();
-    client ??= new Anthropic();
     const stream = client.beta.messages.stream(
         {
             model: MODEL,
@@ -139,13 +147,14 @@ export async function callModel(system: string, tools: Anthropic.Beta.BetaToolUn
         // surface the api's own message instead of the raw json body
         if (e instanceof Anthropic.APIError) {
             const body = e.error as { error?: { message?: string } } | undefined;
-            throw new Error(`Claude API ${e.status ?? ""}: ${body?.error?.message ?? e.message}`);
+            const hint = e.status === 401 ? " (the API key was rejected; if it is yours, check it on the Account page)" : "";
+            throw new Error(`Claude API ${e.status ?? ""}: ${body?.error?.message ?? e.message}${hint}`);
         }
         throw e;
     });
 }
 
-export function checkCredentials() {
+function checkCredentials() {
     if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
         throw new Error("no Claude credentials: put ANTHROPIC_API_KEY=... in .env.local and restart the server");
     }

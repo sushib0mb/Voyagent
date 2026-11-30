@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     }
     const dir = path.join(process.cwd(), "lib", "samples");
     await mkdir(dir, { recursive: true });
-    const sample = { name, intake: body.intake, draft: body.draft, registry: body.registry, state: body.state };
+    const sample = { name, intake: body.intake, draft: body.draft, registry: body.registry };
     await writeFile(path.join(dir, `${name}.json`), JSON.stringify(sample, null, 4) + "\n");
     return Response.json({ saved: `lib/samples/${name}.json` });
 }

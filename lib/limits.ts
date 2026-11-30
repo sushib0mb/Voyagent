@@ -1,4 +1,4 @@
-// in-memory request limits, per server process. enough to stop one visitor from running up the Claude bill
+// in-memory request limits, per server process. enough to stop one user from running up the Claude bill
 // or hammering the public map apis; a deployment with several instances should move this to a shared store
 
 const HOUR_MS = 3600000;
@@ -42,16 +42,11 @@ export function createLimiter(perHour: number, concurrent: number, now = () => D
     };
 }
 
-// the visitor's address as the proxy reports it, the first hop of x-forwarded-for
-export function clientKey(req: Request) {
-    const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    return forwarded || req.headers.get("x-real-ip") || "local";
-}
-
-export function limitedResponse(reason: string, retryAfterS: number) {
-    return Response.json({ error: reason }, { status: 429, headers: { "Retry-After": String(retryAfterS) } });
-}
-
 // plans call Claude, checks only call the free map apis
 export const planLimiter = createLimiter(envInt("PLAN_RUNS_PER_HOUR", 10), envInt("PLAN_MAX_CONCURRENT", 3));
 export const checkLimiter = createLimiter(envInt("CHECK_RUNS_PER_HOUR", 120), envInt("CHECK_MAX_CONCURRENT", 6));
+// saving and loading trips is cheap, but every edit autosaves
+export const tripLimiter = createLimiter(envInt("TRIP_REQUESTS_PER_HOUR", 1000), envInt("TRIP_MAX_CONCURRENT", 20));
+// an outside agent's calls to /api/mcp, per user. each tool call is one request; the slow ones (the final
+// check, check_trip) also take a slot of checkLimiter
+export const agentLimiter = createLimiter(envInt("AGENT_REQUESTS_PER_HOUR", 600), envInt("AGENT_MAX_CONCURRENT", 10));

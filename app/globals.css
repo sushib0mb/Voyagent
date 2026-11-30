@@ -682,3 +682,31 @@ textarea.input {
 .field > .money {
     justify-self: start;
 }
+
+/* site and trip navigation: plain link rows, to be styled later */
+.site-nav,
+.trip-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: baseline;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+/* the account area sits at the far end of the top nav */
+.account-nav {
+    display: inline-flex;
+    gap: 8px;
+    align-items: baseline;
+    margin-left: auto;
+}
+
+/* setup snippets on the Connect page: long tokens and commands wrap instead of widening the page */
+.token-created pre {
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: #f4f4f4;
+    padding: 0.5rem;
+}

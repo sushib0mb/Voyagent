@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientKey, createLimiter } from "@/lib/limits";
+import { createLimiter } from "@/lib/limits";
 
 describe("createLimiter", () => {
     it("allows a set number of starts per rolling hour for each visitor", () => {
@@ -30,12 +30,5 @@ describe("createLimiter", () => {
         const second = limit.acquire("b");
         expect(second.ok).toBe(true);
         expect(limit.acquire("c").ok).toBe(false);
-    });
-});
-
-describe("clientKey", () => {
-    it("uses the first forwarded address", () => {
-        expect(clientKey(new Request("http://x", { headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1" } }))).toBe("1.2.3.4");
-        expect(clientKey(new Request("http://x"))).toBe("local");
     });
 });

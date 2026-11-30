@@ -39,10 +39,11 @@ export async function buildTrip(intake: Intake, state: TripState, registry: Regi
         }
     }
     const final = await verify(intake, state.list, scheduled.draft, registry, { meals: scheduled.meals, fillMeals: fill, log, signal: opts.signal });
+    const built: TripState = { ...state, meals: final.meals };
     return {
-        draft: { ...final.draft, summary: final.draft.summary || state.list.summary },
+        draft: { ...final.draft, summary: final.draft.summary || state.list.summary, state: built },
         evaluation: final.evaluation,
-        state: { ...state, meals: final.meals },
+        state: built,
         scheduled,
         adjustments: [...adjustments, ...final.adjustments],
     };

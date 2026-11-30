@@ -1,3 +1,109 @@
+# Scheduler v2 (branch `scheduler-v2`)
+
+Cut from `improvements` at `01dc62e`, then `main` merged in at `4b8b9a1`. No database change.
+
+| Area | Change | Where |
+|---|---|---|
+| Scheduler | Measures real transit between areas before arranging days; keeps 15 min before closing for sights and meals; a repair pass moves, shortens or drops stops that do not fit; idle time of an hour or more is filled from spare sights; a hard minimum checks the shortlist covers the trip; revisions keep other places on their days. | `lib/scheduler.ts`, `lib/rules.ts` |
+| Trip state | `TripState` (shortlist, restaurant picks tied to the sights around them, per-day start, end and pace, rejected restaurants) is what a plan is built from. `buildTrip` is the one build path. The state is saved in `draft.state`, so saved trips, samples and MCP carry it with no migration. | `lib/trip.ts`, `lib/meals.ts`, `lib/types.ts` |
+| Planning tools | `PlanSession` now works on the state: `edit_trip` for revisions, picks follow their sights, gap suggestions in the report, open meals filled before the check. The built-in planner refuses meals and finalize while a thin shortlist leaves free time (`requireFull`); MCP agents only see the free time in the report. | `lib/planSession.ts`, `lib/planner.ts` |
+| Old planner | The "agent writes every day" planner and the dev toggle are gone. | `lib/agent.ts`, `components/DevTools.tsx`, `components/planClient.ts` |
+| Edits | Removing a stop rebuilds the days from the state (`/api/revise`, signed in); a removed restaurant is swapped for another nearby. A draft an MCP agent edited stop by stop drops its state and falls back to the old patch-and-check. | `components/TripView.tsx`, `app/api/revise`, `lib/mcp/server.ts` |
+| UI | Card itinerary, redesigned trip form, centered map arrows, no 3D buildings, the leg's origin stop highlighted. Bangkok sample replaces Paris; samples rebuilt; `/try` moves the state's dates with the trip. | `components/`, `lib/samples/`, `lib/sampleDates.ts` |
+| Bench | `npm run bench`, `bench:revisions`, `samples`: free measurements with no Claude calls. | `bench/` |
+
+**Checked:** `tsc`, `eslint`, `next build`, 86 tests. Bench: 0 errors, 0 lost meals, 0 dropped must-sees, 0 rearranged days; 15 of 15 revisions with 0 other sights moved. The bench gives the same numbers before and after merging `main`. Against the stored baseline, warnings went 23 to 29 and idle time 29.2 to 30.7 h because the transit timetables fetched today differ.
+
+**Not checked:** anything behind sign-in in the browser (no Supabase in the local `.env.local`), so removing a stop on a saved trip and `/try` were not run end to end; a real Claude run (edit_trip, the thin-shortlist refusal, restaurant picks tied to sights); MCP schedule, edit and finalize against a real client.
+
+---
+
+# Wave 2: MCP server (branch `claude/mcp-server`)
+
+Cut from `main` at `0f3f2c1`. Not merged or pushed. **Before testing, run `supabase/migrations/0002_agent_tokens.sql` in the Supabase SQL Editor.**
+
+| Area | Change | Where |
+|---|---|---|
+| Shared tools | The planner's schedule / choose meals / finalize tools moved into `PlanSession`, used by the built-in planner and MCP. No behavior change: the eval dry run gives identical plans. | `lib/planSession.ts`, `lib/planner.ts` |
+| Agent tokens | Personal tokens (`voy_...`), created and revoked on `/connect`, stored as sha-256 hashes, at most 10 per user, last use recorded. | `lib/agentTokens.ts`, `lib/store.ts`, `app/api/agent-tokens`, `components/AgentTokens.tsx` |
+| MCP endpoint | `/api/mcp`, stateless Streamable HTTP with JSON responses, bearer token auth, per-user limit (`agentLimiter`), slow tools also take a check slot. `maxDuration` 300 s. | `app/api/mcp/route.ts`, `lib/mcp/server.ts` |
+| Tools | list_trips, get_trip, create_trip, find_place, search_places, schedule_trip, choose_meals, finalize_trip, remove_stop, move_to_day, add_stop, check_trip; prompt `plan_trip`. | `lib/mcp/server.ts` |
+| Work in progress | Places found and the planning session are kept in `trips.work` between calls, without changing the plan's version. finalize_trip saves the plan and clears it. | migration 0002, `lib/store.ts` |
+| Live updates | The trip page listens to Supabase Realtime and reloads when the trip's version goes up elsewhere. A trip with no plan yet says so. | `lib/supabase/browser.ts` (`watchTrip`), `components/TripView.tsx` |
+
+Tests: `tests/mcp.test.ts` drives the server with a real MCP client over an in-memory transport (fake store, mocked map apis and checker).
+
+**Checked** over real HTTP with a real token (local production build, real map and transit apis, no Claude calls): token created on `/connect`; create_trip, find_place, schedule_trip, get_trip, finalize_trip (5 s), remove_stop and add_stop, each saving a new version; 401 without a token. finalize_trip now refuses while meal slots are empty, after a test run saved placeholder meals that failed the check.
+
+**Live updates do not work yet.** Supabase sends trip change events to a server-key subscriber without a row filter (the large columns are dropped, `id` and `version` arrive), but nothing with an `id=eq.` filter, and the browser page has not received any events, even after switching to filtering in the browser. Next suspects: Realtime authorization for the signed-in guest (row level security on `trips`) or the browser client's realtime token. Until then the page shows an agent's change on reload, and an autosave over it gets the usual 409 "reload latest".
+
+**Claude Desktop works** (Windows, Microsoft Store install, through `mcp-remote`): it planned a trip that showed up on `/trips`. What it took:
+- This install reads `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`, not `%APPDATA%\Claude\...`; Settings → Developer → Edit Config is the reliable way to find it.
+- The token must be in the server entry's `env` block, as the Connect page shows: Desktop does not pass the user's own environment variables to `mcp-remote`. Without a token, `mcp-remote` falls back to OAuth and fails with a 404.
+- Start the app before Desktop, or reconnect Voyagent from Settings → Developer; otherwise it fails with "fetch failed".
+- Closing the Desktop window does not quit it; quit from the tray icon.
+
+**Not checked yet:** MCP Inspector, Claude Code, Codex, a manual edit's opening-hours effect (removing a stop can move the next one before its opening time; the checker flags it, nothing re-arranges it).
+
+---
+
+# Wave 1: accounts and access (branch `claude/accounts-access-8c2512`)
+
+Cut from `main` at `ee1b61e`. Not merged or pushed.
+
+## What changed
+
+| Area | Change | Where |
+|---|---|---|
+| Accounts | A guest can link an email: the same Supabase user becomes permanent, so trips carry over. Returning users sign in with an emailed link or code (no passwords) and can sign out. Account area in the nav. | `lib/account.ts`, `lib/supabase/browser.ts`, `app/account`, `components/Account*.tsx` |
+| Sign-in required | `/api/plan` and `/api/check` answer 401 without a valid session (guests count). All limits are counted per user id, no longer per IP. | `lib/auth.ts` (`admit`, `withUser`), API routes |
+| Own API key | Optional key on the Account page, kept in the browser's local storage, sent in the `x-anthropic-key` header, used for that run only. Redacted from anything sent back. Signing out removes it. | `lib/apiKey.ts`, `lib/browserKey.ts`, `lib/agent.ts` (`modelClient`) |
+| `REQUIRE_USER_KEY` | When on, the owner's key is never used. Any value except `false`, `0`, `no`, `off` or empty turns it on. **Set it in production.** | `lib/apiKey.ts` |
+| Free demo | `/try`: a sample trip is checked, saved as the visitor's trip and opened. No Claude call. Past sample dates move forward by whole weeks. | `app/try`, `components/SampleTrips.tsx`, `lib/sampleDates.ts` |
+| For future sessions | `CLAUDE.md` | |
+
+## Which key a run uses
+
+`chooseKey()` in `lib/apiKey.ts`: the user's key if sent; otherwise 403 when `REQUIRE_USER_KEY` is on, 503 when the server has no key, else the server's key.
+
+## Behavior changes
+
+- Planning and checking now need Supabase. Without it they answer 503; before, the app planned without saving. This includes `/dev` samples.
+- Internal: `withLimit` and `clientKey` are gone; `callModel` takes the client first; `runPlanner` and `runAgent` take an optional user key last.
+
+## Supabase dashboard (your part)
+
+1. **Authentication → Sign In / Providers**: turn on **Allow manual linking** (needed to link an email to a guest; not checked, the public settings do not show it). **Anonymous sign-ins**, **Email** and **Confirm email** were already on.
+2. **Authentication → URL Configuration**: set **Site URL** to your app's address (`http://localhost:3000` in development) and add `http://localhost:3000/**` to **Redirect URLs**, plus the deployed address later.
+3. **Authentication → Emails (templates)**: to let people type a code, add `{{ .Token }}` to the **Magic Link** and **Change Email Address** templates. Links work without this.
+4. **Custom SMTP** (same Emails area), before anyone outside your team signs up: Supabase's built-in email service is meant for testing, with a very low hourly limit and, as far as we know, delivery only to project team addresses.
+
+## How to test
+
+```bash
+npm test
+npm run dev
+```
+
+- `/try`: load a sample, remove a stop, reload.
+- `/account`: link your own email, open the link, check the nav shows it and the trips are still there. Then sign out and sign in again.
+- `/account`: save a fake key, plan a trip: it should end with `Claude API 401 ... the API key was rejected`.
+- `curl -X POST http://localhost:3000/api/plan` should answer 401.
+
+## What was checked, and what wasn't
+
+**Checked** in the browser against the real Supabase project: 401 for plan, check and trips without a session or with a forged token; the Boston sample from `/try` (0 errors), saved and edited; `/dev` loads; sign-in for an unknown email; a rejected test address; the "confirm your email" screen (the email request's response was faked) and "I opened the link" before confirming; own key: none (403), malformed (400), fake (clean 401 from Anthropic, not echoed, not in server logs).
+
+**Not checked:** a real confirmation or sign-in email (link and code), so the guest → member step has not run end to end; sign out of a real member; the **save key** button (the fake key was put in local storage directly); a real Claude run with a real key.
+
+## Limits to know
+
+- Guest accounts are free to create, so per-user limits do not cap total spending on the owner's key. `REQUIRE_USER_KEY` does. Supabase's own limit on anonymous sign-ins and its CAPTCHA option are further guards.
+- Signing in to an existing account leaves the guest's trips behind; the page says so. There is no merge.
+- A user's key in local storage can be read by any script running on the site.
+
+---
+
 # `improvements` branch: what changed and why
 
 Branched from `main` after `new-scheduler` was merged in (`24b0837`). This branch is **not merged into `main`**. Review it, then open a PR when you're ready.
@@ -16,7 +122,7 @@ Branched from `main` after `new-scheduler` was merged in (`24b0837`). This branc
 ```bash
 npm install
 npm test          # 38 unit tests, no network needed
-npm run dev       # then click "dev: boston sample" (no Claude call), then "dev: reschedule"
+npm run dev       # then open /dev, click "boston sample" (no Claude call); it saves and opens the trip
 ```
 
 To run a real plan, copy `.env.local.example` to `.env.local` and set `ANTHROPIC_API_KEY`. Look at the end of the log for the line `run total (...)`: it shows tokens and an approximate $ cost.
@@ -30,6 +136,28 @@ To run a real plan, copy `.env.local.example` to `.env.local` and set `ANTHROPIC
 | `PLAN_RUNS_PER_HOUR`, `PLAN_MAX_CONCURRENT` | 10, 3 | Per-visitor and at-once limits for `/api/plan` |
 | `CHECK_RUNS_PER_HOUR`, `CHECK_MAX_CONCURRENT` | 120, 6 | Same, for `/api/check` |
 | `CACHE_DIR` | `.cache` | Where API responses are cached |
+
+## Site structure
+
+The single page is now a barebones multi-page site. Styling is minimal on purpose: this is the structure to build UI on.
+
+| Route | What it is |
+|---|---|
+| `/` | Landing: what Voyagent does, links to start a trip and see my trips |
+| `/trips` | My saved trips: open, delete, new trip (`useSavedTrips`) |
+| `/trips/new` | The trip form. Planning streams its log here, with "stop planning". The plan is saved as a new trip and the browser goes to `/trips/[id]` |
+| `/trips/[id]` | The trip (`components/TripView.tsx`): summary, map and itinerary with focus sync, problems, budget, remove stop, "ask for a change" (replan), autosave and the 409 "reload latest". Loaded through `GET /api/trips/[id]`, so it survives a reload |
+| `/trips/[id]/expenses` | Placeholder: "coming soon: track spending against the plan" |
+| `/connect` | Placeholder: connect your own agent (Claude Desktop, Codex) over MCP |
+| `/dev` | Development only (404 in production): sample plans (saved as new trips, then opened), the planner toggle (kept in `localStorage`, used by new trips and replans), reschedule and save-as-sample on a saved trip you pick |
+
+The root layout has the top nav (Voyagent, My trips, New trip, Connect agent, and Dev in development). Trip pages have a sub-nav (Plan, Expenses). Both read the trip id inside `<Suspense>`, as `cacheComponents` requires for request-time params.
+
+Shared browser code moved out of the old page into `components/planClient.ts`: plan types, `streamPlan`, `checkPlan`, `readJson`, and the save-status text. `useSavedTrips().save` now returns the saved version (or `null`), so a page can navigate to the new trip's id. A failed list refresh after a successful save no longer reports the save as failed.
+
+When Supabase is not configured, `/trips` says saving is off, and `/trips/new` and `/dev` show the plan on the page, unsaved, instead of navigating.
+
+Not exercised in the browser: a real Claude plan from `/trips/new` (it costs money), and the Supabase-off mode.
 
 ## Changes in detail
 
@@ -87,6 +215,29 @@ This means at most 3 real checks each time `verify()` runs, the same as the old 
 - Legend under the map.
 - The data shaping is in `lib/mapData.ts` (pure, tested); `components/TripMap.tsx` only renders.
 
+### 5. Saved trips (Supabase)
+
+Trips are now saved on the server, so they survive a reload. This is also the groundwork for the planned MCP server (an outside agent edits a trip and the website shows it) and for expense tracking.
+
+**One-time setup for a new Supabase project:**
+1. In the SQL Editor, run `supabase/migrations/0001_trips_and_expenses.sql`. It is safe to run again.
+2. Under Authentication → Sign In / Providers, enable **Anonymous sign-ins**.
+3. Put `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` in `.env` (see `.env.local.example`). Without them the app still plans trips; it just shows "saving is off".
+
+**How it works:**
+- Each visitor is signed in anonymously the first time. The session lives in the browser, so trips belong to that browser until real accounts exist.
+- The browser only signs in. All reads and writes go through `/api/trips` (GET list, POST create) and `/api/trips/[id]` (GET, PUT, DELETE), which check the visitor's token.
+- `lib/store.ts` is the only code that touches the database. It uses the secret key and filters every query by the user. Row-level security in the SQL is a second lock, so even the public key can't read someone else's trips.
+- The secret key is only imported through `lib/supabase/server.ts`, which uses `server-only`, so importing it from browser code fails the build. The build was checked to make sure the key is not in the browser bundle.
+- **Autosave:**
+  - A new plan (from the form or a sample) creates a trip titled "Destination, start date".
+  - Removing a stop, rescheduling or replanning updates that same trip.
+  - Opening a saved trip does not save.
+  - Saves run one at a time (`components/useSavedTrips.ts`).
+- **Conflicts:** every trip has a `version`, and a save only applies over the version the client last saw. A stale save gets **409** with the current version, and the page offers "reload latest". So two tabs, or the website and an agent, can never silently overwrite each other.
+- Bodies are validated with zod (full intake, top-level plan shape) and capped at 4 MB. `/api/trips` has its own rate limit (`TRIP_REQUESTS_PER_HOUR`, `TRIP_MAX_CONCURRENT`).
+- The `expenses` table (amount, currency, category, day, stop, receipt path), with the same owner-only rules, already exists for the upcoming expense tracking. Nothing uses it yet.
+
 ## Internal API changes (if you have code on top of `main`)
 
 | Before | After |
@@ -99,13 +250,20 @@ This means at most 3 real checks each time `verify()` runs, the same as the old 
 | Travel-time guesses spread across files | `estimate.*` in `lib/rules.ts`, shared by the scheduler and checker |
 | `DAY_COLORS[i]` | `dayColor(i)` in `lib/colors.ts` (new palette) |
 
-New files: `lib/verify.ts`, `lib/limits.ts`, `lib/mapData.ts`, `lib/distance.ts`, `vitest.config.ts`, `tests/*`.
+New files: `lib/verify.ts`, `lib/limits.ts`, `lib/mapData.ts`, `lib/distance.ts`, `vitest.config.ts`, `tests/*`. For saved trips: `lib/store.ts`, `lib/auth.ts`, `lib/supabase/server.ts`, `lib/supabase/browser.ts`, `components/useSavedTrips.ts`, `app/api/trips/route.ts`, `app/api/trips/[id]/route.ts`, `supabase/migrations/0001_trips_and_expenses.sql`.
+
+The page's `Plan` now carries the `intake` it was made for. Edits, saves and checks use that intake, not whatever the form holds at the moment.
 
 ## What was checked, and what wasn't
 
 **Checked:**
-- `npm test` (38 passing), `tsc`, `eslint`, `next build`
+- `npm test` (51 passing), `tsc`, `eslint`, `next build`
 - In the browser with the Boston sample: map rendering, day focus, the stepper, the list ↔ map link, removing a lunch kept its museum, and **dev: reschedule** passed the first real check with 0 errors.
+- Saved trips, against the real Supabase project:
+  - the sample saved as a new trip
+  - removing a stop updated that trip (no duplicate)
+  - after a page reload, the trip reopened from "my trips" with the edit intact
+  - a stale save got 409, a request with no sign-in got 401, and an unknown id got 404
 
 **Not checked:**
 - A real `plan trip` run with Claude. There was no API key in the dev environment, so the new prompt, low effort, notable-sight preloading and cost logging haven't run end to end.
@@ -113,6 +271,6 @@ New files: `lib/verify.ts`, `lib/limits.ts`, `lib/mapData.ts`, `lib/distance.ts`
 
 ## Still open
 
-- **No auth** on `/api/plan`. The rate limit caps abuse but doesn't identify users. This is a product decision.
+- **Expenses:** the table exists, but nothing reads or writes it yet.
 - **Measure cost:** compare Opus `low` vs `medium`, and try Sonnet 5.5, on a set of 20–30 saved trip requests. The checker's error count works as a free quality score.
 - **Parked:** restaurant picking with a rating system. Intentionally not started; do it after the app is stable.

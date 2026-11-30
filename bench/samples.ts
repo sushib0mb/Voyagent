@@ -25,7 +25,7 @@ async function main() {
         const trip = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as Trip;
         const registry = structuredClone(trip.registry);
         const built = await standIn(trip.intake, trip.list, registry, TASTES[trip.name] ?? { mealCost: { lunch: 15, dinner: 30 } });
-        const summary = `${trip.list.summary} (dev sample: sights picked by hand, restaurants picked nearby, no claude call)`;
+        const summary = trip.list.summary;
         const draft = { ...built.draft, summary };
         // only the places the plan and its state use, plus the airports
         const used = new Set(["ARR", "DEP", draft.hotel_place_id, ...draft.days.flatMap((d) => d.stops.map((s) => s.place_id)), ...built.state.list.items.map((i) => i.place_id), ...built.state.meals.map((m) => m.place_id)]);

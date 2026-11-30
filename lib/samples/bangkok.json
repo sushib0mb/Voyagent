@@ -220,7 +220,7 @@
                 "reason": "Pathum Wan District + Khlong San District + Bangkok Yai District"
             }
         ],
-        "summary": "Siam base on the BTS: the Grand Palace, Wat Pho and Wat Arun in the old town, Chatuchak at the weekend and Chinatown after dark (dev sample: sights picked by hand, restaurants picked nearby, no claude call)"
+        "summary": "Siam base on the BTS: the Grand Palace, Wat Pho and Wat Arun in the old town, Chatuchak at the weekend and Chinatown after dark"
     },
     "registry": {
         "ARR": {

@@ -80,6 +80,9 @@ export interface Draft {
     local_costs: LocalCosts;
     days: DraftDay[];
     summary: string;
+    // what the plan was built from, saved with it so edits rebuild the days instead of patching them. missing on
+    // plans from before it existed and on drafts edited stop by stop, which then rebuild from their days
+    state?: TripState;
 }
 
 export type TimeOfDay = "morning" | "afternoon" | "evening";
