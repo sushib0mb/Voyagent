@@ -27,7 +27,9 @@ export default function TripsPage() {
                 <>
                     {(saved.status.kind === "error" || error) && <p style={{ color: "#b42318" }}>{error ?? statusText(saved.status)}</p>}
                     {saved.trips.length === 0 ? (
-                        <p>No saved trips yet.</p>
+                        <p>
+                            No saved trips yet. <Link href="/try">Try a sample trip</Link>.
+                        </p>
                     ) : (
                         <ul>
                             {saved.trips.map((t) => (

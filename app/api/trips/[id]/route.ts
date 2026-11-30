@@ -1,4 +1,4 @@
-import { errorResponse, readJson, requireUser, withLimit } from "@/lib/auth";
+import { errorResponse, readJson, withUser } from "@/lib/auth";
 import { tripLimiter } from "@/lib/limits";
 import { MAX_TRIP_BYTES, TripUpdateSchema, tripStore } from "@/lib/store";
 
@@ -7,8 +7,7 @@ import { MAX_TRIP_BYTES, TripUpdateSchema, tripStore } from "@/lib/store";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
     try {
-        return await withLimit(tripLimiter, req, async () => {
-            const user = await requireUser(req);
+        return await withUser(tripLimiter, req, async (user) => {
             const { id } = await ctx.params;
             return Response.json(await tripStore().get(user.id, id));
         });
@@ -19,8 +18,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
 
 export async function PUT(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
     try {
-        return await withLimit(tripLimiter, req, async () => {
-            const user = await requireUser(req);
+        return await withUser(tripLimiter, req, async (user) => {
             const { id } = await ctx.params;
             const { version, ...input } = TripUpdateSchema.parse(await readJson(req, MAX_TRIP_BYTES));
             return Response.json(await tripStore().update(user.id, id, version, input));
@@ -32,8 +30,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
 
 export async function DELETE(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
     try {
-        return await withLimit(tripLimiter, req, async () => {
-            const user = await requireUser(req);
+        return await withUser(tripLimiter, req, async (user) => {
             const { id } = await ctx.params;
             await tripStore().remove(user.id, id);
             return new Response(null, { status: 204 });

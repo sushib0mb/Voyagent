@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { callModel, checkCredentials, knownPlaces, placeLine, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
+import { callModel, knownPlaces, modelClient, placeLine, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
 import { haversineKm, searchPlaces } from "./geo";
 import { mealMisfit, schedule, type MealSlotInfo, type ScheduleResult } from "./scheduler";
 import { DINNER, LUNCH } from "./rules";
@@ -235,9 +235,9 @@ function describePrior(draft: Draft, registry: Registry) {
         .join("\n");
 }
 
-export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void, prior?: Prior, signal?: AbortSignal) {
+export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void, prior?: Prior, signal?: AbortSignal, userKey?: string) {
     const log = (msg: string) => emit({ type: "log", msg });
-    checkCredentials();
+    const client = modelClient(userKey);
     const registry: Registry = prior ? { ...prior.registry } : await prepareRegistry(intake, log);
     const lastDate = addDays(intake.startDate, intake.nights);
     const usage = new UsageTotals();
@@ -271,7 +271,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
 
     try {
         for (let turn = 0; turn < MAX_TURNS; turn++) {
-            const message = await callModel(SYSTEM, TOOLS, messages, signal);
+            const message = await callModel(client, SYSTEM, TOOLS, messages, signal);
             usage.add(message.usage);
             const u = message.usage;
             const searches = u.server_tool_use?.web_search_requests ?? 0;

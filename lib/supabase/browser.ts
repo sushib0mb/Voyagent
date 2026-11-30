@@ -1,22 +1,29 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
+import { accountOf, authMessage, type Account } from "../account";
+import { forgetKey } from "../browserKey";
 
 // the browser's supabase client, with the public (anon / publishable) key only. it is used for one thing:
-// signing the visitor in, anonymously, so the server can tell whose trips are whose. all trip reads and
+// signing the visitor in, so the server can tell whose trips are whose. a visitor starts as an anonymous user
+// and can link an email to keep the same user, and so the same trips, on other devices. all trip reads and
 // writes go through the app's own /api/trips routes with that sign-in's access token
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-// without these the app still plans trips, it just cannot save them
+// without these there are no accounts, so nothing can be saved or planned
 export const savingAvailable = !!url && !!anonKey;
 
 let client: SupabaseClient | undefined;
 
+// creating the client also picks up the session from an emailed sign-in link in the address bar
 function supabaseBrowser(): SupabaseClient {
-    if (!url || !anonKey) throw new Error("saving trips is not set up on this server");
+    if (!url || !anonKey) throw new Error("accounts are not set up on this server (Supabase is not configured)");
     client ??= createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
     return client;
 }
+
+// shared, so parts of a page asking at the same moment never create two anonymous users
+let signingIn: Promise<string> | undefined;
 
 // the visitor's access token, signing them in anonymously the first time. the session is kept in the
 // browser's storage, so the same visitor keeps their trips across reloads on this device
@@ -24,20 +31,78 @@ export async function ensureSession(): Promise<string> {
     const auth = supabaseBrowser().auth;
     const { data } = await auth.getSession();
     if (data.session) return data.session.access_token;
-    const { data: signedIn, error } = await auth.signInAnonymously();
-    if (error || !signedIn.session) {
-        const why = error?.message ?? "no session returned";
-        // the most likely cause on a new project, said in words that point at the fix
-        throw new Error(/anonymous/i.test(why) ? "anonymous sign-ins are turned off; enable them in Supabase under Authentication, Sign In / Providers" : `could not sign in: ${why}`);
-    }
-    return signedIn.session.access_token;
+    signingIn ??= auth
+        .signInAnonymously()
+        .then(({ data, error }) => {
+            if (error || !data.session) throw new Error(error ? authMessage(error) : "could not sign in: no session returned");
+            return data.session.access_token;
+        })
+        .finally(() => (signingIn = undefined));
+    return signingIn;
 }
 
-// fetch with the visitor's access token, for the /api/trips routes
+// fetch with the visitor's access token, for the app's own api routes
 export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
     const token = await ensureSession();
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
     if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     return fetch(input, { ...init, headers });
+}
+
+// ---- accounts ---------------------------------------------------------------------------------------------
+
+// calls back with the current account now and on every change, including changes made in another tab. it only
+// reads the session; it never creates one. returns the unsubscribe function
+export function watchAccount(onChange: (account: Account) => void): () => void {
+    const { data } = supabaseBrowser().auth.onAuthStateChange((_event, session) => onChange(accountOf(session?.user)));
+    return () => data.subscription.unsubscribe();
+}
+
+function check(error: AuthError | null) {
+    if (error) throw new Error(authMessage(error));
+}
+
+// where the links in supabase's emails lead back to; it must be in the project's allowed redirect urls
+const returnTo = () => `${window.location.origin}/account`;
+
+// asks to link an email to the current (anonymous) user. supabase emails a confirmation; once it is used, the
+// same user is permanent. resolves to the account as it stands: "pending", or "member" when the project does not
+// require confirmation
+export async function linkEmail(email: string): Promise<Account> {
+    await ensureSession();
+    const { data, error } = await supabaseBrowser().auth.updateUser({ email }, { emailRedirectTo: returnTo() });
+    check(error);
+    return accountOf(data.user);
+}
+
+// confirms a linked email with the code from the email, for when the link cannot be opened in this browser
+export async function confirmLinkCode(email: string, token: string) {
+    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: "email_change" });
+    check(error);
+}
+
+// picks up a confirmation made elsewhere, e.g. a link opened on a phone
+export async function refreshAccount(): Promise<Account> {
+    const { data, error } = await supabaseBrowser().auth.refreshSession();
+    check(error);
+    return accountOf(data.user);
+}
+
+// emails a returning user a sign-in link and code. it never creates an account
+export async function sendSignInEmail(email: string) {
+    const { error } = await supabaseBrowser().auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: returnTo() } });
+    check(error);
+}
+
+export async function signInWithCode(email: string, token: string) {
+    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: "email" });
+    check(error);
+}
+
+// signs out this device only, and removes the user's saved api key, which belongs to them, not the browser
+export async function signOut() {
+    const { error } = await supabaseBrowser().auth.signOut({ scope: "local" });
+    check(error);
+    forgetKey();
 }

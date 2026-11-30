@@ -1,3 +1,60 @@
+# Wave 1: accounts and access (branch `claude/accounts-access-8c2512`)
+
+Cut from `main` at `ee1b61e`. Not merged or pushed.
+
+## What changed
+
+| Area | Change | Where |
+|---|---|---|
+| Accounts | A guest can link an email: the same Supabase user becomes permanent, so trips carry over. Returning users sign in with an emailed link or code (no passwords) and can sign out. Account area in the nav. | `lib/account.ts`, `lib/supabase/browser.ts`, `app/account`, `components/Account*.tsx` |
+| Sign-in required | `/api/plan` and `/api/check` answer 401 without a valid session (guests count). All limits are counted per user id, no longer per IP. | `lib/auth.ts` (`admit`, `withUser`), API routes |
+| Own API key | Optional key on the Account page, kept in the browser's local storage, sent in the `x-anthropic-key` header, used for that run only. Redacted from anything sent back. Signing out removes it. | `lib/apiKey.ts`, `lib/browserKey.ts`, `lib/agent.ts` (`modelClient`) |
+| `REQUIRE_USER_KEY` | When on, the owner's key is never used. Any value except `false`, `0`, `no`, `off` or empty turns it on. **Set it in production.** | `lib/apiKey.ts` |
+| Free demo | `/try`: a sample trip is checked, saved as the visitor's trip and opened. No Claude call. Past sample dates move forward by whole weeks. | `app/try`, `components/SampleTrips.tsx`, `lib/sampleDates.ts` |
+| For future sessions | `CLAUDE.md` | |
+
+## Which key a run uses
+
+`chooseKey()` in `lib/apiKey.ts`: the user's key if sent; otherwise 403 when `REQUIRE_USER_KEY` is on, 503 when the server has no key, else the server's key.
+
+## Behavior changes
+
+- Planning and checking now need Supabase. Without it they answer 503; before, the app planned without saving. This includes `/dev` samples.
+- Internal: `withLimit` and `clientKey` are gone; `callModel` takes the client first; `runPlanner` and `runAgent` take an optional user key last.
+
+## Supabase dashboard (your part)
+
+1. **Authentication → Sign In / Providers**: turn on **Allow manual linking** (needed to link an email to a guest; not checked, the public settings do not show it). **Anonymous sign-ins**, **Email** and **Confirm email** were already on.
+2. **Authentication → URL Configuration**: set **Site URL** to your app's address (`http://localhost:3000` in development) and add `http://localhost:3000/**` to **Redirect URLs**, plus the deployed address later.
+3. **Authentication → Emails (templates)**: to let people type a code, add `{{ .Token }}` to the **Magic Link** and **Change Email Address** templates. Links work without this.
+4. **Custom SMTP** (same Emails area), before anyone outside your team signs up: Supabase's built-in email service is meant for testing, with a very low hourly limit and, as far as we know, delivery only to project team addresses.
+
+## How to test
+
+```bash
+npm test
+npm run dev
+```
+
+- `/try`: load a sample, remove a stop, reload.
+- `/account`: link your own email, open the link, check the nav shows it and the trips are still there. Then sign out and sign in again.
+- `/account`: save a fake key, plan a trip: it should end with `Claude API 401 ... the API key was rejected`.
+- `curl -X POST http://localhost:3000/api/plan` should answer 401.
+
+## What was checked, and what wasn't
+
+**Checked** in the browser against the real Supabase project: 401 for plan, check and trips without a session or with a forged token; the Boston sample from `/try` (0 errors), saved and edited; `/dev` loads; sign-in for an unknown email; a rejected test address; the "confirm your email" screen (the email request's response was faked) and "I opened the link" before confirming; own key: none (403), malformed (400), fake (clean 401 from Anthropic, not echoed, not in server logs).
+
+**Not checked:** a real confirmation or sign-in email (link and code), so the guest → member step has not run end to end; sign out of a real member; the **save key** button (the fake key was put in local storage directly); a real Claude run with a real key.
+
+## Limits to know
+
+- Guest accounts are free to create, so per-user limits do not cap total spending on the owner's key. `REQUIRE_USER_KEY` does. Supabase's own limit on anonymous sign-ins and its CAPTCHA option are further guards.
+- Signing in to an existing account leaves the guest's trips behind; the page says so. There is no merge.
+- A user's key in local storage can be read by any script running on the site.
+
+---
+
 # `improvements` branch: what changed and why
 
 Branched from `main` after `new-scheduler` was merged in (`24b0837`). This branch is **not merged into `main`**. Review it, then open a PR when you're ready.
@@ -165,8 +222,6 @@ The page's `Plan` now carries the `intake` it was made for. Edits, saves and che
 
 ## Still open
 
-- **No auth** on `/api/plan`. The rate limit caps abuse but doesn't identify users. This is a product decision.
-- **Anonymous accounts only:** trips belong to one browser. Linking an email (Supabase supports upgrading an anonymous user) would let a traveler use several devices. It is also what an MCP server needs to know whose trips an agent may touch.
 - **Expenses:** the table exists, but nothing reads or writes it yet.
 - **Measure cost:** compare Opus `low` vs `medium`, and try Sonnet 5.5, on a set of 20–30 saved trip requests. The checker's error count works as a free quality score.
 - **Parked:** restaurant picking with a rating system. Intentionally not started; do it after the app is stable.

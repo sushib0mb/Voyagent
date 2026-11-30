@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { clientKey, type Limiter } from "./limits";
-import { supabaseAdmin } from "./supabase/server";
+import type { Limiter } from "./limits";
+import { supabaseAdmin, supabaseConfigured } from "./supabase/server";
 
 // helpers for api routes that act for a signed-in user: who is asking, reading a size-capped json body, and
 // turning failures into json responses with the right status
@@ -25,19 +25,30 @@ export interface User {
 export async function requireUser(req: Request, db: () => SupabaseClient = supabaseAdmin): Promise<User> {
     const match = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i);
     if (!match) throw new ApiError(401, "sign in first");
+    // without supabase there is no way to tell who is asking, so nothing is allowed through
+    if (db === supabaseAdmin && !supabaseConfigured()) throw new ApiError(503, "accounts are not set up on this server (Supabase is not configured)");
     const { data, error } = await db().auth.getUser(match[1]);
     if (error || !data.user) throw new ApiError(401, "your session expired or is not valid; reload the page");
     return { id: data.user.id };
 }
 
-// runs fn inside one of the limiter's slots for this visitor, or answers 429
-export async function withLimit<T>(limiter: Limiter, req: Request, fn: () => Promise<T>): Promise<T> {
-    const slot = limiter.acquire(clientKey(req));
+// a signed-in user holding one of the limiter's slots, counted per user, so people behind one address do not
+// share a limit and changing address does not reset it. no valid sign-in is a 401, a full limit a 429.
+// the caller must call release() when the work is over, including after a streamed response ends
+export async function admit(limiter: Limiter, req: Request, db: () => SupabaseClient = supabaseAdmin): Promise<{ user: User; release: () => void }> {
+    const user = await requireUser(req, db);
+    const slot = limiter.acquire(user.id);
     if (!slot.ok) throw new ApiError(429, slot.reason, { retryAfterS: slot.retryAfterS });
+    return { user, release: slot.release };
+}
+
+// runs fn for the signed-in user inside one of the limiter's slots
+export async function withUser<T>(limiter: Limiter, req: Request, fn: (user: User) => Promise<T>): Promise<T> {
+    const { user, release } = await admit(limiter, req);
     try {
-        return await fn();
+        return await fn(user);
     } finally {
-        slot.release();
+        release();
     }
 }
 
@@ -56,7 +67,10 @@ export async function readJson(req: Request, maxBytes: number): Promise<unknown>
 
 // a failure as a json response; unexpected errors are logged here and shown only as a generic message
 export function errorResponse(e: unknown): Response {
-    if (e instanceof ApiError) return Response.json({ error: e.message, ...e.extra }, { status: e.status });
+    if (e instanceof ApiError) {
+        const retry = e.extra.retryAfterS;
+        return Response.json({ error: e.message, ...e.extra }, { status: e.status, headers: retry ? { "Retry-After": String(retry) } : undefined });
+    }
     if (e instanceof z.ZodError) {
         const where = e.issues[0] ? `${e.issues[0].path.join(".") || "body"}: ${e.issues[0].message}` : "invalid input";
         return Response.json({ error: `invalid request, ${where}` }, { status: 400 });

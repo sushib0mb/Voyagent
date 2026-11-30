@@ -127,3 +127,11 @@ body {
     margin-bottom: 12px;
     border-bottom: 1px solid #e5e7eb;
 }
+
+/* the account area sits at the far end of the top nav */
+.account-nav {
+    display: inline-flex;
+    gap: 8px;
+    align-items: baseline;
+    margin-left: auto;
+}
