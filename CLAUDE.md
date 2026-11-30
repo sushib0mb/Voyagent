@@ -25,13 +25,15 @@ The planning pipeline, in order:
 - `lib/rules.ts`: pace, meal windows and travel estimates shared by the scheduler and checker.
 - `lib/geo.ts`, `lib/routing.ts`, `lib/hours.ts`, `lib/http.ts`: free map APIs, opening hours, response cache.
 - `lib/store.ts` + `app/api/trips`: saved trips. Every save carries a `version`; a stale save gets **409**.
-- `lib/auth.ts`: `requireUser` (bearer token checked with Supabase) and API error responses.
+- `lib/auth.ts`: `requireUser` (bearer token checked with Supabase), per-user limits (`admit`, `withUser`), error responses.
+- `lib/apiKey.ts`: whose Anthropic key a run uses (the user's own, or the server's unless `REQUIRE_USER_KEY`).
+- `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, linking an email, sign in and out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
 
 ## Pages (`app/`)
 
-`/` landing, `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
+`/` landing, `/try` free sample trips, `/account` sign-in and API key, `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
 `/connect` placeholder for the planned MCP server, `/dev` development-only tools (404 in production).
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
@@ -54,6 +56,8 @@ npx next build
 - **Next.js 16 has breaking changes.** Read the guide in `node_modules/next/dist/docs/` before writing Next code.
   `cacheComponents` is on: read request-time params inside `<Suspense>`.
 - **Never print `.env` values.** New settings go in `.env.local.example`.
+- Every planning and checking request needs a signed-in user; guests count.
+- A user's API key is never stored, logged or sent back by the server.
 - **Don't run real Claude plans without the user's OK.** They cost money. Use `/dev` samples and mocked tests.
 - **Only `lib/store.ts` talks to the database**, and every query filters by the user.
 - **The Supabase secret key only through `lib/supabase/server.ts`** (`server-only`). The browser uses the public key

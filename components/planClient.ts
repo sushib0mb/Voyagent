@@ -1,6 +1,8 @@
 "use client";
 
 import type { SaveStatus } from "@/components/useSavedTrips";
+import { KEY_HEADER } from "@/lib/apiKey";
+import { savedKey } from "@/lib/browserKey";
 import { authedFetch } from "@/lib/supabase/browser";
 import type { Draft, Evaluation, Intake, Registry, StreamEvent } from "@/lib/types";
 
@@ -58,7 +60,10 @@ export function failureText(e: unknown): string {
 
 // reads the agent's newline-delimited json event stream
 export async function streamPlan(body: PlanRequest, signal: AbortSignal, onLog: (line: string) => void, onPlan: (plan: Plan) => void) {
-    const res = await authedFetch("/api/plan", { method: "POST", body: JSON.stringify(body), signal });
+    // the user's own api key, when they saved one; never sent over an unencrypted connection (localhost counts
+    // as secure)
+    const key = window.isSecureContext ? savedKey() : null;
+    const res = await authedFetch("/api/plan", { method: "POST", body: JSON.stringify(body), headers: key ? { [KEY_HEADER]: key } : undefined, signal });
     if (!res.ok || !res.body) {
         await readJson(res);
         return;

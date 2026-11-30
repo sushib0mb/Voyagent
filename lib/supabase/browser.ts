@@ -1,5 +1,6 @@
 import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
 import { accountOf, authMessage, type Account } from "../account";
+import { forgetKey } from "../browserKey";
 
 // the browser's supabase client, with the public (anon / publishable) key only. it is used for one thing:
 // signing the visitor in, so the server can tell whose trips are whose. a visitor starts as an anonymous user
@@ -99,8 +100,9 @@ export async function signInWithCode(email: string, token: string) {
     check(error);
 }
 
-// signs out this device only
+// signs out this device only, and removes the user's saved api key, which belongs to them, not the browser
 export async function signOut() {
     const { error } = await supabaseBrowser().auth.signOut({ scope: "local" });
     check(error);
+    forgetKey();
 }

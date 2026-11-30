@@ -1,4 +1,5 @@
 import { runAgent } from "@/lib/agent";
+import { chooseKey, readUserKey, redact, serverKeys } from "@/lib/apiKey";
 import { admit, errorResponse } from "@/lib/auth";
 import { planLimiter } from "@/lib/limits";
 import { runPlanner } from "@/lib/planner";
@@ -21,6 +22,15 @@ export async function POST(req: Request) {
         return errorResponse(e);
     }
 
+    // whose api key pays for this run; the user's key is only ever held for this request
+    const sent = readUserKey(req);
+    const key = sent === undefined ? null : chooseKey(sent, serverKeys());
+    if (!key?.ok) {
+        release();
+        if (!key) return Response.json({ error: "the API key sent with this request is not valid; save it again on the Account page" }, { status: 400 });
+        return Response.json({ error: key.reason }, { status: key.status });
+    }
+
     let body: Body;
     try {
         body = (await req.json()) as Body;
@@ -39,6 +49,7 @@ export async function POST(req: Request) {
         async start(controller) {
             const emit = (e: StreamEvent) => {
                 if (abort.signal.aborted) return;
+                if (e.type !== "result") e = { ...e, msg: redact(e.msg, key.userKey) };
                 try {
                     controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
                 } catch {
@@ -48,7 +59,7 @@ export async function POST(req: Request) {
             };
             try {
                 const run = body.planner === "agent" ? runAgent : runPlanner;
-                await run(body.intake, emit, body.prior, abort.signal);
+                await run(body.intake, emit, body.prior, abort.signal, key.userKey);
             } catch (e) {
                 if (!abort.signal.aborted) emit({ type: "error", msg: e instanceof Error ? e.message : String(e) });
             } finally {

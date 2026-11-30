@@ -40,7 +40,8 @@ describe.each([
     });
 
     it("runs for a guest with a valid session", async () => {
-        const res = await handler(post({ authorization: "Bearer good-guest" }));
+        // the user key header keeps this about sign-in, not about whose key a run uses
+        const res = await handler(post({ authorization: "Bearer good-guest", "x-anthropic-key": "sk-ant-test" }));
         expect(res.status).toBe(200);
         await res.text();
         expect(work).toHaveBeenCalledOnce();
