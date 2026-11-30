@@ -1,11 +1,16 @@
 import { evaluatePlan } from "@/lib/checker";
-import { checkLimiter, clientKey, limitedResponse } from "@/lib/limits";
+import { admit, errorResponse } from "@/lib/auth";
+import { checkLimiter } from "@/lib/limits";
 import type { Draft, Intake, Registry } from "@/lib/types";
 
-// re-routes and re-checks an edited plan without calling the model
+// re-routes and re-checks an edited plan without calling the model. for signed-in users only, guests included
 export async function POST(req: Request) {
-    const slot = checkLimiter.acquire(clientKey(req));
-    if (!slot.ok) return limitedResponse(slot.reason, slot.retryAfterS);
+    let release: () => void;
+    try {
+        ({ release } = await admit(checkLimiter, req));
+    } catch (e) {
+        return errorResponse(e);
+    }
     try {
         const { intake, draft, registry } = (await req.json()) as { intake: Intake; draft: Draft; registry: Registry };
         const evaluation = await evaluatePlan(intake, draft, registry, { signal: req.signal });
@@ -14,6 +19,6 @@ export async function POST(req: Request) {
         if (req.signal.aborted) return new Response(null, { status: 499 });
         return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
     } finally {
-        slot.release();
+        release();
     }
 }

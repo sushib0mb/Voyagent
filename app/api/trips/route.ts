@@ -1,4 +1,4 @@
-import { errorResponse, readJson, requireUser, withLimit } from "@/lib/auth";
+import { errorResponse, readJson, withUser } from "@/lib/auth";
 import { tripLimiter } from "@/lib/limits";
 import { MAX_TRIP_BYTES, TripInputSchema, tripStore } from "@/lib/store";
 
@@ -6,8 +6,7 @@ import { MAX_TRIP_BYTES, TripInputSchema, tripStore } from "@/lib/store";
 
 export async function GET(req: Request) {
     try {
-        return await withLimit(tripLimiter, req, async () => {
-            const user = await requireUser(req);
+        return await withUser(tripLimiter, req, async (user) => {
             return Response.json({ trips: await tripStore().list(user.id) });
         });
     } catch (e) {
@@ -17,8 +16,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
     try {
-        return await withLimit(tripLimiter, req, async () => {
-            const user = await requireUser(req);
+        return await withUser(tripLimiter, req, async (user) => {
             const input = TripInputSchema.parse(await readJson(req, MAX_TRIP_BYTES));
             return Response.json(await tripStore().create(user.id, input), { status: 201 });
         });

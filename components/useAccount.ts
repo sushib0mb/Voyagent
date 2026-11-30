@@ -17,6 +17,5 @@ export function useAccount() {
 // a full page load instead of a client-side navigation, after the signed-in user changes: nothing the previous
 // user had loaded stays in memory
 export function startOver(path: string) {
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(path);
 }

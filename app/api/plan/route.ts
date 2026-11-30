@@ -1,5 +1,6 @@
 import { runAgent } from "@/lib/agent";
-import { clientKey, limitedResponse, planLimiter } from "@/lib/limits";
+import { admit, errorResponse } from "@/lib/auth";
+import { planLimiter } from "@/lib/limits";
 import { runPlanner } from "@/lib/planner";
 import type { Intake, Prior, StreamEvent } from "@/lib/types";
 
@@ -10,16 +11,21 @@ interface Body {
     planner?: "scheduler" | "agent";
 }
 
-// streams newline-delimited json events while the agent works
+// streams newline-delimited json events while the agent works. every run belongs to a signed-in user (guests
+// included) and counts against that user's limit
 export async function POST(req: Request) {
-    const slot = planLimiter.acquire(clientKey(req));
-    if (!slot.ok) return limitedResponse(slot.reason, slot.retryAfterS);
+    let release: () => void;
+    try {
+        ({ release } = await admit(planLimiter, req));
+    } catch (e) {
+        return errorResponse(e);
+    }
 
     let body: Body;
     try {
         body = (await req.json()) as Body;
     } catch {
-        slot.release();
+        release();
         return Response.json({ error: "the request body is not json" }, { status: 400 });
     }
 
@@ -46,7 +52,7 @@ export async function POST(req: Request) {
             } catch (e) {
                 if (!abort.signal.aborted) emit({ type: "error", msg: e instanceof Error ? e.message : String(e) });
             } finally {
-                slot.release();
+                release();
                 req.signal.removeEventListener("abort", stop);
                 try {
                     controller.close();
