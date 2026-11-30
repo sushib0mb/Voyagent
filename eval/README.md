@@ -14,12 +14,12 @@ Both use `PLANNER_MODEL` and `PLANNER_EFFORT` (default `claude-opus-5-5`, `low`)
 ```bash
 npm run eval -- --dry-run                      # mocked model, 2 requests, free
 npm run eval -- --check                        # every request's city, airports and hotel resolve, free
-npm run eval -- --real --max-usd 5 --only bos-museums,par-classic   # pilot, costs money
+npm run eval -- --real --max-usd 5 --only "bos-museums,par-classic" # pilot, costs money
 npm run eval -- --real --max-usd 30            # all 20, costs money
 npm run eval -- --report --run claude-opus-5-5-low                  # rescore saved outputs, free
 ```
 
-In Windows PowerShell, write `npm.cmd` instead of `npm`, otherwise the `--` is lost.
+In Windows PowerShell, write `npm.cmd` instead of `npm`, otherwise the `--` is lost. Keep the quotes around a comma list.
 
 - `--real` needs `ANTHROPIC_API_KEY` in `.env.local` or `.env` in the folder you run from.
 - Outputs go to `results/<model>-<effort>/` (`--run` renames it): `raw/` holds each model output, `summary.json` and `summary.md` the scores. A run with `--only` or `--arms` writes `summary-partial.*`.
