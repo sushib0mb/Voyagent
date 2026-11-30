@@ -49,3 +49,7 @@ next-env.d.ts
 
 # bench output of the latest run, the baseline is kept
 /bench/last.json
+
+# impeccable design skill: per-developer settings and the hook cache
+/.impeccable/config.local.json
+/.impeccable/hook.cache.json
