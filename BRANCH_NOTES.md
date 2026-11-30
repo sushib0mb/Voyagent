@@ -17,7 +17,13 @@ Tests: `tests/mcp.test.ts` drives the server with a real MCP client over an in-m
 
 **Live updates do not work yet.** Supabase sends trip change events to a server-key subscriber without a row filter (the large columns are dropped, `id` and `version` arrive), but nothing with an `id=eq.` filter, and the browser page has not received any events, even after switching to filtering in the browser. Next suspects: Realtime authorization for the signed-in guest (row level security on `trips`) or the browser client's realtime token. Until then the page shows an agent's change on reload, and an autosave over it gets the usual 409 "reload latest".
 
-**Not checked yet:** MCP Inspector, Claude Code / Desktop, Codex, a manual edit's opening-hours effect (removing a stop can move the next one before its opening time; the checker flags it, nothing re-arranges it).
+**Claude Desktop works** (Windows, Microsoft Store install, through `mcp-remote`): it planned a trip that showed up on `/trips`. What it took:
+- This install reads `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`, not `%APPDATA%\Claude\...`; Settings → Developer → Edit Config is the reliable way to find it.
+- The token must be in the server entry's `env` block, as the Connect page shows: Desktop does not pass the user's own environment variables to `mcp-remote`. Without a token, `mcp-remote` falls back to OAuth and fails with a 404.
+- Start the app before Desktop, or reconnect Voyagent from Settings → Developer; otherwise it fails with "fetch failed".
+- Closing the Desktop window does not quit it; quit from the tray icon.
+
+**Not checked yet:** MCP Inspector, Claude Code, Codex, a manual edit's opening-hours effect (removing a stop can move the next one before its opening time; the checker flags it, nothing re-arranges it).
 
 ---
 
