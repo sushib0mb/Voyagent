@@ -63,12 +63,13 @@ export function useSavedTrips() {
         };
     }, []);
 
-    // saves the plan as the current trip: the first save creates it, later ones update it
+    // saves the plan as the current trip: the first save creates it, later ones update it. resolves to the saved
+    // version, or null when saving is off or failed (the status says why)
     const save = useCallback(
-        (plan: SavablePlan) => {
-            if (!savingAvailable) return;
+        (plan: SavablePlan): Promise<SavedVersion | null> => {
+            if (!savingAvailable) return Promise.resolve(null);
             const target = slot.current;
-            queue.current = queue.current.then(async () => {
+            const done = queue.current.then(async (): Promise<SavedVersion | null> => {
                 setStatus({ kind: "saving" });
                 try {
                     let result: SavedVersion;
@@ -81,12 +82,16 @@ export function useSavedTrips() {
                     target.version = result.version;
                     if (slot.current === target) setCurrentId(result.id);
                     setStatus({ kind: "saved", at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
-                    await refresh();
+                    await refresh().catch(() => {});
+                    return result;
                 } catch (e) {
                     const conflict = (e as { status?: number }).status === 409;
                     setStatus(conflict ? { kind: "conflict", message: message(e) } : { kind: "error", message: `not saved: ${message(e)}` });
+                    return null;
                 }
             });
+            queue.current = done.then(() => {});
+            return done;
         },
         [refresh],
     );

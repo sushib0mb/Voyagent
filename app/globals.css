@@ -115,3 +115,15 @@ body {
         transition: none;
     }
 }
+
+/* site and trip navigation: plain link rows, to be styled later */
+.site-nav,
+.trip-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: baseline;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+}

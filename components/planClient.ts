@@ -1,0 +1,125 @@
+"use client";
+
+import type { SaveStatus } from "@/components/useSavedTrips";
+import type { Draft, Evaluation, Intake, Registry, StreamEvent } from "@/lib/types";
+
+// the browser side of planning, shared by the pages: calling /api/plan and /api/check, and the plan shape they pass around
+
+export const DEFAULT_INTAKE: Intake = {
+    destination: "Tokyo",
+    startDate: "2026-12-02",
+    nights: 3,
+    arrivalAirport: "Haneda",
+    arrivalTime: "09:30",
+    departureAirport: "Haneda",
+    departureTime: "19:00",
+    hotel: "Shinjuku Station",
+    adults: 2,
+    kids: 0,
+    budget: 600,
+    currency: "USD",
+    getAround: "mix",
+    maxWalkMin: 15,
+    carDailyRate: 60,
+    pace: "normal",
+    interests: "temples, museums, ramen",
+};
+
+// a plan and the trip request it was made for
+export interface Plan {
+    intake: Intake;
+    draft: Draft;
+    evaluation: Evaluation;
+    registry: Registry;
+}
+
+export type Planner = "scheduler" | "agent";
+
+// what /api/plan takes
+export interface PlanRequest {
+    intake: Intake;
+    planner: Planner;
+    prior?: Omit<Plan, "intake"> & { instruction: string };
+}
+
+// a failed request's own message, e.g. the rate limit, instead of a json parse error
+export async function readJson<T>(res: Response): Promise<T> {
+    const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+    if (!res.ok || !body) throw new Error(body?.error ?? `the server answered ${res.status}`);
+    return body;
+}
+
+// a log line for a failure, "stopped" when the user aborted
+export function failureText(e: unknown): string {
+    if (e instanceof DOMException && e.name === "AbortError") return "stopped";
+    return "error: " + (e instanceof Error ? e.message : String(e));
+}
+
+// reads the agent's newline-delimited json event stream
+export async function streamPlan(body: PlanRequest, signal: AbortSignal, onLog: (line: string) => void, onPlan: (plan: Plan) => void) {
+    const res = await fetch("/api/plan", { method: "POST", body: JSON.stringify(body), signal });
+    if (!res.ok || !res.body) {
+        await readJson(res);
+        return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+            if (!line.trim()) continue;
+            const e = JSON.parse(line) as StreamEvent;
+            if (e.type === "log") onLog(e.msg);
+            else if (e.type === "error") onLog("error: " + e.msg);
+            else onPlan({ intake: body.intake, draft: e.draft, evaluation: e.evaluation, registry: e.registry });
+        }
+    }
+}
+
+// re-routes and re-checks a plan without calling the model
+export async function checkPlan(intake: Intake, draft: Draft, registry: Registry): Promise<Plan> {
+    const res = await fetch("/api/check", { method: "POST", body: JSON.stringify({ intake, draft, registry }) });
+    const { evaluation } = await readJson<{ evaluation: Evaluation }>(res);
+    return { intake, draft, evaluation, registry };
+}
+
+export function statusText(s: SaveStatus) {
+    switch (s.kind) {
+        case "off":
+            return "saving is off: Supabase is not configured on this server";
+        case "idle":
+            return "plans are saved automatically";
+        case "saving":
+            return "saving...";
+        case "saved":
+            return `saved ${s.at}`;
+        case "conflict":
+        case "error":
+            return s.message;
+    }
+}
+
+// dev only: which planner /api/plan runs, picked on /dev and kept in this browser
+const PLANNER_KEY = "voyagent.dev.planner";
+
+export function devPlanner(): Planner {
+    if (process.env.NODE_ENV !== "development") return "scheduler";
+    try {
+        return localStorage.getItem(PLANNER_KEY) === "agent" ? "agent" : "scheduler";
+    } catch {
+        return "scheduler";
+    }
+}
+
+export function setDevPlanner(p: Planner) {
+    try {
+        localStorage.setItem(PLANNER_KEY, p);
+    } catch {
+        // private window or blocked storage: the toggle just does not stick
+    }
+}

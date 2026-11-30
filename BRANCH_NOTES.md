@@ -16,7 +16,7 @@ Branched from `main` after `new-scheduler` was merged in (`24b0837`). This branc
 ```bash
 npm install
 npm test          # 38 unit tests, no network needed
-npm run dev       # then click "dev: boston sample" (no Claude call), then "dev: reschedule"
+npm run dev       # then open /dev, click "boston sample" (no Claude call); it saves and opens the trip
 ```
 
 To run a real plan, copy `.env.local.example` to `.env.local` and set `ANTHROPIC_API_KEY`. Look at the end of the log for the line `run total (...)`: it shows tokens and an approximate $ cost.
@@ -30,6 +30,28 @@ To run a real plan, copy `.env.local.example` to `.env.local` and set `ANTHROPIC
 | `PLAN_RUNS_PER_HOUR`, `PLAN_MAX_CONCURRENT` | 10, 3 | Per-visitor and at-once limits for `/api/plan` |
 | `CHECK_RUNS_PER_HOUR`, `CHECK_MAX_CONCURRENT` | 120, 6 | Same, for `/api/check` |
 | `CACHE_DIR` | `.cache` | Where API responses are cached |
+
+## Site structure
+
+The single page is now a barebones multi-page site. Styling is minimal on purpose: this is the structure to build UI on.
+
+| Route | What it is |
+|---|---|
+| `/` | Landing: what Voyagent does, links to start a trip and see my trips |
+| `/trips` | My saved trips: open, delete, new trip (`useSavedTrips`) |
+| `/trips/new` | The trip form. Planning streams its log here, with "stop planning". The plan is saved as a new trip and the browser goes to `/trips/[id]` |
+| `/trips/[id]` | The trip (`components/TripView.tsx`): summary, map and itinerary with focus sync, problems, budget, remove stop, "ask for a change" (replan), autosave and the 409 "reload latest". Loaded through `GET /api/trips/[id]`, so it survives a reload |
+| `/trips/[id]/expenses` | Placeholder: "coming soon: track spending against the plan" |
+| `/connect` | Placeholder: connect your own agent (Claude Desktop, Codex) over MCP |
+| `/dev` | Development only (404 in production): sample plans (saved as new trips, then opened), the planner toggle (kept in `localStorage`, used by new trips and replans), reschedule and save-as-sample on a saved trip you pick |
+
+The root layout has the top nav (Voyagent, My trips, New trip, Connect agent, and Dev in development). Trip pages have a sub-nav (Plan, Expenses). Both read the trip id inside `<Suspense>`, as `cacheComponents` requires for request-time params.
+
+Shared browser code moved out of the old page into `components/planClient.ts`: plan types, `streamPlan`, `checkPlan`, `readJson`, and the save-status text. `useSavedTrips().save` now returns the saved version (or `null`), so a page can navigate to the new trip's id. A failed list refresh after a successful save no longer reports the save as failed.
+
+When Supabase is not configured, `/trips` says saving is off, and `/trips/new` and `/dev` show the plan on the page, unsaved, instead of navigating.
+
+Not exercised in the browser: a real Claude plan from `/trips/new` (it costs money), and the Supabase-off mode.
 
 ## Changes in detail
 
