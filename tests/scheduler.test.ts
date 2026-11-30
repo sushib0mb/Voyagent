@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 // no network: walking times fall back to straight-line estimates
-vi.mock("@/lib/routing", () => ({ walkMatrix: vi.fn(async () => null), osrmRoute: vi.fn(async () => null), transitRoute: vi.fn(async () => null), nearbyStop: vi.fn(async () => null) }));
+vi.mock("@/lib/routing", () => ({ walkMatrix: vi.fn(async () => null), osrmRoute: vi.fn(async () => null), transitRoute: vi.fn(async () => null), transitDurations: vi.fn(async (_one: unknown, many: unknown[]) => many.map(() => null)), nearbyStop: vi.fn(async () => null) }));
 
 const { schedule, legKey, shortlistFromDraft } = await import("@/lib/scheduler");
-const { transitRoute } = await import("@/lib/routing");
+const { transitDurations } = await import("@/lib/routing");
 const { LUNCH_LATEST } = await import("@/lib/rules");
 const { hhmmToMin } = await import("@/lib/time");
 const { intake, registry, shortlist, CAFE, CONSTITUTION, DINER, HOTEL, MFA, GARDNER } = await import("./fixtures");
@@ -120,9 +120,9 @@ describe("schedule", () => {
         });
         const plain = await schedule(intake({ nights: 0 }), list, registry());
         // every measured ride takes two hours door to door
-        vi.mocked(transitRoute).mockResolvedValue({ minutes: 120, km: 5, geometry: [], departUtc: 0, arriveUtc: 0, lines: [], vehicleLegs: 1, segments: [] });
+        vi.mocked(transitDurations).mockImplementation(async (_one, many) => many.map(() => 120));
         const slow = await schedule(intake({ nights: 0 }), list, registry());
-        vi.mocked(transitRoute).mockResolvedValue(null);
+        vi.mocked(transitDurations).mockImplementation(async (_one, many) => many.map(() => null));
         const later = (r: typeof plain) => Math.max(startIn(r.report, MFA.name) ?? 0, startIn(r.report, CONSTITUTION.name) ?? 0);
         expect(later(slow)).toBeGreaterThan(later(plain) + 30);
     });

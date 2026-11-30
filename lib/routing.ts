@@ -169,6 +169,28 @@ export async function transitRoute(a: LatLon, b: LatLon, departUtc: number): Pro
 }
 
 // rough km, plenty for matching points a few hundred metres apart
+interface OneToMany {
+    transit_durations?: { duration: number; transfers: number }[][];
+}
+
+// door-to-door transit minutes from one place to many in a single request, waiting for the first departure
+// included; null where transit has no connection. only durations, no route, so the checker still asks /plan
+// per leg. transitous's endpoint is marked experimental
+export async function transitDurations(one: LatLon, many: LatLon[], departUtc: number): Promise<(number | null)[]> {
+    if (!many.length) return [];
+    const rounded = Math.ceil(departUtc / 600000) * 600000;
+    const params = new URLSearchParams({
+        one: `${r5(one.lat)};${r5(one.lon)}`,
+        many: many.map((p) => `${r5(p.lat)};${r5(p.lon)}`).join(","),
+        time: new Date(rounded).toISOString(),
+    });
+    const data = await cachedJson<OneToMany>("https://api.transitous.org/api/experimental/one-to-many-intermodal?" + params, { gapMs: 1200, timeoutMs: 60000, ttlMs: TTL.week });
+    return many.map((_, i) => {
+        const options = data.transit_durations?.[i] ?? [];
+        return options.length ? Math.min(...options.map((o) => o.duration)) / 60 : null;
+    });
+}
+
 const flatKm = (p: [number, number], q: LatLon) => Math.hypot(p[0] - q.lat, (p[1] - q.lon) * Math.cos((q.lat * Math.PI) / 180)) * 111;
 
 const pathKm = (p: [number, number][]) => p.slice(1).reduce((a, q, i) => a + flatKm(q, { lat: p[i][0], lon: p[i][1] }), 0);

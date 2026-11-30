@@ -4,10 +4,10 @@ import { haversineKm, searchPlaces } from "./geo";
 import { fitOpen } from "./hours";
 import { nearbyRestaurants } from "./meals";
 import { DINNER, LUNCH } from "./rules";
-import { mealMisfit, schedule, type Gap, type MealSlotInfo, type ScheduleResult } from "./scheduler";
+import { mealMisfit, schedule, type Gap, type MealSlotInfo, type ScheduleResult, type TravelFeedback } from "./scheduler";
 import { minToHhmm } from "./time";
-import { buildTrip, type Built } from "./trip";
-import type { DaySetting, Draft, Intake, MealPick, Place, Registry, Shortlist, ShortlistItem, TripState } from "./types";
+import { buildTrip, checkSchedule, fromSaved, toSaved, type Built } from "./trip";
+import type { DaySetting, Draft, Evaluation, Intake, MealPick, Place, Registry, SavedTimes, Shortlist, ShortlistItem, TripState } from "./types";
 
 // the planning tools behind both agents: the built-in Claude planner (lib/planner.ts) and a user's own agent over
 // MCP. one session holds the work in progress for one trip: the trip state (shortlist, chosen restaurants, day
@@ -15,10 +15,6 @@ import type { DaySetting, Draft, Intake, MealPick, Place, Registry, Shortlist, S
 
 // nearby open restaurants listed per meal slot
 const CANDIDATES_PER_SLOT = 6;
-// notable sights looked up when a trip starts, so the agent needs fewer search turns
-const NOTABLE_KEYWORDS = ["attraction", "museum"];
-const NOTABLE_RADIUS_M = 6000;
-const MAX_NOTABLE = 25;
 // sights suggested for the free time a schedule leaves: the longest gaps, a few places each, within a walk
 const MAX_GAPS_LOOKED_UP = 3;
 const GAP_SUGGESTIONS = 4;
@@ -177,20 +173,6 @@ function describeGaps(ideas: GapIdeas[]) {
     return `${lines.join("\n")}\n\n`;
 }
 
-// well-known sights around the destination from the map data (places with a wikipedia or wikidata link),
-// so the agent can shortlist the obvious highlights without spending turns finding them
-export async function notableNearby(center: Place, registry: Registry, log: (m: string) => void): Promise<Place[]> {
-    log("looking up notable sights nearby");
-    const found = new Map<string, Place>();
-    for (const keyword of NOTABLE_KEYWORDS) {
-        const hits = await searchPlaces(center, keyword, NOTABLE_RADIUS_M).catch(() => []);
-        for (const p of hits) if (p.notable && !found.has(p.id)) found.set(p.id, p);
-    }
-    const list = [...found.values()].slice(0, MAX_NOTABLE);
-    for (const p of list) registry[p.id] ??= p;
-    return list;
-}
-
 // what the agent reads after the real check: problems, then each day as it will be shown
 export function describeFinal(v: Built, registry: Registry) {
     const lines: string[] = [];
@@ -259,6 +241,20 @@ function applyEdit(list: Shortlist, picks: MealPick[], rejected: string[], edit:
     return { list: { ...list, items, days }, meals, problems };
 }
 
+// at most this many problems from the real check before meals are listed for the agent
+const MAX_CHECK_LINES = 12;
+
+// what the real check before meals found, for the agent to fix in the shortlist before choosing restaurants
+function describeCheck(ev: Evaluation, rearranged: boolean) {
+    const issues = ev.issues.filter((i) => i.code !== "timetable_borrowed").sort((a, b) => Number(b.level === "error") - Number(a.level === "error"));
+    const errors = issues.filter((i) => i.level === "error").length;
+    const lines = [`real transit check: ${errors} errors, ${issues.length - errors} warnings${rearranged ? "; the days above were arranged again with the real travel times" : ""}`];
+    lines.push(...issues.slice(0, MAX_CHECK_LINES).map((i) => `  [${i.level} ${i.code}] ${i.day ?? ""} ${i.message}`));
+    if (issues.length > MAX_CHECK_LINES) lines.push(`  and ${issues.length - MAX_CHECK_LINES} more`);
+    if (errors) lines.push("Fix errors in the shortlist (closer places, shorter visits, fewer stops on that day) and schedule again if you can; finalize_trip also repairs what it can.");
+    return `${lines.join("\n")}\n\n`;
+}
+
 const THIN =
     "The shortlist is too short for the trip and leaves free time (see the first problem and the free time list in the last schedule report). Add sights near the free time, extras as nice, and call schedule_trip again.";
 
@@ -273,6 +269,8 @@ export interface SessionSnapshot {
     edits?: number;
     mealRounds: number;
     finalizes: number;
+    // the real travel times the latest schedule was arranged with
+    feedback?: SavedTimes;
 }
 
 export class PlanSession {
@@ -283,6 +281,8 @@ export class PlanSession {
     meals: MealPick[] = [];
     // restaurants the traveler turned down, never picked again
     rejected: string[] = [];
+    // the real travel times the latest schedule was arranged with; later rounds use the same ones
+    feedback?: TravelFeedback;
     schedules = 0;
     edits = 0;
     mealRounds = 0;
@@ -302,15 +302,16 @@ export class PlanSession {
             this.list = options.state.list;
             this.meals = options.state.meals;
             this.rejected = [...(options.state.rejected ?? [])];
+            this.feedback = fromSaved(options.state.times);
         }
     }
 
     state(): TripState {
-        return { list: this.list!, meals: this.meals, rejected: this.rejected };
+        return { list: this.list!, meals: this.meals, rejected: this.rejected, times: toSaved(this.feedback) };
     }
 
     snapshot(): SessionSnapshot {
-        return { list: this.list, scheduled: this.scheduled, meals: this.meals, rejected: this.rejected, schedules: this.schedules, edits: this.edits, mealRounds: this.mealRounds, finalizes: this.finalizes };
+        return { list: this.list, scheduled: this.scheduled, meals: this.meals, rejected: this.rejected, feedback: toSaved(this.feedback), schedules: this.schedules, edits: this.edits, mealRounds: this.mealRounds, finalizes: this.finalizes };
     }
 
     static restore(intake: Intake, registry: Registry, saved: SessionSnapshot | null | undefined, options: SessionOptions = {}): PlanSession {
@@ -321,6 +322,7 @@ export class PlanSession {
         // work saved before restaurants followed their sights kept [slot, item] pairs; those picks are dropped
         session.meals = (saved.meals ?? []).filter((m): m is MealPick => !Array.isArray(m));
         session.rejected = saved.rejected ?? session.rejected;
+        if (saved.feedback) session.feedback = fromSaved(saved.feedback);
         session.schedules = saved.schedules ?? 0;
         session.edits = saved.edits ?? 0;
         session.mealRounds = saved.mealRounds ?? 0;
@@ -334,22 +336,34 @@ export class PlanSession {
         return !!this.options.requireFull && !this.options.previous && !!this.scheduled && this.scheduled.pool.short && this.scheduled.gaps.length > 0 && this.schedules < this.limits.schedules;
     }
 
-    private async reschedule() {
-        this.scheduled = await schedule(this.intake, this.list!, this.registry, { previous: this.scheduled?.draft ?? this.options.previous, meals: this.meals });
+    // arranges the trip with the real times known so far. with `real`, a shortlist big enough for the trip is then
+    // checked against real transit before the agent chooses restaurants, so a re-arrangement after the meals,
+    // which would move them and waste the agent's picks, is rarely needed
+    private async reschedule(real = false) {
+        this.scheduled = await schedule(this.intake, this.list!, this.registry, { previous: this.scheduled?.draft ?? this.options.previous, meals: this.meals, feedback: this.feedback });
         // picks that no longer fit anywhere are reported as problems and chosen again
         this.meals = this.scheduled.meals;
         this.log(`scheduled: ${this.scheduled.dropped.length} dropped, ${this.scheduled.problems.length} problems`);
+        let checked = "";
+        if (real && !this.tooThin()) {
+            this.log("checking the days with real transit before meals");
+            const c = await checkSchedule(this.intake, this.list!, this.registry, this.scheduled, { meals: this.meals, feedback: this.feedback, log: this.log, signal: this.options.signal });
+            this.scheduled = c.result;
+            this.meals = c.result.meals;
+            this.feedback = c.feedback;
+            checked = describeCheck(c.evaluation, c.rearranged);
+        }
         const ideas = await gapSuggestions(this.scheduled, this.list!, this.registry, this.log);
-        return `${this.scheduled.report}\n\n${describeGaps(ideas)}${await mealCandidates(this.scheduled, this.registry, this.log)}`;
+        return `${this.scheduled.report}\n\n${checked}${describeGaps(ideas)}${await mealCandidates(this.scheduled, this.registry, this.log)}`;
     }
 
-    // arrange a shortlist into days with estimated travel times; invalid input throws a ZodError
+    // arrange a shortlist into days, then check it with real transit once it is big enough; invalid input throws a ZodError
     async scheduleTrip(input: unknown): Promise<ToolOut> {
         if (this.schedules >= this.limits.schedules) return { text: "No more schedule_trip calls are allowed. Choose meals, then call finalize_trip.", error: true };
         this.list = ShortlistSchema.parse(input) as Shortlist;
         this.schedules++;
         this.log(`scheduling ${this.list.items.length} places (round ${this.schedules})`);
-        return { text: `${await this.reschedule()}\n\nschedule_trip calls left: ${this.limits.schedules - this.schedules}`, error: false };
+        return { text: `${await this.reschedule(true)}\n\nschedule_trip calls left: ${this.limits.schedules - this.schedules}`, error: false };
     }
 
     // change the trip in place: add, remove or update sights, set a day's start, end or pace, drop restaurants
@@ -361,7 +375,7 @@ export class PlanSession {
         this.list = changed.list;
         this.meals = changed.meals;
         this.log(`editing the trip (round ${this.edits})`);
-        const report = await this.reschedule();
+        const report = await this.reschedule(true);
         const problems = changed.problems.length ? `not applied:\n${changed.problems.map((p) => `  ${p}`).join("\n")}\n\n` : "";
         return { text: `${problems}${report}\n\nedit_trip calls left: ${this.limits.edits - this.edits}`, error: false };
     }
@@ -417,6 +431,6 @@ export class PlanSession {
 
     // meals left open get a nearby restaurant, then the real check
     private build() {
-        return buildTrip(this.intake, this.state(), this.registry, { previous: this.scheduled!.draft, fillMeals: true, log: this.log, signal: this.options.signal });
+        return buildTrip(this.intake, this.state(), this.registry, { previous: this.scheduled!.draft, fillMeals: true, feedback: this.feedback, log: this.log, signal: this.options.signal });
     }
 }

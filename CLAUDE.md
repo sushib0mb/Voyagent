@@ -16,12 +16,12 @@ The planning pipeline, in order:
 
 | Step | File | What it does |
 |---|---|---|
-| Planner | `lib/planner.ts` | The Claude agent loop: searches places, sends a shortlist, picks restaurants |
+| Planner | `lib/planner.ts` | The Claude agent loop: finds every sight itself, sends a shortlist, picks restaurants |
 | Scheduler | `lib/scheduler.ts` | Deterministic: groups places into days and orders them, using travel times measured between areas; repairs stops that do not fit and fills idle time from spare sights |
 | Checker | `lib/checker.ts` | Routes every leg for real and lists errors and warnings |
 | Verify | `lib/verify.ts` | Reschedules once with the observed travel times; dropping a stop is the last resort |
 
-- `lib/trip.ts`: `buildTrip`, the one way a plan is built from its `TripState` (shortlist, restaurant picks tied to the sights around them, day settings): schedule, fill open meals (`lib/meals.ts`), verify. The state is saved in `draft.state`; edits rebuild from it (`/api/revise`).
+- `lib/trip.ts`: `checkSchedule`, the real check right after `schedule_trip`/`edit_trip` and before restaurants (re-arranges once with real times, which then carry into the meal slots and the final build); `buildTrip`, the one way a plan is built from its `TripState` (shortlist, restaurant picks tied to the sights around them, day settings): schedule, fill open meals (`lib/meals.ts`), verify. The state, including the real times the days were arranged with, is saved in `draft.state`; edits rebuild from it (`/api/revise`). The scheduler times every pair of areas with Transitous's batched one-to-many endpoint (`transitDurations`).
 - `lib/agent.ts`: the Claude client (`callModel`) and the shared search tools.
 - `lib/rules.ts`: pace, meal windows and travel estimates shared by the scheduler and checker.
 - `lib/geo.ts`, `lib/routing.ts`, `lib/hours.ts`, `lib/http.ts`: free map APIs, opening hours, response cache.

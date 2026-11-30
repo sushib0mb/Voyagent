@@ -1,6 +1,6 @@
 import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { fitOpen, hoursState } from "./hours";
-import { transitRoute, walkMatrix } from "./routing";
+import { transitDurations, walkMatrix } from "./routing";
 import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
 import { addDays, hhmmToMin, minToHhmm, timetableDate } from "./time";
 import type { DaySetting, Draft, DraftDay, DraftStop, Intake, Meal, MealPick, Place, Registry, Shortlist, ShortlistItem, StartKind, TimeOfDay } from "./types";
@@ -228,14 +228,10 @@ const pairKey = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const HOTEL_AREA = -1;
 const ARR_AREA = -2;
 const DEP_AREA = -3;
-// each area is measured against the hotel and this many of its nearest other areas, the rides a day is made of
-const AREA_NEIGHBOURS = 3;
-// a measured ride counts at most this much waiting for the first departure, the real schedule decides the rest
-const AREA_WAIT_MIN = 10;
-
 // real transit between areas instead of the formula, which undercounts rides with a transfer (back bay to
-// charlestown took 47 minutes against an estimated 30). one lookup per nearby pair of areas at a mid-morning
-// departure, cached; a ride inside an area is a walk and needs none. nothing changes when transit is not used
+// charlestown took 47 minutes against an estimated 30). every pair of areas, the hotel and the airports is
+// measured at a mid-morning departure, one batched request per area to all the areas after it, cached; a ride
+// inside an area is a walk and needs none. nothing changes when transit is not used
 async function measureAreas(units: string[][], ctx: Ctx, fr: Frame[]) {
     const { intake, registry, hotel, areas } = ctx;
     if (intake.getAround === "car" || !units.length) return;
@@ -247,20 +243,14 @@ async function measureAreas(units: string[][], ctx: Ctx, fr: Frame[]) {
         const lon = ids.reduce((a, id) => a + registry[id].lon, 0) / ids.length;
         nodes.push({ area: i, p: registry[[...ids].sort((x, y) => haversineKm({ lat, lon }, registry[x]) - haversineKm({ lat, lon }, registry[y]))[0]] });
     });
-    const pairs: [Place, Place, number, number][] = [];
-    const add = (a: { area: number; p: Place }, b: { area: number; p: Place }) => {
-        if (a.area === b.area || ctx.walkable(a.p, b.p) || pairs.some(([, , x, y]) => pairKey(x, y) === pairKey(a.area, b.area))) return;
-        pairs.push([a.p, b.p, a.area, b.area]);
-    };
-    const unitNodes = nodes.filter((n) => n.area >= 0);
-    for (const n of unitNodes) {
-        add(nodes[0], n);
-        for (const m of [...unitNodes].sort((x, y) => haversineKm(n.p, x.p) - haversineKm(n.p, y.p)).slice(1, AREA_NEIGHBOURS + 1)) add(n, m);
+    if (registry.ARR) {
+        nodes.push({ area: ARR_AREA, p: registry.ARR });
+        areas.unitOf.set("ARR", ARR_AREA);
     }
-    if (registry.ARR) add({ area: ARR_AREA, p: registry.ARR }, nodes[0]);
-    if (registry.DEP) add(nodes[0], { area: DEP_AREA, p: registry.DEP });
-    if (registry.ARR) areas.unitOf.set("ARR", ARR_AREA);
-    if (registry.DEP) areas.unitOf.set("DEP", DEP_AREA);
+    if (registry.DEP) {
+        nodes.push({ area: DEP_AREA, p: registry.DEP });
+        areas.unitOf.set("DEP", DEP_AREA);
+    }
 
     const tz = timezoneAt(hotel);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
@@ -268,14 +258,16 @@ async function measureAreas(units: string[][], ctx: Ctx, fr: Frame[]) {
     const date = timetableDate(fr[Math.min(1, fr.length - 1)].date, today, 7);
     const departUtc = localToUtc(date, 10 * 60 + 30, tz);
     const factors: number[] = [];
-    for (const [a, b, x, y] of pairs) {
-        const tr = await transitRoute(a, b, departUtc).catch(() => null);
-        if (!tr) continue;
-        const wait = Math.max(0, (tr.departUtc - departUtc) / 60000);
-        const real = tr.minutes - wait + Math.min(wait, AREA_WAIT_MIN);
-        const factor = Math.min(2.5, Math.max(0.6, real / estimate.transitMin(haversineKm(a, b))));
-        areas.pair.set(pairKey(x, y), factor);
-        factors.push(factor);
+    for (const [i, a] of nodes.entries()) {
+        const others = nodes.slice(i + 1).filter((b) => b.area !== a.area && b.p.id !== a.p.id && !ctx.walkable(a.p, b.p));
+        const minutes = await transitDurations(a.p, others.map((b) => b.p), departUtc).catch(() => []);
+        others.forEach((b, k) => {
+            const real = minutes[k];
+            if (real === null || real === undefined) return;
+            const factor = Math.min(2.5, Math.max(0.6, real / estimate.transitMin(haversineKm(a.p, b.p))));
+            areas.pair.set(pairKey(a.area, b.area), factor);
+            factors.push(factor);
+        });
     }
     if (factors.length >= 3) areas.global = [...factors].sort((p, q) => p - q)[Math.floor(factors.length / 2)];
 }

@@ -5,7 +5,7 @@ import { ApiError } from "../auth";
 import { evaluatePlan } from "../checker";
 import { geocode, searchPlaces } from "../geo";
 import { checkLimiter } from "../limits";
-import { ItemSchema, MealsSchema, notableNearby, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
+import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
 import type { Store, Trip, TripInput } from "../store";
 import { addDays, minToHhmm } from "../time";
 import type { Draft, DraftStop, Evaluation, Intake, Registry } from "../types";
@@ -22,11 +22,11 @@ export const INSTRUCTIONS = `Voyagent plans trips that work in the real world. Y
 To plan a new trip: create_trip, then find_place / search_places for sights, schedule_trip with a shortlist (repeat to improve it), choose_meals for the meal slots it reports, and finalize_trip to run the real check and save. To change a saved trip: get_trip, then remove_stop, move_to_day, add_stop (each re-checks and saves), or plan again from schedule_trip. Use place ids from the tools' results only; never invent places. The prompt "plan_trip" has the full workflow.`;
 
 const WORKFLOW = `How to plan with Voyagent's tools:
-1. create_trip with the traveler's request. It returns the trip id, the known places (hotel, airports) and notable sights near the destination.
-2. Find sights with find_place (a named place) and search_places (a type of place near a known one). Every place must come from these results; refer to it by its id.
-3. schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. Voyagent groups nearby places into days, orders them, fits opening hours and the pace, and reports the days, what it dropped, problems, free time and the meal slots with nearby open restaurants. It is quick and uses estimated travel times; improve the shortlist from the report and schedule again if needed.
+1. create_trip with the traveler's request. It returns the trip id and the known places (hotel, airports).
+2. Find every sight yourself: start from the destination's essentials you know (its most famous museums, landmarks, parks, markets and neighbourhoods) plus the traveler's interests, and look each up with find_place; use search_places for a type of place near a known one. Every place must come from these results; refer to it by its id.
+3. schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. Voyagent groups nearby places into days, orders them, fits opening hours and the pace, and reports the days, what it dropped, problems, free time and the meal slots with nearby open restaurants. It then checks the days against real transit timetables (this can take a minute or two), re-arranges them once with real travel times if something fails, and lists what the real check still found. Improve the shortlist from the report and schedule again if needed.
 4. choose_meals for every meal slot, all in one call where you can. If you can search the web, look for well-reviewed places near the slots; a place you find by name must be looked up with find_place first. Picks too far from the slot or closed then are rejected; pick again for those.
-5. finalize_trip: checks against real transit timetables (this takes one to three minutes), re-arranges with real travel times if needed, and saves the trip. Then tell the traveler the plan in a few sentences, including anything dropped or unconfirmed.
+5. finalize_trip: checks again with the restaurants in it (this takes one to three minutes), re-arranges with real travel times if needed, and saves the trip. Then tell the traveler the plan in a few sentences, including anything dropped or unconfirmed.
 
 Shortlist rules:
 - Offer enough for the pace plus a few spares: relaxed 2-3, normal 3-5, packed 5-7 sights per full day. Priority "must" for the traveler's must-sees and the destination's highlights, "nice" for the rest; the scheduler drops nice ones first.
@@ -223,7 +223,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         {
             title: "Create a trip",
             description:
-                "Start a new trip from the traveler's request. Looks up the destination, hotel and airports, lists notable sights nearby, and saves an empty trip to plan with the other tools. Times are local HH:MM.",
+                "Start a new trip from the traveler's request. Looks up the destination, hotel and airports and saves an empty trip to plan with the other tools. Times are local HH:MM.",
             inputSchema: {
                 destination: z.string().min(1).max(200),
                 start_date: date,
@@ -269,18 +269,13 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 pace: a.pace,
                 interests: a.interests,
             };
-            const { registry, notable } = await slow(async () => {
-                const registry = await prepareRegistry(intake, () => {});
-                signal.throwIfAborted();
-                const center = Object.values(registry)[0];
-                return { registry, notable: center ? await notableNearby(center, registry, () => {}) : [] };
-            });
+            const registry = await slow(() => prepareRegistry(intake, () => {}));
+            signal.throwIfAborted();
             const saved = await store().create(userId, asInput({ title: a.title, intake, ...emptyPlan(intake), registry }));
-            const known = Object.values(registry).filter((p) => !notable.includes(p));
+            const known = Object.values(registry);
             return [
                 `created trip ${saved.id}`,
                 `known places (id | name | kind | area | lat,lon | hours):\n${known.map(placeLine).join("\n")}`,
-                notable.length ? `notable sights nearby; use their ids directly:\n${notable.map(placeLine).join("\n")}` : "no notable sights found nearby; use search_places",
                 "next: find sights with find_place and search_places, then schedule_trip",
             ].join("\n\n");
         }),
@@ -342,7 +337,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         {
             title: "Schedule a shortlist",
             description:
-                "Arrange a shortlist of the hotel and sights into days with estimated travel times. Returns each day, what was dropped and why, problems, free time, and the meal slots with nearby open restaurants. Quick; call again with an improved shortlist. Nothing is saved to the plan until finalize_trip.",
+                "Arrange a shortlist of the hotel and sights into days, then check them against real transit timetables and re-arrange once with real travel times if something fails (a minute or two). Returns each day, what was dropped and why, problems, the real check, free time, and the meal slots with nearby open restaurants. Call again with an improved shortlist. Nothing is saved to the plan until finalize_trip.",
             inputSchema: ShortlistSchema.extend({ trip_id: tripId, items: z.array(ItemSchema).min(1) }).shape,
         },
         run(async ({ trip_id, ...list }: z.infer<typeof ShortlistSchema> & { trip_id: string }, signal) => step(trip_id, signal, (s) => s.scheduleTrip(list))),

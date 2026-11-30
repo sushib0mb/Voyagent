@@ -147,6 +147,14 @@ export interface TripState {
     meals: MealPick[];
     // restaurants the traveler removed, never picked again for this trip
     rejected?: string[];
+    // the real travel times the days were arranged with, so a rebuild arranges them the same way
+    times?: SavedTimes;
+}
+
+// real door-to-door minutes per pair of place ids as plain json, and how slow transit ran against the estimate
+export interface SavedTimes {
+    legs: [string, { minutes: number; walk: boolean }][];
+    transitFactor: number;
 }
 
 export type LegMode = "walk" | "transit" | "drive" | "taxi";

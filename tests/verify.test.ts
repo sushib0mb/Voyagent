@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Evaluation } from "@/lib/types";
 
-vi.mock("@/lib/routing", () => ({ walkMatrix: vi.fn(async () => null), osrmRoute: vi.fn(async () => null), transitRoute: vi.fn(async () => null), nearbyStop: vi.fn(async () => null) }));
+vi.mock("@/lib/routing", () => ({ walkMatrix: vi.fn(async () => null), osrmRoute: vi.fn(async () => null), transitRoute: vi.fn(async () => null), transitDurations: vi.fn(async (_one: unknown, many: unknown[]) => many.map(() => null)), nearbyStop: vi.fn(async () => null) }));
 // the real check is scripted: each call returns the next evaluation
 vi.mock("@/lib/checker", () => ({ evaluatePlan: vi.fn() }));
 
 const { evaluatePlan } = await import("@/lib/checker");
 const { dropCandidate, feedbackFrom, verify } = await import("@/lib/verify");
 const { schedule } = await import("@/lib/scheduler");
+const { checkSchedule } = await import("@/lib/trip");
 const { evaluation, intake, leg, registry, shortlist, GARDNER, HOTEL, LIBRARY, MFA, OLD_STATE } = await import("./fixtures");
 
 const ok = () => evaluation([]);
@@ -102,5 +103,33 @@ describe("dropCandidate", () => {
 
     it("drops nothing when nothing may be dropped", () => {
         expect(dropCandidate([], [], stops, registry())).toBe(-1);
+    });
+});
+
+describe("checkSchedule", () => {
+    it("checks a schedule once and keeps it when real transit finds nothing wrong", async () => {
+        vi.mocked(evaluatePlan).mockResolvedValueOnce(evaluation([{ date: "2027-01-15", stops: [], legs: [leg(HOTEL.id, MFA.id, 540, 40)] }]));
+        const list = shortlist();
+        const result = await schedule(intake(), list, registry());
+        const c = await checkSchedule(intake(), list, registry(), result);
+        expect(evaluatePlan).toHaveBeenCalledTimes(1);
+        expect(c.rearranged).toBe(false);
+        expect(c.result).toBe(result);
+        // nothing to re-arrange: later rounds arrange the days as before, so the meals stay where they were chosen
+        expect(c.feedback).toBeUndefined();
+    });
+
+    it("arranges the days again with the real times before meals when the check fails", async () => {
+        vi.mocked(evaluatePlan)
+            .mockResolvedValueOnce(evaluation([{ date: "2027-01-15", stops: [], legs: [leg(HOTEL.id, MFA.id, 540, 150)] }], [{ level: "error", code: "day_too_long", day: "2027-01-15", message: "back at the hotel at 23:40" }]))
+            .mockResolvedValueOnce(evaluation([{ date: "2027-01-15", stops: [], legs: [leg(MFA.id, GARDNER.id, 700, 20)] }]));
+        const list = shortlist();
+        const result = await schedule(intake(), list, registry());
+        const c = await checkSchedule(intake(), list, registry(), result);
+        expect(evaluatePlan).toHaveBeenCalledTimes(2);
+        expect(c.rearranged).toBe(true);
+        expect(c.evaluation.issues).toEqual([]);
+        // the times the new days were arranged with, for every later round
+        expect(c.feedback?.legs.size).toBe(1);
     });
 });

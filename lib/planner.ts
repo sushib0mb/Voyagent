@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { callModel, knownPlaces, modelClient, placeLine, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
-import { DEFAULT_LIMITS, describeState, notableNearby, PlanSession, type ToolOut } from "./planSession";
+import { callModel, knownPlaces, modelClient, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
+import { DEFAULT_LIMITS, describeState, PlanSession, type ToolOut } from "./planSession";
 import { addDays } from "./time";
 import type { Draft, Intake, Prior, Registry, StreamEvent } from "./types";
 
@@ -18,11 +18,11 @@ const WEB_SEARCHES = 6;
 const SYSTEM = `You are the planning agent inside a trip planner. You decide what is worth doing and where to eat; the app's scheduler decides days, order and times.
 
 How to work:
-1. Find sights with geocode (a named place) and search_places (a type of place near a known one). Every place you use must come from these tools' results or the known places in the request; refer to it by its id. Never invent places or ids. Searches do not depend on each other, so make several geocode and search_places calls in the same turn rather than one per turn.
-2. Call schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. The scheduler groups nearby places into days, orders them, fits opening hours and the traveler's pace, fills idle time with your spare sights nearest the day's other stops, and reports the days, what it dropped, problems, free time still left with sights nearby that are open then, and the meal slots: when and where each lunch and dinner falls, with restaurants near that spot that are open then. It uses estimated travel times, so it is quick and free; call it up to ${MAX_SCHEDULES} times.
-3. Improve the shortlist from the report (add sights near the free time, replace dropped places, fix impossible pins) and schedule again if needed. While the report says the shortlist is too short and free time is left, choose_meals and finalize_trip are refused; leave time free only when the traveler asked for it.
+1. Find every sight yourself; the app gives you only the hotel and the airports. Start from the destination's essentials you know (its most famous museums, landmarks, parks, markets and neighbourhoods) plus the traveler's interests, and look each one up by name with geocode; use search_places for a type of place near a known one. Every place you use must come from these tools' results or the known places in the request; refer to it by its id. Never invent places or ids. Searches do not depend on each other, so make several geocode and search_places calls in the same turn rather than one per turn.
+2. Call schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. The scheduler groups nearby places into days, orders them, fits opening hours and the traveler's pace, fills idle time with your spare sights nearest the day's other stops, and reports the days, what it dropped, problems, free time still left with sights nearby that are open then, and the meal slots: when and where each lunch and dinner falls, with restaurants near that spot that are open then. Once the shortlist is big enough for the trip, it also checks the days against real transit timetables and opening hours, re-arranges them once with the real travel times if something fails, and lists what the real check still found; the meal slots it reports are then where real transit puts them. Call it up to ${MAX_SCHEDULES} times.
+3. Improve the shortlist from the report (add sights near the free time, replace dropped places, fix impossible pins and what the real check found) and schedule again if needed. While the report says the shortlist is too short and free time is left, choose_meals and finalize_trip are refused; leave time free only when the traveler asked for it.
 4. Choose a restaurant for every meal slot with choose_meals, all slots in one call where you can. Quality matters: use web_search to find well-reviewed places near the slots, one search per area rather than per meal (at most ${WEB_SEARCHES} searches), for example "best lunch near Museum of Fine Arts Boston". The pick must be near its slot: take one of the listed candidates, or geocode a well-reviewed place you found by name and use its id. choose_meals rejects places too far from the slot or closed at that time; pick again for those. Vary cuisines across the trip, keep the budget in mind, and say in the note why the place is worth it.
-5. Call finalize_trip, which checks the plan against real transit timetables, re-arranges it with the real travel times if needed and makes small automatic fixes. Then reply with 2-3 plain sentences for the traveler describing the final plan, including anything dropped or that the data could not confirm.
+5. Call finalize_trip, which checks the plan again with the restaurants in it, re-arranges it with the real travel times if needed and makes small automatic fixes. Then reply with 2-3 plain sentences for the traveler describing the final plan, including anything dropped or that the data could not confirm.
 
 Shortlist rules:
 - Offer more than fits: visit lengths plus about 20 minutes of travel each should add up to about 1.2 times the sightseeing time the days have, roughly relaxed 3-4, normal 4-6, packed 6-8 sights per full day; the report says when it is short. Priority "must" for the traveler's must-sees and the destination's highlights, "nice" for the rest; nice ones are the spares the scheduler fills free time with or leaves out.
@@ -65,7 +65,7 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
     {
         name: "schedule_trip",
         description:
-            "Arrange a shortlist of sights into days with estimated times. Returns each day, what was dropped and why, problems, free time, and the meal slots with nearby open restaurants. Quick and free; call again with an improved shortlist.",
+            "Arrange a shortlist of sights into days. Once the shortlist is big enough it is also checked against real transit and re-arranged with real times if needed. Returns each day, what was dropped and why, problems, the real check, free time, and the meal slots with nearby open restaurants. Call again with an improved shortlist.",
         input_schema: {
             type: "object",
             properties: {
@@ -187,9 +187,6 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
     } else if (prior) {
         userText += `\n\nCurrent plan:\n${describePrior(prior.draft, registry)}\n\nThe traveler asks for this change: ${prior.instruction}\nBuild a shortlist from the current plan's sights and keep them unless the request changes them; the scheduler keeps places on their current days where it can. Keep the current restaurants with choose_meals unless the request is about food or a meal slot moved.`;
     } else {
-        const center = Object.values(registry)[0];
-        const notable = center ? await notableNearby(center, registry, log) : [];
-        if (notable.length) userText += `\n\nNotable sights near ${intake.destination} from the map data; use their ids directly, no need to search for them again:\n${notable.map(placeLine).join("\n")}`;
         userText += "\n\nPlan the trip.";
     }
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: userText }];
