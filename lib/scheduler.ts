@@ -1,9 +1,9 @@
-import { haversineKm } from "./geo";
+import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { fitOpen, hoursState } from "./hours";
-import { walkMatrix } from "./routing";
-import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
-import { addDays, hhmmToMin, minToHhmm } from "./time";
-import type { Draft, DraftDay, DraftStop, Intake, Meal, Place, Registry, Shortlist, ShortlistItem, StartKind, TimeOfDay } from "./types";
+import { transitRoute, walkMatrix } from "./routing";
+import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
+import { addDays, hhmmToMin, minToHhmm, timetableDate } from "./time";
+import type { DaySetting, Draft, DraftDay, DraftStop, Intake, Meal, MealPick, Place, Registry, Shortlist, ShortlistItem, StartKind, TimeOfDay } from "./types";
 
 // turns the agent's shortlist into days: groups nearby places, spreads them over the trip, orders each day,
 // places lunch and dinner from the agent's options and fits opening hours and the pace's day window.
@@ -25,6 +25,13 @@ const SIGHT_KINDS = /tourism=(museum|gallery|attraction)|historic=|amenity=place
 // a visit planned this close to its opening time is held to the opening, so an early real arrival waits
 const HOLD_NEAR_OPENING_MIN = 60;
 const TIME_WINDOWS: Record<TimeOfDay, [number, number]> = { morning: [0, 12 * 60], afternoon: [12 * 60, 17 * 60 + 30], evening: [17 * 60, 24 * 60] };
+// the shortlist should hold this much more sightseeing than the days have room for, so there are spares to fill
+// gaps with; each stop counts with this much travel
+const POOL_FACTOR = 1.2;
+const POOL_TRAVEL_MIN = 20;
+// idle time in a day worth filling with a spare sight, and the idle stretch reported as free time
+const FILL_GAP_MIN = 60;
+const FREE_GAP_MIN = 90;
 
 export interface Dropped {
     place_id: string;
@@ -45,12 +52,28 @@ export interface MealSlotInfo {
     chosen?: string;
 }
 
+// a stretch of a day with nothing planned, usually waiting for dinner, and the place it starts from
+export interface Gap {
+    date: string;
+    after: Place;
+    afterName: string;
+    at: number;
+    minutes: number;
+}
+
 export interface ScheduleResult {
     draft: Draft;
     report: string;
     problems: string[];
     dropped: Dropped[];
     slots: MealSlotInfo[];
+    gaps: Gap[];
+    // the chosen restaurants that still serve a meal, anchored to where that meal is now
+    meals: MealPick[];
+    // a typical meal price from the chosen restaurants and offered options
+    mealCost: number;
+    // sightseeing minutes the shortlist offers against the minutes the days have room for
+    pool: { offeredMin: number; roomMin: number; short: boolean };
 }
 
 export const slotKey = (date: string, kind: Meal) => `${date} ${kind}`;
@@ -68,8 +91,8 @@ export const legKey = (fromId: string, toId: string) => `${fromId}>${toId}`;
 export interface ScheduleOptions {
     // the plan being changed: places keep their days where they can
     previous?: Draft;
-    // restaurants already chosen per meal slot key
-    fixedMeals?: Map<string, ShortlistItem>;
+    // restaurants already chosen; each follows the places it was chosen between
+    meals?: MealPick[];
     feedback?: TravelFeedback;
 }
 
@@ -89,7 +112,8 @@ export function mealMisfit(slot: { date: string; kind: Meal; at: number; from: P
     const detour = mealDetourKm(slot, p);
     if (detour > MAX_MEAL_DETOUR_KM) return `${p.name} is ${detour.toFixed(1)} km out of the way; pick one nearer ${slot.from.name}`;
     const length = mealLength(slot.kind);
-    if (fitOpen(p.openingHours, slot.date, slot.at - 15, length, slot.at + length + 45) === null) {
+    // like a sight, the meal should end a little before closing, a late arrival must not run past it
+    if (fitOpen(p.openingHours, slot.date, slot.at - 15, length + CLOSE_CUSHION_MIN, slot.at + length + CLOSE_CUSHION_MIN + 45) === null) {
         return `${p.name} is not open around ${minToHhmm(slot.at)} (hours: ${p.openingHours})`;
     }
     return null;
@@ -127,6 +151,8 @@ interface DayPlan {
     problems: string[];
     // moves that are not walks, each one a transit fare or a drive
     rides: number;
+    // stops the day cannot hold as planned: closed at their time or past their part-of-day pin
+    misfits: ShortlistItem[];
 }
 
 interface Ctx {
@@ -138,6 +164,10 @@ interface Ctx {
     walkable: (a: Place, b: Place) => boolean;
     // a typical meal price from the agent's options, for meal breaks with no listed restaurant
     mealCost: number;
+    // the traveler's own shape for some days: start, end, pace
+    days: DaySetting[];
+    // real transit time over the estimate between areas, measured before the days are arranged; see measureAreas
+    areas: { unitOf: Map<string, number>; pair: Map<string, number>; global: number };
 }
 
 const round5 = (m: number) => Math.ceil(m / 5) * 5;
@@ -169,7 +199,7 @@ async function buildCtx(intake: Intake, registry: Registry, hotel: Place, places
         const m = matrix && i !== undefined && j !== undefined ? matrix[i][j] : undefined;
         return m !== undefined && Number.isFinite(m) ? m : estimate.walkMin(haversineKm(a, b));
     };
-    const factor = feedback?.transitFactor ?? 1;
+    const areas = { unitOf: new Map<string, number>(), pair: new Map<string, number>(), global: 1 };
     const travel = (a: Place, b: Place) => {
         if (a.id === b.id) return 0;
         // a real time from the last check beats any estimate
@@ -179,7 +209,10 @@ async function buildCtx(intake: Intake, registry: Registry, hotel: Place, places
         if (walk <= intake.maxWalkMin) return walk;
         const straight = haversineKm(a, b);
         if (intake.getAround === "car") return estimate.driveMin(straight);
-        return estimate.transitMin(straight) * factor;
+        const ua = areas.unitOf.get(a.id);
+        const ub = areas.unitOf.get(b.id);
+        const measured = ua !== undefined && ub !== undefined ? areas.pair.get(pairKey(ua, ub)) : undefined;
+        return estimate.transitMin(straight) * (measured ?? feedback?.transitFactor ?? areas.global);
     };
     const near = (a: Place, b: Place) => Math.min(walkMin(a, b), estimate.walkMin(edgeKm(a, b)));
     const walkable = (a: Place, b: Place) => {
@@ -187,17 +220,74 @@ async function buildCtx(intake: Intake, registry: Registry, hotel: Place, places
         const seen = feedback?.legs.get(legKey(a.id, b.id));
         return seen ? seen.walk : walkMin(a, b) <= intake.maxWalkMin;
     };
-    return { intake, registry, hotel, travel, near, walkable, mealCost: 20 };
+    return { intake, registry, hotel, travel, near, walkable, mealCost: 20, areas, days: [] };
+}
+
+const pairKey = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+// the hotel and the airports count as areas of their own
+const HOTEL_AREA = -1;
+const ARR_AREA = -2;
+const DEP_AREA = -3;
+// each area is measured against the hotel and this many of its nearest other areas, the rides a day is made of
+const AREA_NEIGHBOURS = 3;
+// a measured ride counts at most this much waiting for the first departure, the real schedule decides the rest
+const AREA_WAIT_MIN = 10;
+
+// real transit between areas instead of the formula, which undercounts rides with a transfer (back bay to
+// charlestown took 47 minutes against an estimated 30). one lookup per nearby pair of areas at a mid-morning
+// departure, cached; a ride inside an area is a walk and needs none. nothing changes when transit is not used
+async function measureAreas(units: string[][], ctx: Ctx, fr: Frame[]) {
+    const { intake, registry, hotel, areas } = ctx;
+    if (intake.getAround === "car" || !units.length) return;
+    const nodes: { area: number; p: Place }[] = [{ area: HOTEL_AREA, p: hotel }];
+    areas.unitOf.set(hotel.id, HOTEL_AREA);
+    units.forEach((ids, i) => {
+        for (const id of ids) areas.unitOf.set(id, i);
+        const lat = ids.reduce((a, id) => a + registry[id].lat, 0) / ids.length;
+        const lon = ids.reduce((a, id) => a + registry[id].lon, 0) / ids.length;
+        nodes.push({ area: i, p: registry[[...ids].sort((x, y) => haversineKm({ lat, lon }, registry[x]) - haversineKm({ lat, lon }, registry[y]))[0]] });
+    });
+    const pairs: [Place, Place, number, number][] = [];
+    const add = (a: { area: number; p: Place }, b: { area: number; p: Place }) => {
+        if (a.area === b.area || ctx.walkable(a.p, b.p) || pairs.some(([, , x, y]) => pairKey(x, y) === pairKey(a.area, b.area))) return;
+        pairs.push([a.p, b.p, a.area, b.area]);
+    };
+    const unitNodes = nodes.filter((n) => n.area >= 0);
+    for (const n of unitNodes) {
+        add(nodes[0], n);
+        for (const m of [...unitNodes].sort((x, y) => haversineKm(n.p, x.p) - haversineKm(n.p, y.p)).slice(1, AREA_NEIGHBOURS + 1)) add(n, m);
+    }
+    if (registry.ARR) add({ area: ARR_AREA, p: registry.ARR }, nodes[0]);
+    if (registry.DEP) add(nodes[0], { area: DEP_AREA, p: registry.DEP });
+    if (registry.ARR) areas.unitOf.set("ARR", ARR_AREA);
+    if (registry.DEP) areas.unitOf.set("DEP", DEP_AREA);
+
+    const tz = timezoneAt(hotel);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+    const date = timetableDate(fr[Math.min(1, fr.length - 1)].date, today);
+    const departUtc = localToUtc(date, 10 * 60 + 30, tz);
+    const factors: number[] = [];
+    for (const [a, b, x, y] of pairs) {
+        const tr = await transitRoute(a, b, departUtc).catch(() => null);
+        if (!tr) continue;
+        const wait = Math.max(0, (tr.departUtc - departUtc) / 60000);
+        const real = tr.minutes - wait + Math.min(wait, AREA_WAIT_MIN);
+        const factor = Math.min(2.5, Math.max(0.6, real / estimate.transitMin(haversineKm(a, b))));
+        areas.pair.set(pairKey(x, y), factor);
+        factors.push(factor);
+    }
+    if (factors.length >= 3) areas.global = [...factors].sort((p, q) => p - q)[Math.floor(factors.length / 2)];
 }
 
 function frames(ctx: Ctx): Frame[] {
     const { intake, registry, hotel, travel } = ctx;
-    const pace = PACE_DAY[intake.pace];
-    // dinner late enough that the day runs into the pace's return window
-    const dinnerAt = Math.min(Math.max(Math.ceil((pace.backFrom - DINNER.length - 10) / 15) * 15, DINNER.from), DINNER.to - 30);
     const out: Frame[] = [];
     for (let i = 0; i <= intake.nights; i++) {
         const date = addDays(intake.startDate, i);
+        const setting = ctx.days.find((s) => s.date === date);
+        const pace = PACE_DAY[setting?.pace ?? intake.pace];
+        // dinner late enough that the day runs into the pace's return window
+        const dinnerAt = Math.min(Math.max(Math.ceil((pace.backFrom - DINNER.length - 10) / 15) * 15, DINNER.from), DINNER.to - 30);
         let start = pace.start;
         let end = pace.backBy;
         let backFrom = pace.backFrom;
@@ -216,9 +306,16 @@ function frames(ctx: Ctx): Frame[] {
             endAt = registry.DEP;
             backFrom = 0;
         }
+        // the traveler's late start or early end; back at the hotel by the end, so it may come before dinner
+        if (setting?.start) start = Math.max(start, hhmmToMin(setting.start));
+        const early = !!setting?.end && hhmmToMin(setting.end) < end;
+        if (early) {
+            end = hhmmToMin(setting!.end!);
+            backFrom = 0;
+        }
         let dinner = departing ? latestAtAirport >= DINNER_IF_AIRPORT_BY : (hotelAt ?? 0) <= DINNER_IF_HOTEL_BY;
         let dayDinnerAt = dinnerAt;
-        if (departing && dinner) {
+        if ((departing || early) && dinner) {
             dayDinnerAt = Math.min(dinnerAt, Math.floor((end - DINNER.length - travel(hotel, endAt) - 15) / 15) * 15);
             dinner = dayDinnerAt >= DINNER.from;
         }
@@ -325,13 +422,28 @@ interface MealSlot {
 
 const capacity = (f: Frame) => Math.max(0, (f.dinner ? f.dinnerAt : f.end) - f.start - (f.lunch ? LUNCH.length : 0) - 30);
 
+// time the traveler waits with nothing planned: between stops, usually before dinner, and back at the hotel early
+function idleMin(plan: DayPlan, f: Frame, ctx: Ctx) {
+    let idle = 0;
+    let t = f.start;
+    let at = f.startAt;
+    for (const s of plan.slots) {
+        idle += Math.max(0, s.start - t - ctx.travel(at, s.place));
+        t = s.end;
+        at = s.place;
+    }
+    return idle + (f.backFrom ? Math.max(0, f.backFrom - plan.back) : 0);
+}
+
 // the stay at one place, shifted for travel, pins and opening hours
 function place(item: ShortlistItem, p: Place, date: string, arrive: number, frameEnd: number) {
     let earliest = arrive;
     if (item.start_after) earliest = Math.max(earliest, hhmmToMin(item.start_after));
     if (item.time) earliest = Math.max(earliest, TIME_WINDOWS[item.time][0]);
     if (!p.openingHours && SIGHT_KINDS.test(p.kind)) earliest = Math.max(earliest, UNKNOWN_OPENS);
-    const fit = fitOpen(p.openingHours, date, earliest, item.duration_min, Math.max(frameEnd, earliest + item.duration_min));
+    // the visit plus a cushion must fit before closing, the cushion is spare time and not part of the visit
+    const need = item.duration_min + CLOSE_CUSHION_MIN;
+    const fit = fitOpen(p.openingHours, date, earliest, need, Math.max(frameEnd, earliest + need));
     const start = fit ?? earliest;
     return { start, closed: fit === null, pinMiss: !!item.time && start + item.duration_min > TIME_WINDOWS[item.time][1] + 30 };
 }
@@ -410,7 +522,7 @@ function bestOrder(frame: Frame, acts: ShortlistItem[], ctx: Ctx): ShortlistItem
 
 // restaurants for every meal of the trip at once, cheapest detours first, so early days do not take the
 // options later days need; options offered for the other meal are a last resort
-function assignMeals(slots: MealSlot[], options: ShortlistItem[], fr: Frame[], ctx: Ctx, fixed: Map<string, ShortlistItem>) {
+function assignMeals(slots: MealSlot[], options: ShortlistItem[], fr: Frame[], ctx: Ctx, picks: MealPick[]) {
     // picks made for an earlier schedule are checked again, a slot may have moved since
     const rejected: string[] = [];
     const pairs: { slot: number; option: number; cost: number }[] = [];
@@ -420,7 +532,7 @@ function assignMeals(slots: MealSlot[], options: ShortlistItem[], fr: Frame[], c
             const length = slot.kind === "lunch" ? LUNCH.length : DINNER.length;
             const date = fr[slot.day].date;
             // open for the whole meal if it starts within 45 minutes of the planned time
-            if (fitOpen(p.openingHours, date, slot.at, length, slot.at + length + 45) === null) return;
+            if (fitOpen(p.openingHours, date, slot.at, length + CLOSE_CUSHION_MIN, slot.at + length + CLOSE_CUSHION_MIN + 45) === null) return;
             const unknown = hoursState(p.openingHours, date, slot.at + 10) === "unknown";
             const detour = ctx.travel(slot.from, p) + ctx.travel(p, slot.to) - ctx.travel(slot.from, slot.to);
             if (detour > MAX_MEAL_DETOUR_MIN && o.priority !== "must") return;
@@ -430,33 +542,53 @@ function assignMeals(slots: MealSlot[], options: ShortlistItem[], fr: Frame[], c
     });
     pairs.sort((a, b) => a.cost - b.cost);
     const chosen = new Map<number, ShortlistItem>();
+    // the pick serving each slot, anchored to that slot
+    const served = new Map<number, MealPick>();
     const taken = new Set<string>();
-    slots.forEach((slot, i) => {
-        const key = slotKey(fr[slot.day].date, slot.kind);
-        const pick = fixed.get(key);
-        const p = pick && ctx.registry[pick.place_id];
-        if (!pick || !p || taken.has(pick.place_id)) return;
-        const misfit = mealMisfit({ ...slot, date: fr[slot.day].date }, p);
+    // a chosen restaurant follows the places it was chosen between: a meal still between both of them first, then
+    // next to one of them, then its old date. it is kept only if it is still near and open there
+    const anchor = (pk: MealPick, slot: MealSlot) =>
+        pk.after === slot.from.id && pk.before === slot.to.id ? 0 : pk.after === slot.from.id || pk.before === slot.to.id ? 1 : pk.date === fr[slot.day].date ? 2 : -1;
+    const matches = slots
+        .flatMap((slot, i) => picks.map((pk) => ({ i, slot, pk, rank: pk.kind === slot.kind ? anchor(pk, slot) : -1 })))
+        .filter((m) => m.rank >= 0)
+        .sort((a, b) => a.rank - b.rank);
+    const why = new Map<MealPick, string>();
+    const used = new Set<MealPick>();
+    for (const m of matches) {
+        const p = ctx.registry[m.pk.place_id];
+        if (!p || chosen.has(m.i) || used.has(m.pk) || taken.has(m.pk.place_id)) continue;
+        const date = fr[m.slot.day].date;
+        const misfit = mealMisfit({ ...m.slot, date }, p);
         if (misfit) {
-            rejected.push(`${key}: the chosen ${misfit} now that the day moved; choose again`);
-            return;
+            why.set(m.pk, misfit);
+            continue;
         }
-        chosen.set(i, pick);
-        taken.add(pick.place_id);
-    });
+        const length = m.slot.kind === "lunch" ? LUNCH.length : DINNER.length;
+        chosen.set(m.i, { place_id: m.pk.place_id, priority: "nice", duration_min: length, cost_per_person: m.pk.cost_per_person, meal: m.slot.kind, name_en: m.pk.name_en, note: m.pk.note });
+        served.set(m.i, { ...m.pk, date, after: m.slot.from.id, before: m.slot.to.id });
+        used.add(m.pk);
+        taken.add(m.pk.place_id);
+    }
+    for (const pk of picks) {
+        if (used.has(pk)) continue;
+        const name = pk.name_en ?? ctx.registry[pk.place_id]?.name ?? pk.place_id;
+        rejected.push(`${pk.date} ${pk.kind}: ${why.get(pk) ?? `${name} no longer has a ${pk.kind} near it`} now that the day moved; choose again`);
+    }
     for (const pair of pairs) {
         const place = options[pair.option].place_id;
         if (chosen.has(pair.slot) || taken.has(place)) continue;
         chosen.set(pair.slot, options[pair.option]);
         taken.add(place);
     }
-    return { chosen, rejected };
+    return { chosen, served, rejected };
 }
 
 // the day with real choices: restaurants picked, opening hours fitted, holds marked where waiting is intended
 function realize(frame: Frame, order: ShortlistItem[], ctx: Ctx, day: number, meals?: Partial<Record<Meal, ShortlistItem>>, need?: MealSlot[]): DayPlan {
     const slots: Slot[] = [];
     const problems: string[] = [];
+    const misfits: ShortlistItem[] = [];
     let t = frame.start;
     let at = frame.startAt;
     let lunchDone = !frame.lunch;
@@ -495,7 +627,7 @@ function realize(frame: Frame, order: ShortlistItem[], ctx: Ctx, day: number, me
         const p = ctx.registry[option.place_id];
         const arrive = t + move(p);
         const wanted = Math.max(arrive, target);
-        const start = round5(fitOpen(p.openingHours, frame.date, wanted, length, wanted + length + 60) ?? wanted);
+        const start = round5(fitOpen(p.openingHours, frame.date, wanted, length + CLOSE_CUSHION_MIN, wanted + length + CLOSE_CUSHION_MIN + 60) ?? wanted);
         const floor = kind === "lunch" ? round5(fitOpen(p.openingHours, frame.date, LUNCH.from, length, LUNCH.to + length) ?? LUNCH.from) : start;
         slots.push({ item: { ...option, meal: kind, duration_min: length }, place: p, start, end: start + length, hold: true, holdAt: Math.min(floor, start), startKind: "not_before" });
         t = start + length;
@@ -511,6 +643,7 @@ function realize(frame: Frame, order: ShortlistItem[], ctx: Ctx, day: number, me
         const s = place(item, p, frame.date, arrive, frame.end);
         if (s.closed) problems.push(`${frame.date}: ${item.name_en ?? p.name} is closed or too short open for a ${item.duration_min} min visit`);
         if (s.pinMiss) problems.push(`${frame.date}: ${item.name_en ?? p.name} misses its ${item.time} pin`);
+        if (s.closed || s.pinMiss) misfits.push(item);
         const start = round5(s.start);
         const opens = p.openingHours || SIGHT_KINDS.test(p.kind) ? place(item, p, frame.date, frame.start, frame.end).start : null;
         const nearOpening = opens !== null && start - opens < HOLD_NEAR_OPENING_MIN && opens > frame.start;
@@ -530,8 +663,12 @@ function realize(frame: Frame, order: ShortlistItem[], ctx: Ctx, day: number, me
         if (dinner && dinner.start > DINNER.to) problems.push(`${frame.date}: dinner can only start at ${minToHhmm(dinner.start)}, the day is too full`);
     }
     const back = t + move(frame.endAt);
-    return { slots, back, problems, rides };
+    return { slots, back, problems, rides, misfits };
 }
+
+// moving a place off the day it had in the plan being changed costs this much, so a small request does not
+// reshuffle the trip; whole days of similar sights would otherwise trade places for tiny gains
+const STICKY_COST = 400;
 
 // greedy day assignment, then moves and swaps while the total cost drops
 function assign(units: string[][], fr: Frame[], items: Map<string, ShortlistItem>, ctx: Ctx, list: Shortlist, previous?: Draft) {
@@ -545,10 +682,16 @@ function assign(units: string[][], fr: Frame[], items: Map<string, ShortlistItem
         const dur = ids.reduce((a, id) => a + items.get(id)!.duration_min + 15, 0) + 20;
         const pin = ids.map((id) => items.get(id)!.day).find((d) => !!d);
         const sticky = ids.map((id) => prevDay.get(id)).find((d) => !!d);
-        // days on which every place in the unit is open long enough
+        // days on which every place in the unit is open long enough, and inside the day when pinned to a part of it,
+        // so an evening market never lands on a day that ends at the airport at seven
+        const fitsDay = (f: Frame, item: ShortlistItem) => {
+            if (item.not_days?.includes(f.date)) return false;
+            const from = Math.max(f.start, item.time ? TIME_WINDOWS[item.time][0] : 0);
+            return from + item.duration_min <= f.end && fitOpen(ctx.registry[item.place_id].openingHours, f.date, from, item.duration_min, f.end) !== null;
+        };
         const feasible = fr
             .map((f, i) => ({ f, i }))
-            .filter(({ f }) => ids.every((id) => f.start + items.get(id)!.duration_min <= f.end && fitOpen(ctx.registry[id].openingHours, f.date, f.start, items.get(id)!.duration_min, f.end) !== null))
+            .filter(({ f }) => ids.every((id) => fitsDay(f, items.get(id)!)))
             .map(({ i }) => i);
         return { ids, dur, pin: pin ? fr.findIndex((f) => f.date === pin) : -1, sticky: sticky ? fr.findIndex((f) => f.date === sticky) : -1, feasible, centre: centre(ids), must: ids.some((id) => items.get(id)!.priority === "must") };
     });
@@ -573,13 +716,18 @@ function assign(units: string[][], fr: Frame[], items: Map<string, ShortlistItem
             }
         });
         info.forEach((u, i) => {
-            if (u.sticky >= 0 && day[i] !== u.sticky) total += 60;
+            if (u.sticky >= 0 && day[i] !== u.sticky) total += STICKY_COST;
         });
         return total;
     };
     const options = (u: (typeof info)[number]) => (u.pin >= 0 ? [u.pin] : u.feasible);
     const order = info.map((_, i) => i).sort((a, b) => Number(info[b].pin >= 0) - Number(info[a].pin >= 0) || Number(info[b].must) - Number(info[a].must) || info[b].dur - info[a].dur);
     for (const u of order) {
+        // a change to an existing plan starts from where each place already was
+        if (info[u].pin < 0 && info[u].sticky >= 0 && options(info[u]).includes(info[u].sticky)) {
+            day[u] = info[u].sticky;
+            continue;
+        }
         let best = -1;
         let bestCost = Infinity;
         for (const d of options(info[u])) {
@@ -616,7 +764,7 @@ function assign(units: string[][], fr: Frame[], items: Map<string, ShortlistItem
 }
 
 export async function schedule(intake: Intake, list: Shortlist, registry: Registry, opts: ScheduleOptions = {}): Promise<ScheduleResult> {
-    const fixedMeals = opts.fixedMeals ?? new Map<string, ShortlistItem>();
+    const picks = opts.meals ?? [];
     const problems: string[] = [];
     const dropped: Dropped[] = [];
     const hotel = registry[list.hotel_place_id];
@@ -638,9 +786,10 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
     const meals = known.filter((i) => i.meal);
     const items = new Map(acts.map((i) => [i.place_id, i]));
     const ctx = await buildCtx(intake, registry, hotel, known.map((i) => registry[i.place_id]), opts.feedback);
-    const prices = meals.map((m) => m.cost_per_person).sort((a, b) => a - b);
+    ctx.days = list.days ?? [];
+    const prices = [...meals, ...picks].map((m) => m.cost_per_person).sort((a, b) => a - b);
     if (prices.length) ctx.mealCost = prices[Math.floor(prices.length / 2)];
-    const fr = frames(ctx);
+    let fr = frames(ctx);
     for (const i of acts) {
         if (i.day && !fr.some((f) => f.date === i.day)) {
             problems.push(`${i.name_en ?? registry[i.place_id].name} is pinned to ${i.day}, outside the trip; pin ignored`);
@@ -648,8 +797,13 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
         }
     }
 
-    const maxCap = Math.max(...fr.map(capacity), 60);
-    const assigned = assign(makeUnits(acts, ctx, list, maxCap), fr, items, ctx, list, opts.previous);
+    let maxCap = Math.max(...fr.map(capacity), 60);
+    const units = makeUnits(acts, ctx, list, maxCap);
+    await measureAreas(units, ctx, fr);
+    // the airport rides are measured too, so the day frames are worked out again
+    fr = frames(ctx);
+    maxCap = Math.max(...fr.map(capacity), 60);
+    const assigned = assign(units, fr, items, ctx, list, opts.previous);
     const byDay: ShortlistItem[][] = fr.map(() => []);
     for (const u of assigned) {
         for (const id of u.ids) {
@@ -687,29 +841,145 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
         plans.push(plan);
     });
 
-    // days that end early get spare places that fit, nearest first
+    // a stop a day cannot hold, closed at its planned time or past its part-of-day pin, would only fail the real
+    // check. it moves to the day where it fits best, else is shortened by up to a quarter, else leaves the plan
+    const trial = (d: number, acts: ShortlistItem[]) => {
+        const order = bestOrder(fr[d], acts, ctx);
+        return { order, plan: realize(fr[d], order, ctx, d) };
+    };
+    const holds = (d: number, plan: DayPlan, before: DayPlan) => !plan.misfits.length && plan.back <= fr[d].end + 10 && plan.problems.length <= before.problems.length;
+    // a moved stop should land near the day's other stops, or it splits an area the checker then warns about:
+    // each km from the nearest one weighs like 20 more minutes in the day
+    // and leaving close neighbours behind on its old day splits one too, 60 minutes for each within 600 m
+    const moveCost = (item: ShortlistItem, from: number, e: number, t: { plan: DayPlan }) => {
+        const p = registry[item.place_id];
+        const near = byDay[e].length ? Math.min(...byDay[e].map((a) => haversineKm(p, registry[a.place_id]))) : haversineKm(p, fr[e].startAt);
+        const leftBehind = byDay[from].filter((a) => a !== item && haversineKm(p, registry[a.place_id]) <= 0.6).length;
+        return t.plan.back - plans[e].back + near * 20 + leftBehind * 60;
+    };
+    const setDay = (d: number, acts: ShortlistItem[], t: { order: ShortlistItem[]; plan: DayPlan }) => {
+        byDay[d] = acts;
+        orders[d] = t.order;
+        plans[d] = t.plan;
+    };
     fr.forEach((f, d) => {
-        while (f.backFrom && plans[d].back < f.backFrom - 20 && spare.length) {
-            const centre = byDay[d].length ? registry[byDay[d][0].place_id] : f.startAt;
-            const pick = spare
-                .filter((s) => fitOpen(registry[s.place_id].openingHours, f.date, f.start, s.duration_min, f.end) !== null)
-                .sort((a, b) => ctx.travel(centre, registry[a.place_id]) - ctx.travel(centre, registry[b.place_id]))[0];
-            if (!pick) break;
-            const order = bestOrder(f, [...byDay[d], pick], ctx);
-            const trial = realize(f, order, ctx, d);
-            if (trial.back > f.end) break;
-            spare.splice(spare.indexOf(pick), 1);
-            byDay[d] = [...byDay[d], pick];
-            orders[d] = order;
-            plans[d] = trial;
+        for (let guard = 0; plans[d].misfits.length && guard < 6; guard++) {
+            const item = plans[d].misfits[0];
+            const name = item.name_en ?? registry[item.place_id].name;
+            const rest = byDay[d].filter((a) => a !== item);
+            const without = trial(d, rest);
+            let best: { e: number; t: ReturnType<typeof trial>; cost: number } | null = null;
+            for (let e = 0; e < fr.length; e++) {
+                if (e === d || (item.day && item.day !== fr[e].date) || item.not_days?.includes(fr[e].date)) continue;
+                const t = trial(e, [...byDay[e], item]);
+                if (!holds(e, t.plan, plans[e])) continue;
+                const cost = moveCost(item, d, e, t);
+                if (!best || cost < best.cost) best = { e, t, cost };
+            }
+            if (best) {
+                setDay(d, rest, without);
+                setDay(best.e, [...byDay[best.e], item], best.t);
+                continue;
+            }
+            let shortened = false;
+            for (const share of [0.85, 0.75]) {
+                const short = { ...item, duration_min: round5(item.duration_min * share) };
+                const acts = [...rest, short];
+                const t = trial(d, acts);
+                if (t.plan.misfits.length || t.plan.back > f.end + 10) continue;
+                setDay(d, acts, t);
+                shortened = true;
+                break;
+            }
+            if (shortened) continue;
+            setDay(d, rest, without);
+            if (item.priority === "nice") spare.push(item);
+            else {
+                dropped.push({ place_id: item.place_id, name, why: "closed or past its pinned time on every day it could go" });
+                problems.push(`${name} does not fit any day of the trip as planned; shorten it, pin it to a day it is open longer, or drop it`);
+            }
         }
     });
-    for (const s of spare) dropped.push({ place_id: s.place_id, name: s.name_en ?? registry[s.place_id].name, why: "did not fit any day" });
+
+    // a day that still runs past its end with only must-sees left gives one to the day that takes it most easily,
+    // else its longest visit is shortened by up to a quarter; only then is it reported
+    fr.forEach((f, d) => {
+        for (let guard = 0; plans[d].back > f.end + 10 && guard < 4; guard++) {
+            let best: { item: ShortlistItem; e: number; t: ReturnType<typeof trial>; cost: number } | null = null;
+            for (const item of byDay[d].filter((a) => !a.day)) {
+                for (let e = 0; e < fr.length; e++) {
+                    if (e === d || item.not_days?.includes(fr[e].date)) continue;
+                    const t = trial(e, [...byDay[e], item]);
+                    if (!holds(e, t.plan, plans[e])) continue;
+                    const cost = moveCost(item, d, e, t);
+                    if (!best || cost < best.cost) best = { item, e, t, cost };
+                }
+            }
+            if (best) {
+                const rest = byDay[d].filter((a) => a !== best.item);
+                setDay(d, rest, trial(d, rest));
+                setDay(best.e, [...byDay[best.e], best.item], best.t);
+                continue;
+            }
+            const longest = [...byDay[d]].sort((a, b) => b.duration_min - a.duration_min)[0];
+            if (!longest) break;
+            let shortened = false;
+            for (const share of [0.85, 0.75]) {
+                const acts = byDay[d].map((a) => (a === longest ? { ...a, duration_min: round5(a.duration_min * share) } : a));
+                const t = trial(d, acts);
+                if (t.plan.misfits.length || t.plan.back > f.end + 10) continue;
+                setDay(d, acts, t);
+                shortened = true;
+                break;
+            }
+            if (!shortened) break;
+        }
+    });
+    // a day the repair brought back inside its end no longer runs late
+    for (let i = problems.length - 1; i >= 0; i--) {
+        const late = problems[i].match(/^(\d{4}-\d{2}-\d{2}): runs until/);
+        const d = late ? fr.findIndex((f) => f.date === late[1]) : -1;
+        if (d >= 0 && plans[d].back <= fr[d].end + 10) problems.splice(i, 1);
+    }
+
+    // days with idle time, usually an afternoon waiting for dinner, take spare places nearest to their own stops.
+    // the idlest day picks first; a spare is kept only if the day still fits and really gets less idle
+    const idleOrder = fr.map((_, d) => d).sort((a, b) => idleMin(plans[b], fr[b], ctx) - idleMin(plans[a], fr[a], ctx));
+    for (const d of idleOrder) {
+        const f = fr[d];
+        while (spare.length) {
+            const idle = idleMin(plans[d], f, ctx);
+            if (idle < FILL_GAP_MIN) break;
+            const anchors = plans[d].slots.length ? plans[d].slots.map((s) => s.place) : [f.startAt];
+            const dist = (s: ShortlistItem) => Math.min(...anchors.map((p) => ctx.travel(p, registry[s.place_id])));
+            const fits = spare
+                .filter((s) => (!s.day || s.day === f.date) && !s.not_days?.includes(f.date) && s.duration_min <= idle + 30)
+                .filter((s) => fitOpen(registry[s.place_id].openingHours, f.date, f.start, s.duration_min, f.end) !== null)
+                .sort((a, b) => dist(a) - dist(b));
+            let placed = false;
+            for (const pick of fits.slice(0, 4)) {
+                const order = bestOrder(f, [...byDay[d], pick], ctx);
+                const trial = realize(f, order, ctx, d);
+                if (trial.back > f.end + 10 || trial.problems.length > plans[d].problems.length || idleMin(trial, f, ctx) > idle - 15) continue;
+                spare.splice(spare.indexOf(pick), 1);
+                byDay[d] = [...byDay[d], pick];
+                orders[d] = order;
+                plans[d] = trial;
+                placed = true;
+                // a must-see cut from a full day and placed here is no longer left out
+                const name = pick.name_en ?? registry[pick.place_id].name;
+                for (let i = problems.length - 1; i >= 0; i--) if (problems[i].includes(`, ${name} was left out`)) problems.splice(i, 1);
+                break;
+            }
+            if (!placed) break;
+        }
+    }
+    for (const s of spare) dropped.push({ place_id: s.place_id, name: s.name_en ?? registry[s.place_id].name, why: s.priority === "nice" ? "a spare no day had room for" : "did not fit any day" });
 
     // restaurants for the whole trip at once, then the final timings with them
     const need: MealSlot[] = [];
     fr.forEach((f, d) => realize(f, orders[d], ctx, d, undefined, need));
-    const { chosen, rejected } = assignMeals(need, meals, fr, ctx, fixedMeals);
+    const { chosen, served, rejected } = assignMeals(need, meals, fr, ctx, picks);
     problems.push(...rejected);
     const dayMeals = fr.map((_, d) => {
         const mine: Partial<Record<Meal, ShortlistItem>> = {};
@@ -744,9 +1014,6 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
     const days: DraftDay[] = fr.map((f, d) => {
         const plan = plans[d];
         problems.push(...plan.problems);
-        if (f.backFrom && plan.back < f.backFrom - 20) {
-            problems.push(`${f.date}: back at the hotel around ${minToHhmm(plan.back)}, before the ${minToHhmm(f.backFrom)} target; add a nearby sight`);
-        }
         const stops: DraftStop[] = plan.slots.map((s) => ({
             place_id: s.place.id,
             start_after: s.hold ? minToHhmm(s.holdAt ?? s.start) : undefined,
@@ -760,15 +1027,35 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
         const areas = [...new Set(plan.slots.filter((s) => !s.item.meal).map((s) => s.place.area?.split(",")[0] ?? s.item.name_en ?? s.place.name))];
         return { date: f.date, stops, reason: areas.length ? areas.slice(0, 3).join(" + ") : "free day" };
     });
-    // long idle stretches, usually waiting for dinner, that a nearby sight could fill
-    const free: string[] = [];
+    // long idle stretches left after the spares went in, usually waiting for dinner or back at the hotel early
+    const gaps: Gap[] = [];
     plans.forEach((plan, d) => {
-        for (let i = 1; i < plan.slots.length; i++) {
-            const prev = plan.slots[i - 1];
-            const gap = plan.slots[i].start - prev.end - ctx.travel(prev.place, plan.slots[i].place);
-            if (gap >= 90) free.push(`${fr[d].date}: about ${Math.round(gap / 30) / 2} h free after ${prev.item.name_en ?? prev.place.name} (${minToHhmm(prev.end)}); add a sight nearby or leave it free`);
+        const f = fr[d];
+        let t = f.start;
+        let at = f.startAt;
+        let name = at.name;
+        const add = (minutes: number) => {
+            if (minutes >= FREE_GAP_MIN) gaps.push({ date: f.date, after: at, afterName: name, at: t, minutes: Math.round(minutes) });
+        };
+        for (const s of plan.slots) {
+            add(s.start - t - ctx.travel(at, s.place));
+            t = s.end;
+            at = s.place;
+            name = s.item.name_en ?? s.place.name;
         }
+        if (f.backFrom) add(f.backFrom - plan.back);
     });
+    const hours = (m: number) => Math.round(m / 30) / 2;
+    const free = gaps.map((g) => `${g.date}: about ${hours(g.minutes)} h free after ${g.afterName} (${minToHhmm(g.at)})`);
+    // the shortlist is sized in time, not count: a 20 minute shrine and a 4 hour museum are not the same
+    const roomMin = fr.reduce((a, f) => a + capacity(f), 0);
+    const offeredMin = acts.reduce((a, i) => a + i.duration_min + POOL_TRAVEL_MIN, 0);
+    const pool = { offeredMin, roomMin, short: offeredMin < roomMin * POOL_FACTOR };
+    if (pool.short && gaps.length) {
+        problems.unshift(
+            `the shortlist has about ${hours(offeredMin)} h of sights with travel for about ${hours(roomMin)} h of sightseeing time; add about ${hours(roomMin * POOL_FACTOR - offeredMin)} h more, extras as nice, near the free time below`,
+        );
+    }
     const unusedMeals = meals.filter((m) => !plans.some((p) => p.slots.some((s) => s.item.place_id === m.place_id))).length;
     const draft: Draft = { hotel_place_id: hotel.id, local_costs: list.local_costs, days, summary: list.summary };
     const slots: MealSlotInfo[] = need.map((slot, i) => {
@@ -778,7 +1065,7 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
         const date = fr[slot.day].date;
         return { key: slotKey(date, slot.kind), date, kind: slot.kind, at: slot.at, from: slot.from, to: slot.to, center, chosen: pick && (pick.name_en ?? registry[pick.place_id]?.name) };
     });
-    return { draft, problems, dropped, slots, report: report(fr, plans, days, dropped, problems, free, unusedMeals, ctx) };
+    return { draft, problems, dropped, slots, gaps, pool, meals: [...served.values()], mealCost: ctx.mealCost, report: report(fr, plans, days, dropped, problems, free, unusedMeals, ctx) };
 }
 
 // a finished plan's places as an unordered shortlist with no pins, so the scheduler can rearrange it; sights are

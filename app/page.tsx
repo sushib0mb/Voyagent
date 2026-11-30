@@ -6,7 +6,7 @@ import Itinerary from "@/components/Itinerary";
 import TripForm from "@/components/TripForm";
 import type { Focus } from "@/components/TripMap";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
-import type { Draft, Evaluation, Intake, Registry, StreamEvent } from "@/lib/types";
+import type { Draft, Evaluation, Intake, Registry, StreamEvent, TripState } from "@/lib/types";
 
 // the map needs the browser
 const TripMap = dynamic(() => import("@/components/TripMap"), { ssr: false });
@@ -35,6 +35,17 @@ interface Plan {
     draft: Draft;
     evaluation: Evaluation;
     registry: Registry;
+    // what the plan is made from; every change edits it and rebuilds the days. missing for old saved plans
+    state?: TripState;
+}
+
+interface Rebuilt {
+    draft: Draft;
+    evaluation: Evaluation;
+    state: TripState;
+    registry: Registry;
+    adjustments: string[];
+    report?: string;
 }
 
 // a failed request's own message, e.g. the rate limit, instead of a json parse error
@@ -50,8 +61,6 @@ export default function Home() {
     const [log, setLog] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
     const [instruction, setInstruction] = useState("");
-    // the new flow where a scheduler arranges the agent's picks, or the older one where the agent writes every day
-    const [planner, setPlanner] = useState<"scheduler" | "agent">("scheduler");
     // what the map shows and points at, shared with the itinerary
     const [day, setDay] = useState<number | null>(null);
     const [focus, setFocus] = useState<Focus | null>(null);
@@ -93,7 +102,7 @@ export default function Home() {
                 const e = JSON.parse(line) as StreamEvent;
                 if (e.type === "log") addLog(e.msg);
                 else if (e.type === "error") addLog("error: " + e.msg);
-                else setPlan({ draft: e.draft, evaluation: e.evaluation, registry: e.registry });
+                else setPlan({ draft: e.draft, evaluation: e.evaluation, registry: e.registry, state: e.state });
             }
         }
     }
@@ -110,53 +119,70 @@ export default function Home() {
             });
     }
 
-    // re-routes and re-checks a changed plan without calling the model
-    function check(draft: Draft, registry: Registry, forIntake: Intake = intake) {
+    // re-routes and re-checks a plan as it is, without rearranging it or calling the model
+    function check(draft: Draft, registry: Registry, forIntake: Intake = intake, state?: TripState) {
         setBusy(true);
         fetch("/api/check", { method: "POST", body: JSON.stringify({ intake: forIntake, draft, registry }) })
             .then((r) => readJson<{ evaluation: Evaluation }>(r))
-            .then((data) => setPlan({ draft, evaluation: data.evaluation, registry }))
+            .then((data) => setPlan({ draft, evaluation: data.evaluation, registry, state }))
             .catch(fail)
             .finally(() => setBusy(false));
     }
 
-    // by position in the day, so removing a sight never takes the meal held at the same place with it
-    function removeStop(date: string, index: number) {
-        if (!plan) return;
-        const draft: Draft = {
-            ...plan.draft,
-            days: plan.draft.days.map((d) => (d.date === date ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d)),
-        };
-        check(draft, plan.registry);
-    }
-
-    // dev only: routes and checks a fixed plan without calling claude
-    function loadSample({ name, intake, draft, registry }: Sample) {
-        setLog([`dev: checking ${name} sample plan, no claude call`]);
-        setIntake(intake);
-        check(draft, registry, intake);
-    }
-
-    // dev only: rearranges the plan on screen with the scheduler and real transit, no claude call
-    function reschedule() {
+    // rebuilds the days from an edited trip state: places keep their days where they can and gaps are filled
+    function rebuild(url: string, state: TripState | undefined, note: string) {
         if (!plan) return;
         setBusy(true);
-        addLog("dev: rescheduling the plan on screen, no claude call");
-        fetch("/api/dev/reschedule", { method: "POST", body: JSON.stringify({ intake, draft: plan.draft, registry: plan.registry }) })
-            .then((r) => readJson<{ draft: Draft; evaluation: Evaluation; report: string; adjustments: string[] }>(r))
+        addLog(note);
+        fetch(url, { method: "POST", body: JSON.stringify({ intake, state, registry: plan.registry, draft: plan.draft, previous: plan.draft }) })
+            .then((r) => readJson<Rebuilt>(r))
             .then((d) => {
-                setPlan({ ...plan, draft: d.draft, evaluation: d.evaluation });
-                addLog(d.report, ...d.adjustments);
+                setPlan({ draft: d.draft, evaluation: d.evaluation, registry: d.registry, state: d.state });
+                addLog(...(d.report ? [d.report] : []), ...d.adjustments);
             })
             .catch(fail)
             .finally(() => setBusy(false));
+    }
+
+    // by position in the day, so removing a sight never takes the meal held at the same place with it. a sight
+    // leaves the trip and the days are arranged again; a restaurant is swapped for another one nearby
+    function removeStop(date: string, index: number) {
+        if (!plan) return;
+        const stop = plan.draft.days.find((d) => d.date === date)?.stops[index];
+        if (!stop) return;
+        if (!plan.state) {
+            const draft: Draft = {
+                ...plan.draft,
+                days: plan.draft.days.map((d) => (d.date === date ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d)),
+            };
+            check(draft, plan.registry);
+            return;
+        }
+        const { list, meals, rejected = [] } = plan.state;
+        const name = stop.name_en ?? plan.registry[stop.place_id]?.name ?? stop.place_id;
+        const state: TripState = stop.meal
+            ? { list, meals: meals.filter((m) => !(m.date === date && m.kind === stop.meal)), rejected: [...rejected, stop.place_id] }
+            : { list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) }, meals, rejected };
+        rebuild("/api/revise", state, stop.meal ? `finding another place for ${stop.meal} instead of ${name}` : `removing ${name} and arranging the days again`);
+    }
+
+    // dev only: routes and checks a fixed plan without calling claude
+    function loadSample({ name, intake, draft, registry, state }: Sample) {
+        setLog([`dev: checking ${name} sample plan, no claude call`]);
+        setIntake(intake);
+        check(draft, registry, intake, state);
+    }
+
+    // dev only: rebuilds the plan on screen from its state with the scheduler and real transit, no claude call
+    function reschedule() {
+        rebuild("/api/dev/reschedule", plan?.state, "dev: rescheduling the plan on screen, no claude call");
     }
 
     // dev only: keeps the plan on screen as a sample file, named after the destination
     function saveSample() {
         if (!plan) return;
         const name = intake.destination.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-        fetch("/api/dev/save-sample", { method: "POST", body: JSON.stringify({ name, intake, draft: plan.draft, registry: plan.registry }) })
+        fetch("/api/dev/save-sample", { method: "POST", body: JSON.stringify({ name, intake, draft: plan.draft, registry: plan.registry, state: plan.state }) })
             .then((r) => readJson<{ saved: string }>(r))
             .then((d) => addLog(`dev: saved ${d.saved}`))
             .catch(fail);
@@ -165,20 +191,11 @@ export default function Home() {
     return (
         <main>
             <h1>trip planner</h1>
-            <TripForm intake={intake} busy={busy} onChange={setIntake} onSubmit={() => run({ intake, planner })} />
+            <TripForm intake={intake} busy={busy} onChange={setIntake} onSubmit={() => run({ intake })} />
             {running && (
                 <button type="button" onClick={() => running.abort()}>
                     stop planning
                 </button>
-            )}
-            {process.env.NODE_ENV === "development" && (
-                <label>
-                    dev: planner{" "}
-                    <select value={planner} onChange={(e) => setPlanner(e.target.value as "scheduler" | "agent")}>
-                        <option value="scheduler">agent picks, scheduler arranges</option>
-                        <option value="agent">agent writes every day (old)</option>
-                    </select>{" "}
-                </label>
             )}
             {process.env.NODE_ENV === "development" &&
                 SAMPLES.map((s) => (
@@ -211,7 +228,7 @@ export default function Home() {
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
-                            if (instruction.trim()) run({ intake, planner, prior: { ...plan, instruction } });
+                            if (instruction.trim()) run({ intake, prior: { ...plan, instruction } });
                         }}
                     >
                         <input

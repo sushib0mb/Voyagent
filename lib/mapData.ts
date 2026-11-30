@@ -55,6 +55,9 @@ export const WALK_GRAY = "#4b5563";
 // markers closer than this share a spot and are fanned out
 const SAME_SPOT_KM = 0.04;
 const FAN_PX = 13;
+// symbol offsets are scaled by icon size and text size, so the map's sizes live here to shift them by whole pixels
+export const ARROW_SIZE = 0.55;
+export const LABEL_SIZE = 12;
 
 function rideTitle(s: Segment) {
     const name = s.line && s.short && s.short !== s.line ? `${s.line} (${s.short})` : (s.line ?? s.mode);
@@ -67,11 +70,11 @@ export function legSummary(l: Leg, name: (id: string) => string) {
     return `${minToHhmm(l.departMin)} ${how} ${Math.round(l.minutes)} min · ${name(l.fromId)} → ${name(l.toId)}`;
 }
 
-function line(path: Pos[], props: Record<string, string | number>): GeoJSON.Feature {
+function line(path: Pos[], props: Record<string, string | number | number[]>): GeoJSON.Feature {
     return { type: "Feature", geometry: { type: "LineString", coordinates: path }, properties: props };
 }
 
-function point(lat: number, lon: number, props: Record<string, string | number>): GeoJSON.Feature {
+function point(lat: number, lon: number, props: Record<string, string | number | number[]>): GeoJSON.Feature {
     return { type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props };
 }
 
@@ -100,7 +103,8 @@ export function buildMapData(evaluation: Evaluation, registry: Registry, hotelId
         const offset = single ? 2.5 : (di - (dayCount - 1) / 2) * 3;
         let ride = 0;
         d.legs.forEach((l, li) => {
-            const base = { day: di, leg: li, offset };
+            // arrows and line codes sit on the shifted line, not on the path it was shifted from
+            const base = { day: di, leg: li, offset, arrowOffset: [0, offset / ARROW_SIZE], labelOffset: [0, offset / LABEL_SIZE] };
             if (l.segments?.length) {
                 for (const s of l.segments) {
                     const path = lngLat(s.geometry);

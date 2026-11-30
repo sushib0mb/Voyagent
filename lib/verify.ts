@@ -1,8 +1,8 @@
 import { evaluatePlan } from "./checker";
 import { haversineKm } from "./geo";
 import { estimate } from "./rules";
-import { legKey, schedule, type TravelFeedback } from "./scheduler";
-import type { Draft, DraftDay, DraftStop, Evaluation, Intake, Issue, IssueCode, Place, Registry, Shortlist, ShortlistItem } from "./types";
+import { legKey, schedule, type ScheduleResult, type TravelFeedback } from "./scheduler";
+import type { Draft, DraftDay, DraftStop, Evaluation, Intake, Issue, IssueCode, MealPick, Place, Registry, Shortlist } from "./types";
 
 // the scheduler plans with estimated travel times because asking real transit for every candidate order would
 // take minutes. this module closes the loop: check the plan once with real timetables, and if anything fails,
@@ -26,12 +26,16 @@ export interface Verified {
     adjustments: string[];
     // errors still in the final plan
     unresolved: Issue[];
+    // the chosen restaurants as the final plan serves them
+    meals: MealPick[];
 }
 
 export interface VerifyOptions {
     log?: (msg: string) => void;
-    // restaurants already chosen per meal slot, kept when the days are arranged again
-    meals?: Map<string, ShortlistItem>;
+    // restaurants already chosen, kept when the days are arranged again wherever they still fit
+    meals?: MealPick[];
+    // restaurants for meals a re-arranged day left without one; without it they stay as "lunch near" breaks
+    fillMeals?: (result: ScheduleResult) => Promise<MealPick[]>;
     signal?: AbortSignal;
 }
 
@@ -88,7 +92,8 @@ const placesOf = (d: Draft) => new Set(d.days.flatMap((day) => day.stops.filter(
 
 export async function verify(intake: Intake, list: Shortlist, draft: Draft, registry: Registry, opts: VerifyOptions = {}): Promise<Verified> {
     const log = opts.log ?? (() => {});
-    const check = (d: Draft) => evaluatePlan(intake, d, registry, { log, keepApart: list.apart, signal: opts.signal });
+    const check = (d: Draft) => evaluatePlan(intake, d, registry, { log, keepApart: list.apart, days: list.days, signal: opts.signal });
+    let meals = opts.meals ?? [];
     const items = new Map(list.items.map((i) => [i.place_id, i]));
     const nameOf = (id: string) => items.get(id)?.name_en ?? registry[id]?.name ?? id;
     const adjustments: string[] = [];
@@ -98,7 +103,16 @@ export async function verify(intake: Intake, list: Shortlist, draft: Draft, regi
     if (errors(evaluation).length) {
         const feedback = feedbackFrom(evaluation, registry);
         log(`rescheduling with ${feedback.legs.size} real travel times (transit runs ${feedback.transitFactor.toFixed(2)}x the estimate)`);
-        const again = await schedule(intake, list, registry, { previous: draft, fixedMeals: opts.meals, feedback });
+        let again = await schedule(intake, list, registry, { previous: draft, meals, feedback });
+        // moved meals whose restaurant is now too far get a nearby one, so the plan never ends with a bare break
+        let refilled = 0;
+        if (opts.fillMeals && again.slots.some((s) => !s.chosen)) {
+            const extra = await opts.fillMeals(again);
+            if (extra.length) {
+                again = await schedule(intake, list, registry, { previous: draft, meals: [...again.meals, ...extra], feedback });
+                refilled = extra.length;
+            }
+        }
         opts.signal?.throwIfAborted();
         const evAgain = await check(again.draft);
         if (planScore(evAgain) < planScore(evaluation)) {
@@ -106,8 +120,10 @@ export async function verify(intake: Intake, list: Shortlist, draft: Draft, regi
             const after = placesOf(again.draft);
             const lost = [...before].filter((id) => !after.has(id));
             adjustments.push(`re-arranged the days with real transit times${lost.length ? `, leaving out ${lost.map(nameOf).join(", ")}` : ""}`);
+            if (refilled) adjustments.push(`picked ${refilled} nearby restaurant${refilled > 1 ? "s" : ""} for meals that moved`);
             draft = again.draft;
             evaluation = evAgain;
+            meals = again.meals;
         }
     }
 
@@ -139,5 +155,5 @@ export async function verify(intake: Intake, list: Shortlist, draft: Draft, regi
 
     const unresolved = errors(evaluation);
     for (const e of unresolved) adjustments.push(`could not fix automatically: ${e.day ? `${e.day} ` : ""}${e.message}`);
-    return { draft, evaluation, adjustments, unresolved };
+    return { draft, evaluation, adjustments, unresolved, meals };
 }

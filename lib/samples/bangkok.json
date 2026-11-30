@@ -1,0 +1,902 @@
+{
+    "name": "bangkok",
+    "intake": {
+        "destination": "Bangkok",
+        "startDate": "2026-12-04",
+        "nights": 3,
+        "arrivalAirport": "Suvarnabhumi",
+        "arrivalTime": "09:00",
+        "departureAirport": "Suvarnabhumi",
+        "departureTime": "21:30",
+        "hotel": "Siam BTS Station",
+        "adults": 2,
+        "kids": 0,
+        "budget": 400,
+        "currency": "USD",
+        "getAround": "mix",
+        "maxWalkMin": 15,
+        "carDailyRate": 40,
+        "pace": "normal",
+        "interests": "temples, markets, street food"
+    },
+    "draft": {
+        "hotel_place_id": "w40007276",
+        "local_costs": {
+            "transit_fare": 1.2,
+            "taxi_base": 1.1,
+            "taxi_per_km": 0.3,
+            "fuel_per_km": 0.08,
+            "parking_per_stop": 1.5
+        },
+        "days": [
+            {
+                "date": "2026-12-04",
+                "stops": [
+                    {
+                        "place_id": "w341577338",
+                        "duration_min": 75,
+                        "cost_per_person": 6
+                    },
+                    {
+                        "place_id": "n3303523523",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 6,
+                        "meal": "lunch",
+                        "note": "thai food"
+                    },
+                    {
+                        "place_id": "w48966995",
+                        "duration_min": 60,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w781138575",
+                        "duration_min": 90,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w536866176",
+                        "duration_min": 45,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n373104218",
+                        "duration_min": 20,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n1756130093",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 12,
+                        "meal": "dinner",
+                        "note": "thai food"
+                    }
+                ],
+                "reason": "Pathum Wan District"
+            },
+            {
+                "date": "2026-12-05",
+                "stops": [
+                    {
+                        "place_id": "w37911198",
+                        "start_after": "09:30",
+                        "start_kind": "not_before",
+                        "duration_min": 150,
+                        "cost_per_person": 0,
+                        "note": "weekend market, go early"
+                    },
+                    {
+                        "place_id": "n2108922533",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 6,
+                        "meal": "lunch",
+                        "note": "thai food"
+                    },
+                    {
+                        "place_id": "w241879483",
+                        "duration_min": 45,
+                        "cost_per_person": 3,
+                        "name_en": "Wat Traimit (Golden Buddha)"
+                    },
+                    {
+                        "place_id": "n3096836185",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w754824716",
+                        "start_after": "17:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Yaowarat (Chinatown)",
+                        "note": "street food comes out after dark"
+                    },
+                    {
+                        "place_id": "n3096836191",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 12,
+                        "meal": "dinner",
+                        "note": "chinese food"
+                    }
+                ],
+                "reason": "Chatuchak District + Samphanthawong District"
+            },
+            {
+                "date": "2026-12-06",
+                "stops": [
+                    {
+                        "place_id": "w88359228",
+                        "start_after": "09:30",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 3,
+                        "name_en": "Golden Mount (Wat Saket)"
+                    },
+                    {
+                        "place_id": "w23482754",
+                        "duration_min": 120,
+                        "cost_per_person": 15,
+                        "note": "dress code: covered shoulders and knees"
+                    },
+                    {
+                        "place_id": "n4969652321",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 6,
+                        "meal": "lunch",
+                        "note": "italian, thai food"
+                    },
+                    {
+                        "place_id": "r11169995",
+                        "duration_min": 75,
+                        "cost_per_person": 9,
+                        "name_en": "Wat Pho",
+                        "note": "the reclining buddha"
+                    },
+                    {
+                        "place_id": "w349609932",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n13638006526",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 12,
+                        "meal": "dinner",
+                        "note": "thai food"
+                    }
+                ],
+                "reason": "Pom Prap Sattru Phai District + Phra Nakhon District"
+            },
+            {
+                "date": "2026-12-07",
+                "stops": [
+                    {
+                        "place_id": "w23483299",
+                        "duration_min": 60,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w680735864",
+                        "start_after": "10:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "note": "riverside mall with an indoor floating market"
+                    },
+                    {
+                        "place_id": "n5367567022",
+                        "start_after": "12:00",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 6,
+                        "meal": "lunch",
+                        "note": "thai food"
+                    },
+                    {
+                        "place_id": "w23481741",
+                        "duration_min": 60,
+                        "cost_per_person": 3,
+                        "note": "across the river, short ferry from Tha Tien"
+                    },
+                    {
+                        "place_id": "w1552957093",
+                        "duration_min": 45,
+                        "cost_per_person": 0
+                    }
+                ],
+                "reason": "Pathum Wan District + Khlong San District + Bangkok Yai District"
+            }
+        ],
+        "summary": "Siam base on the BTS: the Grand Palace, Wat Pho and Wat Arun in the old town, Chatuchak at the weekend and Chinatown after dark (dev sample: sights picked by hand, restaurants picked nearby, no claude call)"
+    },
+    "registry": {
+        "ARR": {
+            "id": "ARR",
+            "name": "Suvarnabhumi Airport (ARL Suvarnabhumi Airport)",
+            "lat": 13.694134,
+            "lon": 100.75127,
+            "kind": "aeroway=aerodrome",
+            "area": "Lat Krabang District, Sisa Chorakhe Noi Subdistrict",
+            "bbox": [
+                13.6469784,
+                13.7163704,
+                100.7220967,
+                100.7825429
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "DEP": {
+            "id": "DEP",
+            "name": "Suvarnabhumi Airport (ARL Suvarnabhumi Airport)",
+            "lat": 13.694134,
+            "lon": 100.75127,
+            "kind": "aeroway=aerodrome",
+            "area": "Lat Krabang District, Sisa Chorakhe Noi Subdistrict",
+            "bbox": [
+                13.6469784,
+                13.7163704,
+                100.7220967,
+                100.7825429
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w40007276": {
+            "id": "w40007276",
+            "name": "Siam BTS Station",
+            "lat": 13.7456249,
+            "lon": 100.5342129,
+            "kind": "building=train_station",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7453672,
+                13.7458801,
+                100.5332792,
+                100.5351606
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "w23482754": {
+            "id": "w23482754",
+            "name": "Grand Palace",
+            "lat": 13.7493514,
+            "lon": 100.4918643,
+            "kind": "tourism=attraction",
+            "openingHours": "Mo-Su 08:30-15:30",
+            "area": "Phra Nakhon District, Bangkok",
+            "bbox": [
+                13.7467417,
+                13.7523998,
+                100.4894686,
+                100.4941162
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r11169995": {
+            "id": "r11169995",
+            "name": "Wat Phra Chettuphon Wimon Mangkhalaram Ratchaworamahawihan",
+            "lat": 13.7463456,
+            "lon": 100.4927381,
+            "kind": "amenity=place_of_worship",
+            "openingHours": "08:00-18:30",
+            "area": "Phra Nakhon District, Bangkok",
+            "bbox": [
+                13.7443384,
+                13.7474768,
+                100.4911341,
+                100.4943901
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w23481741": {
+            "id": "w23481741",
+            "name": "Wat Arun",
+            "lat": 13.7438976,
+            "lon": 100.4885137,
+            "kind": "amenity=place_of_worship",
+            "openingHours": "Mo-Su 08:30-18:00",
+            "area": "Bangkok Yai District, Bangkok",
+            "bbox": [
+                13.7427599,
+                13.744887,
+                100.4870701,
+                100.4899069
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w37911198": {
+            "id": "w37911198",
+            "name": "Chatuchak Market",
+            "lat": 13.8002651,
+            "lon": 100.5511228,
+            "kind": "amenity=marketplace",
+            "openingHours": "Sa-Su 09:00-18:00; We-Th 07:00-18:00; Fr 18:00-00:00",
+            "area": "Chatuchak District, Bangkok",
+            "bbox": [
+                13.7979249,
+                13.8028539,
+                100.5485336,
+                100.5522205
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w341577338": {
+            "id": "w341577338",
+            "name": "Jim Thompson House",
+            "lat": 13.7492268,
+            "lon": 100.5282811,
+            "kind": "tourism=museum",
+            "openingHours": "Mo-Su 09:00-18:00",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.748979,
+                13.7494704,
+                100.5278828,
+                100.5286809
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w88359228": {
+            "id": "w88359228",
+            "name": "Wat Saket Ratchawora Mahawihan",
+            "lat": 13.7538492,
+            "lon": 100.5066941,
+            "kind": "amenity=place_of_worship",
+            "area": "Pom Prap Sattru Phai District, Bangkok",
+            "bbox": [
+                13.7537343,
+                13.7539652,
+                100.5065769,
+                100.5068112
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "w23483299": {
+            "id": "w23483299",
+            "name": "Lumphini Park",
+            "lat": 13.7306004,
+            "lon": 100.5415377,
+            "kind": "leisure=park",
+            "openingHours": "04:30-22:00",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7267255,
+                13.7342253,
+                100.5376399,
+                100.5456618
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w781138575": {
+            "id": "w781138575",
+            "name": "Siam Paragon",
+            "lat": 13.7467785,
+            "lon": 100.534954,
+            "kind": "shop=mall",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7456078,
+                13.7479935,
+                100.5339508,
+                100.5359243
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w241879483": {
+            "id": "w241879483",
+            "name": "Wat Traimit Witthayaram Worawihan",
+            "lat": 13.7379989,
+            "lon": 100.5136529,
+            "kind": "amenity=place_of_worship",
+            "area": "Samphanthawong District, Bangkok",
+            "bbox": [
+                13.7374,
+                13.7387808,
+                100.5129473,
+                100.5143104
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w48966995": {
+            "id": "w48966995",
+            "name": "Bangkok Art and Culture Centre",
+            "lat": 13.746778,
+            "lon": 100.5302625,
+            "kind": "tourism=gallery",
+            "openingHours": "Tu-Su 10:00-20:00",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7464921,
+                13.7470057,
+                100.5299278,
+                100.5306192
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w680735864": {
+            "id": "w680735864",
+            "name": "ICONSIAM",
+            "lat": 13.7268227,
+            "lon": 100.510294,
+            "kind": "shop=mall",
+            "openingHours": "Mo-Su 10:00-22:00",
+            "area": "Khlong San District, Bangkok",
+            "bbox": [
+                13.725867,
+                13.7277842,
+                100.5092525,
+                100.5113977
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n373104218": {
+            "id": "n373104218",
+            "name": "Erawan Shrine",
+            "lat": 13.7443205,
+            "lon": 100.5404211,
+            "kind": "amenity=place_of_worship",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7442705,
+                13.7443705,
+                100.5403711,
+                100.5404711
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w754824716": {
+            "id": "w754824716",
+            "name": "Yaowarat Road",
+            "lat": 13.7400326,
+            "lon": 100.5104592,
+            "kind": "highway=primary",
+            "area": "Samphanthawong District, Bangkok",
+            "bbox": [
+                13.7394245,
+                13.7406051,
+                100.5094337,
+                100.511464
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n3096836185": {
+            "id": "n3096836185",
+            "name": "Samphanthawong Museum",
+            "lat": 13.7367162,
+            "lon": 100.5110977,
+            "kind": "tourism=museum",
+            "area": "Samphanthawong District, Bangkok",
+            "bbox": [
+                13.7366662,
+                13.7367662,
+                100.5110477,
+                100.5111477
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w1552957093": {
+            "id": "w1552957093",
+            "name": "Nagaraphirom Park",
+            "lat": 13.7467923,
+            "lon": 100.4899194,
+            "kind": "leisure=park",
+            "area": "Phra Nakhon District, Bangkok",
+            "bbox": [
+                13.746368,
+                13.7471914,
+                100.4896292,
+                100.4901969
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w349609932": {
+            "id": "w349609932",
+            "name": "Museum of Siam",
+            "lat": 13.7439935,
+            "lon": 100.4938519,
+            "kind": "tourism=museum",
+            "openingHours": "Tu-Su 10:00-18:00",
+            "area": "Phra Nakhon District, Bangkok",
+            "bbox": [
+                13.7433826,
+                13.7445351,
+                100.4931,
+                100.4945991
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w536866176": {
+            "id": "w536866176",
+            "name": "Pathumwananurak Park",
+            "lat": 13.7486392,
+            "lon": 100.5386727,
+            "kind": "leisure=park",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7479121,
+                13.7494434,
+                100.5366048,
+                100.540773
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n3303523523": {
+            "id": "n3303523523",
+            "name": "Phaya Thai Road",
+            "lat": 13.7500839,
+            "lon": 100.5311532,
+            "kind": "amenity=restaurant",
+            "openingHours": "Evenings only",
+            "area": "Ratchathewi District, Bangkok",
+            "bbox": [
+                13.7500339,
+                13.7501339,
+                100.5311032,
+                100.5312032
+            ],
+            "cuisine": "thai",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n1756130093": {
+            "id": "n1756130093",
+            "name": "Som Tam Nua",
+            "lat": 13.7444363,
+            "lon": 100.5343576,
+            "kind": "amenity=restaurant",
+            "openingHours": "10:45-21:30",
+            "area": "Pathum Wan District, Bangkok",
+            "bbox": [
+                13.7443863,
+                13.7444863,
+                100.5343076,
+                100.5344076
+            ],
+            "cuisine": "thai",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n2108922533": {
+            "id": "n2108922533",
+            "name": "Café de France",
+            "lat": 13.798189,
+            "lon": 100.5507818,
+            "kind": "amenity=restaurant",
+            "area": "Chatuchak District, Bangkok",
+            "bbox": [
+                13.798139,
+                13.798239,
+                100.5507318,
+                100.5508318
+            ],
+            "cuisine": "thai",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n3096836191": {
+            "id": "n3096836191",
+            "name": "The Canton House",
+            "lat": 13.7394088,
+            "lon": 100.5111917,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Su 11:00-22:00",
+            "area": "Samphanthawong District, Bangkok",
+            "bbox": [
+                13.7393588,
+                13.7394588,
+                100.5111417,
+                100.5112417
+            ],
+            "cuisine": "chinese",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n4969652321": {
+            "id": "n4969652321",
+            "name": "Began Vegan",
+            "lat": 13.7451968,
+            "lon": 100.4913119,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Su 10:00-18:00",
+            "area": "Phra Nakhon District, Bangkok",
+            "bbox": [
+                13.7451468,
+                13.7452468,
+                100.4912619,
+                100.4913619
+            ],
+            "cuisine": "italian, thai",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n13638006526": {
+            "id": "n13638006526",
+            "name": "Siam Origins",
+            "lat": 13.74421,
+            "lon": 100.4937375,
+            "kind": "amenity=restaurant",
+            "area": "Phra Nakhon District, Bangkok",
+            "bbox": [
+                13.74416,
+                13.74426,
+                100.4936875,
+                100.4937875
+            ],
+            "cuisine": "thai",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n5367567022": {
+            "id": "n5367567022",
+            "name": "KwanRean Kitchen - Tasty Thai Restaurant",
+            "lat": 13.7301686,
+            "lon": 100.5151919,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Sa 12:00-21:30",
+            "area": "Bang Rak District, Bangkok",
+            "bbox": [
+                13.7301186,
+                13.7302186,
+                100.5151419,
+                100.5152419
+            ],
+            "cuisine": "thai",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        }
+    },
+    "state": {
+        "list": {
+            "hotel_place_id": "w40007276",
+            "local_costs": {
+                "transit_fare": 1.2,
+                "taxi_base": 1.1,
+                "taxi_per_km": 0.3,
+                "fuel_per_km": 0.08,
+                "parking_per_stop": 1.5
+            },
+            "items": [
+                {
+                    "place_id": "w23482754",
+                    "priority": "must",
+                    "duration_min": 120,
+                    "cost_per_person": 15,
+                    "note": "dress code: covered shoulders and knees"
+                },
+                {
+                    "place_id": "r11169995",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 9,
+                    "name_en": "Wat Pho",
+                    "note": "the reclining buddha"
+                },
+                {
+                    "place_id": "w23481741",
+                    "priority": "must",
+                    "duration_min": 60,
+                    "cost_per_person": 3,
+                    "note": "across the river, short ferry from Tha Tien"
+                },
+                {
+                    "place_id": "w37911198",
+                    "priority": "must",
+                    "duration_min": 150,
+                    "cost_per_person": 0,
+                    "note": "weekend market, go early",
+                    "day": "2026-12-05",
+                    "time": "morning"
+                },
+                {
+                    "place_id": "w341577338",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 6
+                },
+                {
+                    "place_id": "w88359228",
+                    "priority": "nice",
+                    "duration_min": 60,
+                    "cost_per_person": 3,
+                    "name_en": "Golden Mount (Wat Saket)"
+                },
+                {
+                    "place_id": "w23483299",
+                    "priority": "nice",
+                    "duration_min": 60,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w781138575",
+                    "priority": "nice",
+                    "duration_min": 90,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w241879483",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 3,
+                    "name_en": "Wat Traimit (Golden Buddha)"
+                },
+                {
+                    "place_id": "w48966995",
+                    "priority": "nice",
+                    "duration_min": 60,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w680735864",
+                    "priority": "nice",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "note": "riverside mall with an indoor floating market"
+                },
+                {
+                    "place_id": "n373104218",
+                    "priority": "nice",
+                    "duration_min": 20,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w754824716",
+                    "priority": "must",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "name_en": "Yaowarat (Chinatown)",
+                    "note": "street food comes out after dark",
+                    "time": "evening"
+                },
+                {
+                    "place_id": "n3096836185",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w1552957093",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w536866176",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w349609932",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                }
+            ],
+            "summary": "Siam base on the BTS: the Grand Palace, Wat Pho and Wat Arun in the old town, Chatuchak at the weekend and Chinatown after dark"
+        },
+        "meals": [
+            {
+                "kind": "lunch",
+                "place_id": "n3303523523",
+                "cost_per_person": 6,
+                "note": "thai food",
+                "date": "2026-12-04",
+                "after": "w341577338",
+                "before": "w48966995"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n1756130093",
+                "cost_per_person": 12,
+                "note": "thai food",
+                "date": "2026-12-04",
+                "after": "n373104218",
+                "before": "w40007276"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n2108922533",
+                "cost_per_person": 6,
+                "note": "thai food",
+                "date": "2026-12-05",
+                "after": "w37911198",
+                "before": "w241879483"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n3096836191",
+                "cost_per_person": 12,
+                "note": "chinese food",
+                "date": "2026-12-05",
+                "after": "w754824716",
+                "before": "w40007276"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n4969652321",
+                "cost_per_person": 6,
+                "note": "italian, thai food",
+                "date": "2026-12-06",
+                "after": "w23482754",
+                "before": "r11169995"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n13638006526",
+                "cost_per_person": 12,
+                "note": "thai food",
+                "date": "2026-12-06",
+                "after": "w349609932",
+                "before": "w40007276"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n5367567022",
+                "cost_per_person": 6,
+                "note": "thai food",
+                "date": "2026-12-07",
+                "after": "w680735864",
+                "before": "w23481741"
+            }
+        ]
+    }
+}

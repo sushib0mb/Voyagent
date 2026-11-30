@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, Popup, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapLayerMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dayColor } from "@/lib/colors";
-import { buildMapData, daySteps, legSummary, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
+import { ARROW_SIZE, buildMapData, daySteps, LABEL_SIZE, legSummary, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
 import { stopNames } from "@/lib/names";
 import type { Evaluation, Registry } from "@/lib/types";
 
@@ -106,6 +106,13 @@ function addArrow(map: MapLibre) {
     map.addImage("chevron", ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
 }
 
+// the streets style raises buildings in 3d from zoom 14 and stops its flat ones there; keep them flat all the way in
+function flattenBuildings(map: MapLibre) {
+    if (!map.getLayer("building-3d")) return;
+    map.removeLayer("building-3d");
+    if (map.getLayer("building")) map.setLayerZoomRange("building", 13, 24);
+}
+
 // adds the route layers, or just swaps their data if they already exist
 function drawOverlay(map: MapLibre, data: Collection) {
     const source = map.getSource("trip") as GeoJSONSource | undefined;
@@ -159,7 +166,8 @@ function drawOverlay(map: MapLibre, data: Collection) {
             "symbol-placement": "line",
             "symbol-spacing": 90,
             "icon-image": "chevron",
-            "icon-size": 0.55,
+            "icon-size": ARROW_SIZE,
+            "icon-offset": ["array", "number", 2, ["get", "arrowOffset"]],
             "icon-rotation-alignment": "map",
             "icon-allow-overlap": true,
             "icon-ignore-placement": true,
@@ -172,7 +180,7 @@ function drawOverlay(map: MapLibre, data: Collection) {
         type: "symbol",
         source: "trip",
         filter: ["all", isLine, ["==", ["get", "kind"], "ride"], ["!=", ["get", "label"], ""]],
-        layout: { "symbol-placement": "line", "symbol-spacing": 240, "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12 },
+        layout: { "symbol-placement": "line", "symbol-spacing": 240, "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": LABEL_SIZE, "text-offset": ["array", "number", 2, ["get", "labelOffset"]] },
         paint: { "text-color": ["get", "labelText"], "text-halo-color": ["get", "labelColor"], "text-halo-width": 3, "text-opacity": OPACITY },
     });
     map.addLayer({
@@ -221,13 +229,17 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
         } catch {
             // no style yet; style.load paints again once it is there
         }
+        // a step leaves from the stop the step before it reached; the first step leaves the hotel, which never dims
+        const origin = f && f.step > 0 ? (steps[f.day]?.[f.step - 1]?.stop ?? null) : null;
         for (const { spec, el } of markersRef.current) {
             const markerStep = spec.day >= 0 ? (steps[spec.day]?.find((s) => s.stop === spec.stop)?.leg ?? -1) : -1;
             const current = f !== null && spec.day === f.day && markerStep === f.step;
+            const from = f !== null && spec.day === f.day && origin !== null && spec.stop === origin;
             const otherDay = spec.day >= 0 && ((focusDay >= 0 && spec.day !== focusDay) || (focusDay < 0 && hoverDay >= 0 && spec.day !== hoverDay));
-            const otherStep = step >= 0 && spec.day === focusDay && !current;
+            const otherStep = step >= 0 && spec.day === focusDay && !current && !from;
             el.classList.toggle("is-dim", otherDay || otherStep);
             el.classList.toggle("is-current", current);
+            el.classList.toggle("is-origin", from);
         }
     };
     const paintRef = useRef(paint);
@@ -257,6 +269,7 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
         map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
         // a new background wipes custom layers and global state, so redraw them each time
         map.on("style.load", () => {
+            flattenBuildings(map);
             drawOverlay(map, linesRef.current);
             paintRef.current();
         });
@@ -412,7 +425,7 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
                 {shownDay && steps.length > 0 && (
                     <div style={stepper} aria-live="polite">
                         <button type="button" style={roundButton} onClick={prev} aria-label="previous step">
-                            ‹
+                            <Chevron flip />
                         </button>
                         <div style={{ minWidth: 0, flex: 1, fontSize: 13, lineHeight: 1.3 }}>
                             {current >= 0 && shownDay.legs[current] ? (
@@ -429,7 +442,7 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
                             )}
                         </div>
                         <button type="button" style={roundButton} onClick={next} aria-label="next step">
-                            ›
+                            <Chevron />
                         </button>
                         {current >= 0 && (
                             <button type="button" style={{ ...pill(false), marginLeft: 2 }} onClick={() => go(-1)}>
@@ -526,17 +539,26 @@ const stepper: CSSProperties = {
 const legendRow: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "4px 16px", alignItems: "center", margin: "6px 2px", fontSize: 12 };
 const legendItem: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6 };
 
+// text glyphs like ‹ sit low and to one side in most fonts, a drawn chevron centers exactly
+function Chevron({ flip = false }: { flip?: boolean }) {
+    return (
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden style={{ transform: flip ? "scaleX(-1)" : undefined }}>
+            <path d="M4.75 2.5 L9.25 7 L4.75 11.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
 const roundButton: CSSProperties = {
     width: 30,
     height: 30,
     flex: "none",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     border: "1px solid #d1d5db",
     borderRadius: "50%",
     background: "#ffffff",
     color: "#111111",
-    font: "inherit",
-    fontSize: 20,
-    lineHeight: "26px",
     padding: 0,
     cursor: "pointer",
 };

@@ -1,4 +1,3 @@
-import { runAgent } from "@/lib/agent";
 import { clientKey, limitedResponse, planLimiter } from "@/lib/limits";
 import { runPlanner } from "@/lib/planner";
 import type { Intake, Prior, StreamEvent } from "@/lib/types";
@@ -6,8 +5,6 @@ import type { Intake, Prior, StreamEvent } from "@/lib/types";
 interface Body {
     intake: Intake;
     prior?: Prior;
-    // "scheduler" is the agent picks, scheduler arranges flow; "agent" is the older flow where the agent writes every day
-    planner?: "scheduler" | "agent";
 }
 
 // streams newline-delimited json events while the agent works
@@ -41,8 +38,7 @@ export async function POST(req: Request) {
                 }
             };
             try {
-                const run = body.planner === "agent" ? runAgent : runPlanner;
-                await run(body.intake, emit, body.prior, abort.signal);
+                await runPlanner(body.intake, emit, body.prior, abort.signal);
             } catch (e) {
                 if (!abort.signal.aborted) emit({ type: "error", msg: e instanceof Error ? e.message : String(e) });
             } finally {

@@ -27,6 +27,10 @@ export const DINNER_IF_HOTEL_BY = 19 * 60;
 // arriving this much after a fixed start (a booked tour, a pinned time) counts as missing it
 export const MISSED_START_SLACK_MIN = 15;
 
+// the scheduler plans every visit to end this long before the place closes, so a slower ride than estimated
+// still leaves the checker nothing to flag; the checker itself only flags a visit that runs past closing
+export const CLOSE_CUSHION_MIN = 15;
+
 // door-to-door travel estimates used wherever real routing is not available yet. the scheduler plans with
 // these and the checker falls back to them, so both sides make the same guess
 const DETOUR = 1.3; // street distance per straight-line km

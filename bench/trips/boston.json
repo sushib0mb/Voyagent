@@ -1,0 +1,273 @@
+{
+    "name": "boston",
+    "intake": {
+        "destination": "Boston",
+        "startDate": "2027-01-15",
+        "nights": 2,
+        "arrivalAirport": "Logan",
+        "arrivalTime": "08:30",
+        "departureAirport": "Logan",
+        "departureTime": "23:36",
+        "hotel": "Back Bay",
+        "adults": 2,
+        "kids": 0,
+        "budget": 600,
+        "currency": "USD",
+        "getAround": "transit",
+        "maxWalkMin": 15,
+        "carDailyRate": 60,
+        "pace": "packed",
+        "interests": "museums, shopping, and highly rated food"
+    },
+    "list": {
+        "hotel_place_id": "r4033663",
+        "local_costs": {
+            "transit_fare": 2.4,
+            "taxi_base": 3,
+            "taxi_per_km": 1.8,
+            "fuel_per_km": 0.12,
+            "parking_per_stop": 20
+        },
+        "items": [
+            {
+                "place_id": "w688996682",
+                "priority": "must",
+                "duration_min": 90,
+                "cost_per_person": 0,
+                "name_en": "Newbury Street",
+                "note": "Boutique shopping street"
+            },
+            {
+                "place_id": "w29650851",
+                "priority": "must",
+                "duration_min": 105,
+                "cost_per_person": 22,
+                "name_en": "Isabella Stewart Gardner Museum",
+                "note": "Venetian-palace art museum"
+            },
+            {
+                "place_id": "r63938",
+                "priority": "must",
+                "duration_min": 240,
+                "cost_per_person": 27,
+                "name_en": "Museum of Fine Arts",
+                "note": "Open late on Fridays"
+            },
+            {
+                "place_id": "w23787885",
+                "priority": "must",
+                "duration_min": 40,
+                "cost_per_person": 0,
+                "name_en": "Boston Public Garden",
+                "note": "Winter stroll through the garden and Common"
+            },
+            {
+                "place_id": "w29608515",
+                "priority": "must",
+                "duration_min": 60,
+                "cost_per_person": 15,
+                "name_en": "Old State House"
+            },
+            {
+                "place_id": "w94483066",
+                "priority": "must",
+                "duration_min": 60,
+                "cost_per_person": 0,
+                "name_en": "Faneuil Hall Marketplace",
+                "note": "Shops and street performers"
+            },
+            {
+                "place_id": "w240376785",
+                "priority": "must",
+                "duration_min": 45,
+                "cost_per_person": 6,
+                "name_en": "Paul Revere House"
+            },
+            {
+                "place_id": "w166151194",
+                "priority": "must",
+                "duration_min": 60,
+                "cost_per_person": 0,
+                "name_en": "USS Constitution",
+                "note": "Free tour of 'Old Ironsides'; security check with ID"
+            },
+            {
+                "place_id": "w29520758",
+                "priority": "must",
+                "duration_min": 120,
+                "cost_per_person": 0,
+                "name_en": "USS Constitution Museum",
+                "note": "Donation suggested"
+            },
+            {
+                "place_id": "w117888922",
+                "priority": "must",
+                "duration_min": 120,
+                "cost_per_person": 20,
+                "name_en": "Institute of Contemporary Art"
+            },
+            {
+                "place_id": "r63755",
+                "priority": "must",
+                "duration_min": 60,
+                "cost_per_person": 0,
+                "name_en": "Boston Public Library",
+                "note": "McKim building, Bates Hall and courtyard"
+            },
+            {
+                "place_id": "w29599776",
+                "priority": "must",
+                "duration_min": 75,
+                "cost_per_person": 0,
+                "name_en": "Copley Place",
+                "note": "Shopping mall"
+            },
+            {
+                "place_id": "r1626846",
+                "priority": "must",
+                "duration_min": 75,
+                "cost_per_person": 0,
+                "name_en": "Prudential Center",
+                "note": "Shopping mall connected to Copley Place"
+            }
+        ],
+        "summary": "Back Bay base: Fenway art museums and Newbury Street on arrival day, Freedom Trail and North End on Saturday, Seaport ICA and Back Bay malls before the late flight."
+    },
+    "registry": {
+        "ARR": {
+            "id": "ARR",
+            "name": "Logan International Airport (Logan International Airport)",
+            "lat": 42.367476999999994,
+            "lon": -71.018135,
+            "kind": "aeroway=aerodrome",
+            "source": "nominatim"
+        },
+        "DEP": {
+            "id": "DEP",
+            "name": "Logan International Airport (Logan International Airport)",
+            "lat": 42.367476999999994,
+            "lon": -71.018135,
+            "kind": "aeroway=aerodrome",
+            "source": "nominatim"
+        },
+        "r4033663": {
+            "id": "r4033663",
+            "name": "Back Bay",
+            "lat": 42.3507067,
+            "lon": -71.0797297,
+            "kind": "place=suburb",
+            "source": "nominatim"
+        },
+        "r63938": {
+            "id": "r63938",
+            "name": "Museum of Fine Arts",
+            "lat": 42.3394573,
+            "lon": -71.093897,
+            "kind": "tourism=museum",
+            "openingHours": "We, Sa-Mo 10:00-17:00; Th-Fr 10:00-22:00",
+            "source": "nominatim"
+        },
+        "w29608515": {
+            "id": "w29608515",
+            "name": "Old State House",
+            "lat": 42.3587306,
+            "lon": -71.0574681,
+            "kind": "tourism=museum",
+            "openingHours": "Mo-Su 10:00-17:00; Jan 01 off; Nov Th[4] off; Dec 25 off",
+            "source": "nominatim"
+        },
+        "w29650851": {
+            "id": "w29650851",
+            "name": "Isabella Stewart Gardner Museum",
+            "lat": 42.338245,
+            "lon": -71.0991538,
+            "kind": "tourism=museum",
+            "openingHours": "We-Mo",
+            "source": "nominatim"
+        },
+        "w240376785": {
+            "id": "w240376785",
+            "name": "Paul Revere House",
+            "lat": 42.3637378,
+            "lon": -71.0536827,
+            "kind": "tourism=museum",
+            "source": "nominatim"
+        },
+        "w117888922": {
+            "id": "w117888922",
+            "name": "The Institute of Contemporary Art",
+            "lat": 42.3528651,
+            "lon": -71.0429628,
+            "kind": "tourism=museum",
+            "source": "nominatim"
+        },
+        "w166151194": {
+            "id": "w166151194",
+            "name": "USS Constitution",
+            "lat": 42.3724393,
+            "lon": -71.0565455,
+            "kind": "tourism=museum",
+            "openingHours": "Tu-Su 10:00-17:00",
+            "source": "nominatim"
+        },
+        "w29520758": {
+            "id": "w29520758",
+            "name": "USS Constitution Museum",
+            "lat": 42.3738878,
+            "lon": -71.0555158,
+            "kind": "tourism=museum",
+            "openingHours": "Mo-Su,PH 09:00-18:00",
+            "source": "nominatim"
+        },
+        "w94483066": {
+            "id": "w94483066",
+            "name": "Faneuil Hall Marketplace",
+            "lat": 42.3600549,
+            "lon": -71.0546049,
+            "kind": "tourism=attraction",
+            "source": "nominatim"
+        },
+        "w688996682": {
+            "id": "w688996682",
+            "name": "Newbury Street",
+            "lat": 42.3505265,
+            "lon": -71.0783948,
+            "kind": "landuse=commercial",
+            "source": "nominatim"
+        },
+        "r1626846": {
+            "id": "r1626846",
+            "name": "Prudential Center",
+            "lat": 42.3470908,
+            "lon": -71.081655,
+            "kind": "shop=mall",
+            "source": "nominatim"
+        },
+        "w23787885": {
+            "id": "w23787885",
+            "name": "Boston Public Garden",
+            "lat": 42.3540901,
+            "lon": -71.0700402,
+            "kind": "leisure=park",
+            "openingHours": "24/7",
+            "source": "nominatim"
+        },
+        "r63755": {
+            "id": "r63755",
+            "name": "Boston Public Library",
+            "lat": 42.3493298,
+            "lon": -71.0786547,
+            "kind": "amenity=library",
+            "openingHours": "Mo-Th 09:00-20:00; Fr-Sa 09:00-17:00; Su 11:00-17:00",
+            "source": "nominatim"
+        },
+        "w29599776": {
+            "id": "w29599776",
+            "name": "Copley Place",
+            "lat": 42.3470114,
+            "lon": -71.0780516,
+            "kind": "shop=mall",
+            "source": "nominatim"
+        }
+    }
+}

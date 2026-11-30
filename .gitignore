@@ -46,3 +46,6 @@ next-env.d.ts
 
 # copied from node_modules on install
 /public/maplibre-gl-worker.mjs
+
+# bench output of the latest run, the baseline is kept
+/bench/last.json

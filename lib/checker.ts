@@ -14,14 +14,11 @@ import {
     MISSED_START_SLACK_MIN,
     PACE_DAY,
 } from "./rules";
-import { addDays, hhmmToMin, minToHhmm } from "./time";
-import type { Draft, Evaluation, Intake, Issue, Leg, Place, Registry, TimedDay, TimedStop } from "./types";
+import { addDays, hhmmToMin, minToHhmm, TIMETABLE_HORIZON_DAYS, timetableDate } from "./time";
+import type { DaySetting, Draft, Evaluation, Intake, Issue, Leg, Place, Registry, TimedDay, TimedStop } from "./types";
 
 const MAX_WAIT_MIN = 60;
 const MAX_FALLBACK_WALK_MIN = 60;
-// agencies publish timetables only a few weeks ahead (the mbta's ended 25 days out), so later
-// dates borrow the same weekday from the soonest week inside this many days
-const TIMETABLE_HORIZON_DAYS = 14;
 
 interface Ctx {
     intake: Intake;
@@ -39,6 +36,8 @@ export interface EvaluateOptions {
     log?: (msg: string) => void;
     // place ids the traveler asked to keep on different days, so splitting them is not flagged
     keepApart?: string[][];
+    // days the traveler shaped: a late start, an early end or another pace, so they are not flagged as short
+    days?: DaySetting[];
     signal?: AbortSignal;
 }
 
@@ -87,12 +86,6 @@ function groupingWarnings(days: TimedDay[], registry: Registry, keepApart: strin
         }
     }
     return issues;
-}
-
-export function timetableDate(date: string, today: string) {
-    const ahead = (Date.parse(date) - Date.parse(today)) / 86400000;
-    if (ahead <= TIMETABLE_HORIZON_DAYS) return date;
-    return addDays(date, -7 * Math.ceil((ahead - TIMETABLE_HORIZON_DAYS) / 7));
 }
 
 function estimateLeg(from: Place, to: Place, mode: Leg["mode"], tMin: number, note: string): Leg {
@@ -247,8 +240,11 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
         const legs: Leg[] = [];
         const stops: TimedStop[] = [];
         let cur: Place = hotel;
-        const pace = PACE_DAY[intake.pace];
-        let t: number = pace.start;
+        const setting = opts.days?.find((s) => s.date === date);
+        const pace = PACE_DAY[setting?.pace ?? intake.pace];
+        let t: number = Math.max(pace.start, setting?.start ? hhmmToMin(setting.start) : 0);
+        // an early end the traveler asked for: back by then, nothing missing after it
+        const endBy = setting?.end ? hhmmToMin(setting.end) : null;
         // on the arrival day, when the traveler first reaches the hotel
         let hotelAt: number | null = null;
 
@@ -312,7 +308,7 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
                 back = leg.arriveMin;
             }
             // a late landing leaves too little day to fill, otherwise the day should run into the evening
-            const fullEnough = hotelAt === null || hotelAt <= pace.backFrom - 180;
+            const fullEnough = endBy === null && (hotelAt === null || hotelAt <= pace.backFrom - 180);
             if (fullEnough && back < pace.backFrom) {
                 issues.push({
                     level: "error",
@@ -321,13 +317,15 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
                     message: `back at the hotel at ${minToHhmm(back)}; at a ${intake.pace} pace the day should run until ${minToHhmm(pace.backFrom)}-${minToHhmm(pace.backBy)}, add stops or a later dinner`,
                 });
             }
-            if (back > pace.backBy) {
-                issues.push({ level: "error", code: "day_too_long", day: date, message: `back at the hotel at ${minToHhmm(back)}; at a ${intake.pace} pace be back by ${minToHhmm(pace.backBy)}` });
+            const latest = endBy !== null ? Math.min(pace.backBy, endBy + MISSED_START_SLACK_MIN) : pace.backBy;
+            if (back > latest) {
+                const why = endBy !== null ? `the traveler asked to be back by ${setting!.end}` : `at a ${setting?.pace ?? intake.pace} pace be back by ${minToHhmm(pace.backBy)}`;
+                issues.push({ level: "error", code: "day_too_long", day: date, message: `back at the hotel at ${minToHhmm(back)}; ${why}` });
             }
         }
 
         // every day with a free evening gets dinner, not a departure day that leaves for the airport first
-        const freeEvening = departing ? latestAtAirport >= DINNER_IF_AIRPORT_BY : (hotelAt ?? 0) <= DINNER_IF_HOTEL_BY;
+        const freeEvening = (departing ? latestAtAirport >= DINNER_IF_AIRPORT_BY : (hotelAt ?? 0) <= DINNER_IF_HOTEL_BY) && (endBy === null || endBy >= DINNER.from + DINNER.length);
         const dinner = stops.find((s) => s.meal === "dinner");
         if (freeEvening && !dinner) {
             issues.push({ level: "error", code: "no_dinner", day: date, message: `no dinner stop; add a restaurant with meal "dinner" starting ${minToHhmm(DINNER.from)}-${minToHhmm(DINNER.to)}` });

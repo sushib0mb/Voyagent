@@ -1,13 +1,13 @@
-import { schedule, shortlistFromDraft } from "@/lib/scheduler";
-import type { Draft, Intake, Registry } from "@/lib/types";
-import { verify } from "@/lib/verify";
+import { shortlistFromDraft } from "@/lib/scheduler";
+import { buildTrip } from "@/lib/trip";
+import type { Draft, Intake, Registry, TripState } from "@/lib/types";
 
-// dev only: rearranges the plan on screen with the scheduler and checks it with real transit, no claude call
+// dev only: rebuilds the plan on screen from its state with the scheduler and real transit, no claude call. a plan
+// without a state, e.g. an old saved sample, gets one from its days
 export async function POST(req: Request) {
     if (process.env.NODE_ENV !== "development") return new Response("not found", { status: 404 });
-    const { intake, draft, registry } = (await req.json()) as { intake: Intake; draft: Draft; registry: Registry };
-    const list = shortlistFromDraft(draft, registry);
-    const scheduled = await schedule(intake, list, registry);
-    const final = await verify(intake, list, scheduled.draft, registry, { signal: req.signal });
-    return Response.json({ draft: final.draft, evaluation: final.evaluation, report: scheduled.report, adjustments: final.adjustments });
+    const { intake, draft, registry, state } = (await req.json()) as { intake: Intake; draft: Draft; registry: Registry; state?: TripState };
+    const from: TripState = state ?? { list: shortlistFromDraft(draft, registry), meals: [] };
+    const built = await buildTrip(intake, from, registry, { previous: draft, fillMeals: true, signal: req.signal });
+    return Response.json({ draft: built.draft, evaluation: built.evaluation, state: built.state, registry, report: built.scheduled.report, adjustments: built.adjustments });
 }

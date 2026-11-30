@@ -98,6 +98,17 @@ export interface ShortlistItem {
     day?: string;
     time?: TimeOfDay;
     start_after?: string;
+    // dates the place must not go on, e.g. "nothing in chinatown on the last day"
+    not_days?: string[];
+}
+
+// one day's own shape when the traveler asks for it: a late start, an early end (back at the hotel by then, no
+// dinner out if that is before dinner time), or a different pace. times are HH:MM
+export interface DaySetting {
+    date: string;
+    start?: string;
+    end?: string;
+    pace?: Pace;
 }
 
 export interface Shortlist {
@@ -107,7 +118,32 @@ export interface Shortlist {
     // place ids the traveler wants on one day, or on different days
     together?: string[][];
     apart?: string[][];
+    days?: DaySetting[];
     summary: string;
+}
+
+// a restaurant chosen for a meal. it remembers the places it sits between, so when the days change (a revision,
+// a removed stop, the final check re-arranging) it follows them instead of staying on a date that moved away
+export interface MealPick {
+    kind: Meal;
+    place_id: string;
+    cost_per_person: number;
+    name_en?: string;
+    note?: string;
+    date: string;
+    after: string;
+    before: string;
+    // chosen by the app from nearby open places, because the agent could not choose
+    auto?: boolean;
+}
+
+// what the plan is made from. the days on screen are always rebuilt from it by the scheduler, so every change,
+// from the agent, the remove button or the final check, edits this and schedules again
+export interface TripState {
+    list: Shortlist;
+    meals: MealPick[];
+    // restaurants the traveler removed, never picked again for this trip
+    rejected?: string[];
 }
 
 export type LegMode = "walk" | "transit" | "drive" | "taxi";
@@ -207,15 +243,17 @@ export interface Evaluation {
     transitCalls: number;
 }
 
-// the plan on screen plus the traveler's change request, for a replan
+// the plan on screen plus the traveler's change request, for a replan. state is missing for plans made before
+// it existed, the replan then rebuilds a shortlist from the days
 export interface Prior {
     registry: Registry;
     draft: Draft;
     evaluation: Evaluation;
+    state?: TripState;
     instruction: string;
 }
 
 export type StreamEvent =
     | { type: "log"; msg: string }
-    | { type: "result"; draft: Draft; evaluation: Evaluation; registry: Registry }
+    | { type: "result"; draft: Draft; evaluation: Evaluation; registry: Registry; state: TripState }
     | { type: "error"; msg: string };

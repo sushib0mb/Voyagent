@@ -18,3 +18,13 @@ export function addDays(date: string, n: number) {
     const [y, m, d] = date.split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
+
+// agencies publish timetables only a few weeks ahead (the mbta's ended 25 days out), so later
+// dates borrow the same weekday from the soonest week inside this many days
+export const TIMETABLE_HORIZON_DAYS = 14;
+
+export function timetableDate(date: string, today: string) {
+    const ahead = (Date.parse(date) - Date.parse(today)) / 86400000;
+    if (ahead <= TIMETABLE_HORIZON_DAYS) return date;
+    return addDays(date, -7 * Math.ceil((ahead - TIMETABLE_HORIZON_DAYS) / 7));
+}
