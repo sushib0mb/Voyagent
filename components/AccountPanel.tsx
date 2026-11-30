@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { startOver, useAccount } from "@/components/useAccount";
 import type { Account } from "@/lib/account";
+import { prepareCarry } from "@/lib/guestCarry";
 import { confirmLinkCode, linkEmail, refreshAccount, savingAvailable, sendSignInEmail, signInWithCode, signOut } from "@/lib/supabase/browser";
 
 // the account page's content: save a guest account by linking an email, sign in to an existing account, or
@@ -43,6 +44,8 @@ export default function AccountPanel() {
 
     const sendSignIn = (email: string) =>
         act(async () => {
+            // signing in replaces this browser's guest; keep a way to bring its trips along
+            if (account && account.kind !== "member" && account.kind !== "none") await prepareCarry();
             await sendSignInEmail(email);
             setSignInEmail(email);
             return `we sent a sign-in email to ${email}`;
@@ -119,7 +122,7 @@ export default function AccountPanel() {
                     <h2>Sign in</h2>
                     <p>
                         Already have an account? We will email you a sign-in link and code.
-                        {account.kind !== "none" && " Trips saved as a guest in this browser do not move into that account."}
+                        {account.kind !== "none" && " After signing in, you can bring along the trips you made here as a guest."}
                     </p>
                     <EmailForm key="signin" type="email" label="email" button="email me a sign-in link" busy={busy} onSubmit={sendSignIn} />
                     {signInEmail && (

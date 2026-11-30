@@ -30,7 +30,9 @@ const MESSAGES: Record<string, string> = {
     user_already_exists: "that email already has an account; sign in to it instead",
     otp_disabled: "there is no account with that email; to create one, save your guest account with it",
     otp_expired: "that code or link is wrong or has expired; ask for a new one",
-    over_email_send_rate_limit: "too many emails were sent recently; wait a while and try again",
+    // the whole site's limit, not this visitor's: supabase's built-in sender allows only a few emails an hour
+    over_email_send_rate_limit:
+        "the site has sent as many emails as its email service allows for now (a few per hour); try again within the hour. If you already confirmed your email in this browser, you are signed in and do not need another email",
     over_request_rate_limit: "too many attempts; wait a minute and try again",
     email_address_invalid: "that email address was not accepted; use a real address",
     email_address_not_authorized:

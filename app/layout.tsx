@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import AccountNav from "@/components/AccountNav";
+import GuestTripsOffer from "@/components/GuestTripsOffer";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,7 +24,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     {process.env.NODE_ENV === "development" && <Link href="/dev">Dev</Link>}
                     <AccountNav />
                 </nav>
-                <main>{children}</main>
+                <main>
+                    <GuestTripsOffer />
+                    {children}
+                </main>
             </body>
         </html>
     );
