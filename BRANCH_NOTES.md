@@ -13,7 +13,11 @@ Cut from `main` at `0f3f2c1`. Not merged or pushed. **Before testing, run `supab
 
 Tests: `tests/mcp.test.ts` drives the server with a real MCP client over an in-memory transport (fake store, mocked map apis and checker).
 
-**Not checked yet:** the endpoint with a real token (needs the migration), MCP Inspector, Claude Code / Desktop, live updates in the browser, a real map-api run of finalize_trip.
+**Checked** over real HTTP with a real token (local production build, real map and transit apis, no Claude calls): token created on `/connect`; create_trip, find_place, schedule_trip, get_trip, finalize_trip (5 s), remove_stop and add_stop, each saving a new version; 401 without a token. finalize_trip now refuses while meal slots are empty, after a test run saved placeholder meals that failed the check.
+
+**Live updates do not work yet.** Supabase sends trip change events to a server-key subscriber without a row filter (the large columns are dropped, `id` and `version` arrive), but nothing with an `id=eq.` filter, and the browser page has not received any events, even after switching to filtering in the browser. Next suspects: Realtime authorization for the signed-in guest (row level security on `trips`) or the browser client's realtime token. Until then the page shows an agent's change on reload, and an autosave over it gets the usual 409 "reload latest".
+
+**Not checked yet:** MCP Inspector, Claude Code / Desktop, Codex, a manual edit's opening-hours effect (removing a stop can move the next one before its opening time; the checker flags it, nothing re-arranges it).
 
 ---
 

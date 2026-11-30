@@ -7,10 +7,12 @@ vi.mock("@/lib/geo", async (original) => {
     const real = await original<typeof import("@/lib/geo")>();
     const { registry } = await import("./fixtures");
     const all = Object.values(registry());
+    let searches = 0;
     return {
         ...real,
         geocode: vi.fn(async (q: string) => all.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))),
-        searchPlaces: vi.fn(async () => []),
+        // one restaurant right at the spot searched, open all day, new each time
+        searchPlaces: vi.fn(async (c: { lat: number; lon: number }) => [{ id: `rest${++searches}`, name: `Restaurant ${searches}`, kind: "amenity=restaurant", lat: c.lat, lon: c.lon, openingHours: "24/7", source: "overpass" }]),
         findAirport: vi.fn(async () => undefined),
     };
 });
@@ -106,6 +108,14 @@ const list = {
     ],
 };
 
+// picks the first listed restaurant for every meal slot in a schedule report
+async function chooseAll(call: Awaited<ReturnType<typeof connect>>["call"], id: string, report: string) {
+    const choices = [...report.matchAll(/\[(\S+ (?:lunch|dinner))\][^\n]*\n\s+(\S+) \|/g)].map((m) => ({ slot: m[1], place_id: m[2], cost_per_person: 20 }));
+    expect(choices.length).toBeGreaterThan(0);
+    const r = await call("choose_meals", { trip_id: id, choices });
+    expect(r.text).not.toContain("rejected");
+}
+
 // creates a trip and looks up the shortlist's sights, as an agent would
 async function startTrip(call: Awaited<ReturnType<typeof connect>>["call"], over: Record<string, unknown> = {}) {
     const id = (await call("create_trip", { ...tripRequest, ...over })).text.match(/created trip (\S+)/)![1];
@@ -139,6 +149,10 @@ describe("mcp server", () => {
         const scheduled = await call("schedule_trip", { trip_id: id, ...list, items: [...list.items, { place_id: OLD_STATE.id, priority: "nice", duration_min: 60, cost_per_person: 0 }] });
         expect(scheduled.isError).toBe(false);
         expect(scheduled.text).toContain("schedule_trip calls left: 9");
+        const early = await call("finalize_trip", { trip_id: id });
+        expect(early.isError).toBe(true);
+        expect(early.text).toContain("choose_meals");
+        await chooseAll(call, id, scheduled.text);
         expect((await call("get_trip", { trip_id: id })).text).toContain("planning in progress");
 
         const final = await call("finalize_trip", { trip_id: id, summary: "A museum weekend." });
@@ -156,8 +170,8 @@ describe("mcp server", () => {
     it("edits a saved plan: remove, move and add re-check and bump the version", async () => {
         const { call } = await connect(USER, mem.store);
         const id = await startTrip(call, { nights: 2 });
-        await call("schedule_trip", { trip_id: id, ...list });
-        await call("finalize_trip", { trip_id: id });
+        await chooseAll(call, id, (await call("schedule_trip", { trip_id: id, ...list })).text);
+        expect((await call("finalize_trip", { trip_id: id })).isError).toBe(false);
         const before = structuredClone(mem.trips.get(id)!);
         const day = before.draft.days.find((d) => d.stops.length > 0)!;
         const other = before.draft.days.find((d) => d.date !== day.date)!;

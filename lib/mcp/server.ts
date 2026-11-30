@@ -367,6 +367,9 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         run(async ({ trip_id, summary }: { trip_id: string; summary?: string }, signal) => {
             const { trip, work, registry } = await load(trip_id);
             const session = PlanSession.restore(trip.intake, registry, work.session, { signal, limits: AGENT_LIMITS, previous: hasPlan(trip) ? trip.draft : undefined });
+            // an empty meal slot stays a placeholder stop at the sight, which the real check then flags
+            const open = session.scheduled?.slots.filter((s) => !s.chosen && !session.meals.has(s.key)) ?? [];
+            if (open.length) throw new ApiError(400, `${open.length} meal slots have no restaurant yet (${open.map((s) => s.key).join(", ")}); pick them with choose_meals first`);
             const out = await slow(() => session.finalizeTrip());
             if (out.error || !session.final) throw new ApiError(400, out.text);
             const final = session.final;

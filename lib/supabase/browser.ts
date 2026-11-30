@@ -63,11 +63,16 @@ export function watchTrip(id: string, onVersion: (version: number) => void): () 
         void db.realtime.setAuth(token);
         channel = db
             .channel(`trip-${id}`)
-            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips", filter: `id=eq.${id}` }, (change) => {
-                const version = (change.new as { version?: unknown }).version;
-                if (typeof version === "number") onVersion(version);
+            // all of the user's trips, picked out here: a server-side id filter delivered nothing in testing,
+            // and large rows arrive without their big columns, but id and version are always there
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips" }, (change) => {
+                const row = change.new as { id?: unknown; version?: unknown };
+                if (row.id === id && typeof row.version === "number") onVersion(row.version);
             })
-            .subscribe();
+            .subscribe((status, err) => {
+                // the page still works without live updates; say why they are off
+                if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.warn(`live updates are off for this trip: ${status}${err ? ` ${err.message}` : ""}`);
+            });
     });
     return () => {
         stopped = true;
