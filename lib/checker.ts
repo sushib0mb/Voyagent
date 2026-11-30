@@ -14,7 +14,7 @@ import {
     MISSED_START_SLACK_MIN,
     PACE_DAY,
 } from "./rules";
-import { addDays, hhmmToMin, minToHhmm, TIMETABLE_HORIZON_DAYS, timetableDate } from "./time";
+import { addDays, daysBetween, hhmmToMin, minToHhmm, TIMETABLE_HORIZON_DAYS, timetableDate } from "./time";
 import type { DaySetting, Draft, Evaluation, Intake, Issue, Leg, Place, Registry, TimedDay, TimedStop } from "./types";
 
 const MAX_WAIT_MIN = 60;
@@ -133,15 +133,30 @@ async function routeLeg(ctx: Ctx, from: Place, to: Place, date: string, tMin: nu
 
     if (intake.getAround === "car") return driveLeg(ctx, from, to, tMin, false);
 
-    const ttDate = timetableDate(date, ctx.today);
-    if (ttDate !== date) ctx.borrowed.set(date, ttDate);
-    const departUtc = localToUtc(ttDate, tMin, ctx.tz);
-    ctx.transitCalls++;
     // null route means no transit in the data; an error means the service itself failed
-    const { tr, lookupError } = await transitRoute(from, to, departUtc).then(
-        (r) => ({ tr: r, lookupError: null as string | null }),
-        (e: unknown) => ({ tr: null, lookupError: e instanceof Error ? e.message : String(e) }),
-    );
+    const lookup = (on: string) => {
+        ctx.transitCalls++;
+        const at = localToUtc(on, tMin, ctx.tz);
+        return transitRoute(from, to, at).then(
+            (r) => ({ tr: r, lookupError: null as string | null, departUtc: at }),
+            (e: unknown) => ({ tr: null, lookupError: e instanceof Error ? e.message : String(e), departUtc: at }),
+        );
+    };
+    // a day that already fell back to an earlier week keeps using it
+    let ttDate = ctx.borrowed.get(date) ?? timetableDate(date, ctx.today);
+    let found = await lookup(ttDate);
+    // agencies publish a different number of days ahead: past the end of a feed every lookup finds nothing, so
+    // try the same weekday a week earlier while that is still ahead of today, before walking
+    while (!found.tr && !found.lookupError && daysBetween(ctx.today, ttDate) >= 7) {
+        const earlier = addDays(ttDate, -7);
+        const retry = await lookup(earlier);
+        if (!retry.tr) break;
+        ctx.log(`no transit data for ${ttDate}, using ${earlier} for ${date}`);
+        ttDate = earlier;
+        found = retry;
+    }
+    if (ttDate !== date) ctx.borrowed.set(date, ttDate);
+    const { tr, lookupError, departUtc } = found;
     const travelers = intake.adults + intake.kids;
 
     // the timetable service did not answer: that says nothing about the plan, so use an estimate and say so,

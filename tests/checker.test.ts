@@ -49,6 +49,24 @@ describe("evaluatePlan", () => {
         expect(codes(ev)).toContain("error:no_transit");
     });
 
+    it("tries a week earlier when the borrowed date is past the end of the published timetable", async () => {
+        // today is Nov 30, so Sun Jan 17 borrows Sun Dec 13, but the feed ends Dec 12
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
+        try {
+            const end = Date.parse("2026-12-13T05:00:00Z");
+            vi.mocked(routing.transitRoute).mockImplementation(async (a, b, departUtc) => (departUtc >= end ? null : ride(20)(a, b, departUtc)));
+            const far = { ...MFA, id: "far", lat: MFA.lat + 0.1 };
+            const plan = draft([{ date: "2027-01-17", stops: [{ place_id: far.id, duration_min: 60, cost_per_person: 0 }] }]);
+            const ev = await evaluatePlan(intake({ startDate: "2027-01-17", nights: 0 }), plan, registry(far));
+            expect(ev.days[0].legs.every((l) => l.mode === "transit")).toBe(true);
+            expect(codes(ev)).not.toContain("error:no_transit");
+            expect(ev.issues.find((i) => i.code === "timetable_borrowed")?.message).toContain("2027-01-17 uses 2026-12-06");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("misses only fixed starts; a not-before hold may be passed", async () => {
         vi.mocked(routing.transitRoute).mockImplementation(ride(60));
         // the day starts 09:00 and the first ride takes an hour, so both stops are reached after their times

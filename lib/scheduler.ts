@@ -264,7 +264,8 @@ async function measureAreas(units: string[][], ctx: Ctx, fr: Frame[]) {
 
     const tz = timezoneAt(hotel);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
-    const date = timetableDate(fr[Math.min(1, fr.length - 1)].date, today);
+    // one typical weekday from within the next week, which every agency's published timetable still covers
+    const date = timetableDate(fr[Math.min(1, fr.length - 1)].date, today, 7);
     const departUtc = localToUtc(date, 10 * 60 + 30, tz);
     const factors: number[] = [];
     for (const [a, b, x, y] of pairs) {

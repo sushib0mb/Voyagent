@@ -19,12 +19,15 @@ export function addDays(date: string, n: number) {
     return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-// agencies publish timetables only a few weeks ahead (the mbta's ended 25 days out), so later
-// dates borrow the same weekday from the soonest week inside this many days
+// agencies publish timetables only a few weeks ahead, and how far varies (the mbta's has ended 25 and 12 days
+// out), so later dates borrow the same weekday from the latest week inside this many days. the checker tries
+// earlier weeks when a borrowed date turns out to have no data
 export const TIMETABLE_HORIZON_DAYS = 14;
 
-export function timetableDate(date: string, today: string) {
-    const ahead = (Date.parse(date) - Date.parse(today)) / 86400000;
-    if (ahead <= TIMETABLE_HORIZON_DAYS) return date;
-    return addDays(date, -7 * Math.ceil((ahead - TIMETABLE_HORIZON_DAYS) / 7));
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+export function timetableDate(date: string, today: string, horizon = TIMETABLE_HORIZON_DAYS) {
+    const ahead = daysBetween(today, date);
+    if (ahead <= horizon) return date;
+    return addDays(date, -7 * Math.ceil((ahead - horizon) / 7));
 }
