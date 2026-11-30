@@ -1,0 +1,66 @@
+# Voyagent
+
+An agentic travel companion built as a university final project (the repo is still named TripPlan).
+A Claude agent picks real places, a deterministic scheduler arranges them into days, and a checker validates
+the plan against real transit timetables, opening hours, flights and budget. Trips are saved per user.
+
+Graded on novelty, importance, accomplishment and clarity, and on what it adds beyond a plain chatbot.
+
+Next.js 16 + React 19, Supabase (Postgres, auth, row-level security), MapLibre, vitest.
+
+@AGENTS.md
+
+## Architecture
+
+The planning pipeline, in order:
+
+| Step | File | What it does |
+|---|---|---|
+| Planner | `lib/planner.ts` | The Claude agent loop: searches places, sends a shortlist, picks restaurants |
+| Scheduler | `lib/scheduler.ts` | Deterministic: groups places into days and orders them, using estimated travel times |
+| Checker | `lib/checker.ts` | Routes every leg for real and lists errors and warnings |
+| Verify | `lib/verify.ts` | Reschedules once with the observed travel times; dropping a stop is the last resort |
+
+- `lib/agent.ts`: the Claude client (`callModel`), shared tools, and the older "agent writes every day" planner.
+- `lib/rules.ts`: pace, meal windows and travel estimates shared by the scheduler and checker.
+- `lib/geo.ts`, `lib/routing.ts`, `lib/hours.ts`, `lib/http.ts`: free map APIs, opening hours, response cache.
+- `lib/store.ts` + `app/api/trips`: saved trips. Every save carries a `version`; a stale save gets **409**.
+- `lib/auth.ts`: `requireUser` (bearer token checked with Supabase) and API error responses.
+- `lib/limits.ts`: in-memory rate limits, per server process.
+- `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
+
+## Pages (`app/`)
+
+`/` landing, `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
+`/connect` placeholder for the planned MCP server, `/dev` development-only tools (404 in production).
+
+Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
+`TripView.tsx`, `TripMap.tsx`, `Itinerary.tsx`. Styling is deliberately minimal.
+
+## Commands
+
+```bash
+npm install
+npm test            # vitest, no network needed
+npm run dev         # /dev loads sample trips without calling Claude
+npx next typegen    # run before tsc: generates the route types
+npx tsc --noEmit
+npx eslint .
+npx next build
+```
+
+## Rules
+
+- **Next.js 16 has breaking changes.** Read the guide in `node_modules/next/dist/docs/` before writing Next code.
+  `cacheComponents` is on: read request-time params inside `<Suspense>`.
+- **Never print `.env` values.** New settings go in `.env.local.example`.
+- **Don't run real Claude plans without the user's OK.** They cost money. Use `/dev` samples and mocked tests.
+- **Only `lib/store.ts` talks to the database**, and every query filters by the user.
+- **The Supabase secret key only through `lib/supabase/server.ts`** (`server-only`). The browser uses the public key
+  for sign-in only.
+- Tests live in `tests/`; the Vitest timezone is set to one with daylight saving on purpose.
+- Prefer plain explanations. Ask before expensive operations. Restaurant ratings are parked.
+
+## History
+
+`BRANCH_NOTES.md` records what changed, why, how to test it and what is still open.
