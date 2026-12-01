@@ -1,0 +1,36 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import AccountNav from "@/components/AccountNav";
+
+// the masthead: a solid ink bar with the wordmark and the main pages, the open one underlined. it is the one dark
+// band in the app, so it never reads as the ruled heads of the pages below it
+export function NavBar({ path }: { path: string }) {
+    const links = [
+        { href: "/trips", label: "My trips", on: path === "/trips" || (path.startsWith("/trips/") && path !== "/trips/new") },
+        { href: "/trips/new", label: "New trip", on: path === "/trips/new" },
+        { href: "/try", label: "Try a sample", on: path === "/try" },
+        { href: "/connect", label: "Connect agent", on: path === "/connect" },
+        ...(process.env.NODE_ENV === "development" ? [{ href: "/dev", label: "Dev", on: path === "/dev" }] : []),
+    ];
+    return (
+        <nav className="site-nav" aria-label="main">
+            <Link href="/" className="wordmark">
+                Voyagent
+            </Link>
+            {links.map((l) => (
+                <Link key={l.href} href={l.href} className={l.on ? "is-on" : undefined} aria-current={l.on ? "page" : undefined}>
+                    {l.label}
+                </Link>
+            ))}
+            <AccountNav />
+        </nav>
+    );
+}
+
+// the current page is only known at request time, so this renders inside a Suspense boundary in the layout, with
+// the same bar minus the underline as its fallback
+export default function SiteNav() {
+    return <NavBar path={usePathname()} />;
+}

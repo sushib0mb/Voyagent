@@ -69,7 +69,7 @@ export default function AccountPanel() {
     return (
         <>
             {error && (
-                <p role="alert" style={{ color: "#b42318" }}>
+                <p role="alert" className="alert">
                     {error}
                 </p>
             )}

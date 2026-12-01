@@ -58,7 +58,7 @@ export default function ApiKeySettings() {
                 <button type="submit">save key</button>
             </form>
             {error && (
-                <p role="alert" style={{ color: "#b42318" }}>
+                <p role="alert" className="alert">
                     {error}
                 </p>
             )}

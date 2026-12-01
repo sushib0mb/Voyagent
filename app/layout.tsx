@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import AccountNav from "@/components/AccountNav";
+import { Archivo } from "next/font/google";
+import { Suspense } from "react";
+import SiteNav, { NavBar } from "@/components/SiteNav";
 import "./globals.css";
+
+// one family for the whole app: its width axis gives the timetable its condensed figures and headings, while
+// body text stays at normal width. served from the app itself, not from google at runtime
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
 
 export const metadata: Metadata = {
     title: "Voyagent",
@@ -10,20 +15,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
     return (
-        <html lang="en">
+        <html lang="en" className={archivo.variable}>
             <body>
-                <nav className="site-nav">
-                    <Link href="/">
-                        <strong>Voyagent</strong>
-                    </Link>
-                    <Link href="/trips">My trips</Link>
-                    <Link href="/trips/new">New trip</Link>
-                    <Link href="/try">Try a sample</Link>
-                    <Link href="/connect">Connect agent</Link>
-                    {process.env.NODE_ENV === "development" && <Link href="/dev">Dev</Link>}
-                    <AccountNav />
-                </nav>
-                <main>{children}</main>
+                <Suspense fallback={<NavBar path="" />}>
+                    <SiteNav />
+                </Suspense>
+                <main className="page">{children}</main>
             </body>
         </html>
     );

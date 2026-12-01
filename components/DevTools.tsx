@@ -50,6 +50,12 @@ export default function DevTools() {
         act(async () => {
             setUnsaved(null);
             setLog([`checking the ${name} sample plan, no claude call`]);
+            // without saving, the check runs on the dev-only route, which needs no sign-in
+            if (!saved.available) {
+                const res = await fetch("/api/dev/check", { method: "POST", body: JSON.stringify({ intake, draft, registry }) });
+                const { evaluation } = await readJson<{ evaluation: Evaluation }>(res);
+                return keep({ intake, draft, evaluation, registry }, true);
+            }
             await keep(await checkPlan(intake, draft, registry), true);
         });
 
@@ -120,7 +126,7 @@ export default function DevTools() {
             </button>
 
             {log.length > 0 && (
-                <pre ref={(el) => el?.scrollTo(0, el.scrollHeight)} style={{ maxHeight: 160, overflow: "auto" }}>
+                <pre className="log" ref={(el) => el?.scrollTo(0, el.scrollHeight)}>
                     {log.join("\n")}
                 </pre>
             )}

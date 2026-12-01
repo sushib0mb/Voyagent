@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Itinerary from "@/components/Itinerary";
+import ChangePlan from "@/components/ChangePlan";
+import TripTabs from "@/components/TripTabs";
 import type { Focus } from "@/components/TripMap";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
@@ -12,6 +14,9 @@ import type { Draft, TripState } from "@/lib/types";
 
 // the map needs the browser
 const TripMap = dynamic(() => import("@/components/TripMap"), { ssr: false });
+
+const SIGNS = ["*", "†", "‡", "§", "¶"];
+
 
 // one trip: summary, map, itinerary, remove a stop and ask for a change. with an id it loads the saved trip and
 // autosaves every change to it; with only a plan (saving is off on this server) it shows that plan unsaved
@@ -23,8 +28,11 @@ export default function TripView({ id, initial }: Props) {
     const [log, setLog] = useState<string[]>([]);
     const [busy, setBusy] = useState(!!id);
     const [instruction, setInstruction] = useState("");
+    // whether the ask-for-a-change field is open
+    const [asking, setAsking] = useState(false);
     // what the map shows and points at, shared with the itinerary
-    const [day, setDay] = useState<number | null>(null);
+    // the timetable and the map show one day at a time, the first to begin with; null shows every day
+    const [day, setDay] = useState<number | null>(0);
     const [focus, setFocus] = useState<Focus | null>(null);
     // the replan in progress, so it can be stopped before it spends more tokens
     const [running, setRunning] = useState<AbortController | null>(null);
@@ -103,6 +111,8 @@ export default function TripView({ id, initial }: Props) {
             .finally(() => {
                 setRunning(null);
                 setBusy(false);
+                // the change is made (or stopped): fold the field away again, the log stays to say what happened
+                setAsking(false);
             });
     }
 
@@ -150,63 +160,80 @@ export default function TripView({ id, initial }: Props) {
         );
     if (!plan) return <p>Loading trip...</p>;
 
+    const bad = saved.status.kind === "conflict" || saved.status.kind === "error";
+    // the whole trip's budget, and problems that belong to no day, as footnotes marked with signs so they never
+    // clash with a day's letters
+    const t = plan.evaluation.totals;
+    const over = t.total > t.budget;
+    const tripNotes = plan.evaluation.issues
+        .filter((i) => !i.day && i.code !== "timetable_borrowed")
+        .map((i, n) => ({ mark: SIGNS[n % SIGNS.length], text: i.message, error: i.level === "error", budget: i.code === "over_budget" }));
+    const budgetMarks = tripNotes.filter((n) => n.budget).map((n) => n.mark);
+    const quiet = saved.status.kind === "saved" || saved.status.kind === "idle";
+    // while something runs, the planner's latest line is the head's status; the full log is in the change panel
+    const activity = busy && log.length ? log[log.length - 1] : "";
     return (
-        <section>
-            <h2>
-                {plan.intake.destination}, {plan.intake.startDate}, {plan.intake.nights + 1} days
-            </h2>
-            <p role="status" style={{ color: saved.status.kind === "conflict" || saved.status.kind === "error" ? "#b42318" : "#4b5563" }}>
-                {id ? statusText(saved.status) : "not saved: saving is off on this server"}{" "}
-                {saved.status.kind === "conflict" && id && (
-                    <button type="button" onClick={() => load(id)}>
-                        reload latest
-                    </button>
+        <section className="trip">
+            {/* the trip's name and its pages on one line; the days below are this page's own navigation */}
+            <header className="trip-head">
+                <h1>{plan.intake.destination}</h1>
+                {plan.draft.days.length > 0 && (
+                    <span className={`trip-budget${over ? " is-bad" : ""}`}>
+                        <b>{Math.round(t.total)}</b> of {t.budget} {plan.intake.currency}
+                        {budgetMarks.length > 0 && <sup className="mark">{budgetMarks.join(" ")}</sup>}
+                    </span>
                 )}
-            </p>
+                {/* saving is quiet when it works: only an unsaved plan, a save in progress or a problem is shown */}
+                <span role="status" className={`trip-status${bad ? " is-bad" : ""}`}>
+                    {!id ? "not saved: saving is off on this server" : !quiet ? statusText(saved.status) : activity}{" "}
+                    {saved.status.kind === "conflict" && id && (
+                        <button type="button" onClick={() => load(id)}>
+                            reload latest
+                        </button>
+                    )}
+                </span>
+                {plan.draft.days.length > 0 && (
+                    <ChangePlan open={asking} onOpen={setAsking} instruction={instruction} onInstruction={setInstruction} onSubmit={() => replan(plan)} running={running} busy={busy} log={log} />
+                )}
+                {id && <TripTabs id={id} />}
+            </header>
+            {tripNotes.length > 0 && (
+                <ol className="notes trip-notes" aria-label="notes for the whole trip">
+                    {tripNotes.map((n) => (
+                        <li key={n.mark} className={n.error ? "is-error" : undefined}>
+                            <b>{n.mark}</b>
+                            <span>{n.text}</span>
+                        </li>
+                    ))}
+                </ol>
+            )}
             {liveNote && <p role="status">{liveNote}</p>}
             {plan.draft.days.length === 0 ? (
                 <p>No plan yet. If your agent is planning this trip, it appears here as soon as the agent finalizes it.</p>
             ) : (
-                <>
-                    <p>{plan.draft.summary}</p>
-                    <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            if (instruction.trim()) replan(plan);
-                        }}
-                    >
-                        <input size={60} placeholder="ask for a change, e.g. swap day 2 and 3, add a park on day 1" value={instruction} onChange={(e) => setInstruction(e.target.value)} />{" "}
-                        <button type="submit" disabled={busy}>
-                            replan
-                        </button>{" "}
-                        {running && (
-                            <button type="button" onClick={() => running.abort()}>
-                                stop planning
-                            </button>
-                        )}
-                    </form>
-                    {log.length > 0 && (
-                        // stays scrolled to the newest line
-                        <pre ref={(el) => el?.scrollTo(0, el.scrollHeight)} style={{ maxHeight: 160, overflow: "auto" }}>
-                            {log.join("\n")}
-                        </pre>
-                    )}
-                    <Itinerary
-                        reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
-                        evaluation={plan.evaluation}
-                        registry={plan.registry}
-                        currency={plan.intake.currency}
-                        busy={busy}
-                        onRemove={removeStop}
-                        focus={focus}
-                        onFocus={(f) => {
-                            // a step picked in the list shows on the map; switch to its day when one other day is shown
-                            if (f && day !== null && day !== f.day) setDay(f.day);
-                            setFocus(f);
-                        }}
-                    />
-                </>
+                <div className="trip-body">
+                    <div className="trip-main">
+                        <Itinerary
+                            reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
+                            evaluation={plan.evaluation}
+                            registry={plan.registry}
+                            currency={plan.intake.currency}
+                            busy={busy}
+                            onRemove={removeStop}
+                            focus={focus}
+                            day={day}
+                            onDay={(d) => (setDay(d), setFocus(null))}
+                            onFocus={(f) => {
+                                // a step picked in the list shows on the map; switch to its day when one other day is shown
+                                if (f && day !== null && day !== f.day) setDay(f.day);
+                                setFocus(f);
+                            }}
+                        />
+                    </div>
+                    <aside className="trip-map" aria-label="map">
+                        <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
+                    </aside>
+                </div>
             )}
         </section>
     );

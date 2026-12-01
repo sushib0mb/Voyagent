@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // copied from node_modules on install
     "public/maplibre-gl-worker.mjs",
+    // the impeccable design skill's bundled scripts and its working files
+    ".claude/**",
+    ".impeccable/**",
   ]),
 ]);
 

@@ -49,7 +49,7 @@ export default function SampleTrips() {
             </ul>
             {loading && <p role="status">Checking the plan against transit timetables and opening hours. This can take a minute...</p>}
             {(error || saved.status.kind === "error") && (
-                <p role="alert" style={{ color: "#b42318" }}>
+                <p role="alert" className="alert">
                     {error ?? statusText(saved.status)}
                 </p>
             )}

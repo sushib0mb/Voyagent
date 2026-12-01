@@ -4,8 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, Popup, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapLayerMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dayColor } from "@/lib/colors";
-import { ARROW_SIZE, buildMapData, daySteps, LABEL_SIZE, legSummary, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
-import { stopNames } from "@/lib/names";
+import { ARROW_SIZE, buildMapData, daySteps, LABEL_SIZE, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
 import type { Evaluation, Registry } from "@/lib/types";
 
 // the bundler breaks maplibre's own worker path, postinstall copies the worker into public
@@ -208,7 +207,6 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
     const selected = day !== null && day < evaluation.days.length ? day : null;
     const data = useMemo(() => buildMapData(evaluation, registry, hotelId, selected), [evaluation, registry, hotelId, selected]);
     const stepsByDay = useMemo(() => evaluation.days.map((d) => daySteps(d)), [evaluation]);
-    const names = useMemo(() => stopNames(evaluation.days), [evaluation]);
 
     // the latest values for map and marker event handlers, which are attached once
     const live = useRef({ onFocus, focus, day: selected, stepsByDay, hoverDay: -1 });
@@ -364,45 +362,28 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
         map.setStyle(STYLES[base], { diff: false });
     }, [base]);
 
-    // the step-through bar for the shown day
-    const shownDay = selected !== null ? evaluation.days[selected] : undefined;
-    const steps = selected !== null ? stepsByDay[selected] : [];
-    const current = focus && focus.day === selected ? focus.step : -1;
-    const nameOf = (id: string) => names.get(id) ?? registry[id]?.name ?? id;
-    const go = (step: number) => {
-        if (selected !== null) onFocus(step < 0 ? null : { day: selected, step, from: "stepper" });
-    };
-    const next = () => {
-        if (steps.length) go(current < 0 ? 0 : Math.min(steps.length - 1, current + 1));
-    };
-    const prev = () => {
-        if (steps.length) go(current < 0 ? steps.length - 1 : Math.max(0, current - 1));
-    };
-
     return (
         <div
             tabIndex={-1}
             onKeyDown={(e) => {
-                if (e.key === "ArrowRight" && selected !== null) next();
-                else if (e.key === "ArrowLeft" && selected !== null) prev();
-                else if (e.key === "Escape") onFocus(null);
-                else return;
+                if (e.key !== "Escape") return;
+                onFocus(null);
                 e.preventDefault();
             }}
         >
             <div style={{ position: "relative" }}>
-                <div ref={container} style={{ height: 540, borderRadius: 8, overflow: "hidden" }} />
+                <div ref={container} className="map-canvas" />
                 {/* one bar so the two groups wrap instead of overlapping on narrow screens */}
                 <div style={bar}>
                     <div style={panel} role="group" aria-label="map style">
-                        {(["light", "streets", "satellite"] as const).map((b) => (
-                            <button key={b} type="button" style={pill(base === b)} aria-pressed={base === b} onClick={() => setBase(b)}>
+                        {(["light", "streets", "satellite"] as const).map((b, bi) => (
+                            <button key={b} type="button" style={pill(base === b, bi === 0)} aria-pressed={base === b} onClick={() => setBase(b)}>
                                 {b}
                             </button>
                         ))}
                     </div>
                     <div style={panel} role="group" aria-label="days">
-                        <button type="button" style={pill(selected === null)} aria-pressed={selected === null} onClick={() => onDay(null)}>
+                        <button type="button" style={pill(selected === null, true)} aria-pressed={selected === null} onClick={() => onDay(null)}>
                             all days
                         </button>
                         {evaluation.days.map((d, di) => (
@@ -416,41 +397,13 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
                                 onMouseLeave={() => hover(-1)}
                             >
                                 <span style={{ ...dot, background: dayColor(di) }} />
-                                day {di + 1}
+                                <span aria-hidden>{di + 1}</span>
+                                <span className="visually-hidden">day {di + 1}</span>
                             </button>
                         ))}
                     </div>
                 </div>
 
-                {shownDay && steps.length > 0 && (
-                    <div style={stepper} aria-live="polite">
-                        <button type="button" style={roundButton} onClick={prev} aria-label="previous step">
-                            <Chevron flip />
-                        </button>
-                        <div style={{ minWidth: 0, flex: 1, fontSize: 13, lineHeight: 1.3 }}>
-                            {current >= 0 && shownDay.legs[current] ? (
-                                <>
-                                    <b>
-                                        Step {current + 1} of {steps.length}
-                                    </b>{" "}
-                                    <span style={{ color: "#4b5563" }}>{legSummary(shownDay.legs[current], nameOf)}</span>
-                                </>
-                            ) : (
-                                <span style={{ color: "#4b5563" }}>
-                                    {steps.length} moves on day {(selected ?? 0) + 1}. Step through them with the arrows, or click a stop or a route.
-                                </span>
-                            )}
-                        </div>
-                        <button type="button" style={roundButton} onClick={next} aria-label="next step">
-                            <Chevron />
-                        </button>
-                        {current >= 0 && (
-                            <button type="button" style={{ ...pill(false), marginLeft: 2 }} onClick={() => go(-1)}>
-                                whole day
-                            </button>
-                        )}
-                    </div>
-                )}
             </div>
 
             {/* under the map, so it never covers a route */}
@@ -489,7 +442,6 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
                     <span className="trip-marker trip-marker--hotel trip-marker--legend">H</span>
                     hotel
                 </span>
-                <span style={{ ...legendItem, color: "#4b5563" }}>arrows show the direction of travel; hover a route for details, click a stop or route to focus it</span>
             </div>
         </div>
     );
@@ -509,74 +461,42 @@ const bar: CSSProperties = {
     pointerEvents: "none",
 };
 
+// boxed like the timetable's day index: ruled cells, the chosen one inked
 const panel: CSSProperties = {
     display: "flex",
     flexWrap: "wrap",
     pointerEvents: "auto",
-    gap: 2,
-    padding: 3,
-    background: "#ffffff",
-    borderRadius: 8,
-    boxShadow: "0 1px 4px rgba(0, 0, 0, 0.2)",
+    background: "var(--paper)",
+    border: "1px solid var(--ink)",
 };
 
-const stepper: CSSProperties = {
-    position: "absolute",
-    left: "50%",
-    bottom: 34,
-    transform: "translateX(-50%)",
-    width: "min(560px, calc(100% - 120px))",
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    padding: "6px 8px",
-    background: "#ffffff",
-    color: "#111111",
-    borderRadius: 10,
-    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.25)",
-};
 
-const legendRow: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "4px 16px", alignItems: "center", margin: "6px 2px", fontSize: 12 };
+
+const legendRow: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "4px 16px", alignItems: "center", margin: "8px 0", fontSize: 13 };
 const legendItem: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6 };
 
-// text glyphs like ‹ sit low and to one side in most fonts, a drawn chevron centers exactly
-function Chevron({ flip = false }: { flip?: boolean }) {
-    return (
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden style={{ transform: flip ? "scaleX(-1)" : undefined }}>
-            <path d="M4.75 2.5 L9.25 7 L4.75 11.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-    );
-}
 
-const roundButton: CSSProperties = {
-    width: 30,
-    height: 30,
-    flex: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    border: "1px solid #d1d5db",
-    borderRadius: "50%",
-    background: "#ffffff",
-    color: "#111111",
-    padding: 0,
-    cursor: "pointer",
-};
 
-const dot: CSSProperties = { width: 8, height: 8, borderRadius: "50%", display: "inline-block" };
+// the day's colour, drawn as the same short bar as the timetable's swatch
+const dot: CSSProperties = { width: 14, height: 5, display: "inline-block" };
 
-function pill(active: boolean): CSSProperties {
+// one weight for every option, the same as the page's other boxed tabs: the chosen one is told apart by its
+// inked cell alone. cells share their
+// dividing rule, so the first has none on its left and the panel's border closes the right
+function pill(active: boolean, first = false): CSSProperties {
     return {
         display: "flex",
         alignItems: "center",
         gap: 6,
         border: "none",
-        borderRadius: 6,
-        padding: "5px 10px",
+        borderLeft: first ? "none" : "1px solid var(--ink)",
+        borderRadius: 0,
+        padding: "4px 7px",
         font: "inherit",
-        fontSize: 13,
+        fontSize: 12,
+        fontWeight: 700,
         cursor: "pointer",
-        background: active ? "#111111" : "transparent",
-        color: active ? "#ffffff" : "#222222",
+        background: active ? "var(--ink)" : "var(--paper)",
+        color: active ? "var(--paper)" : "var(--ink)",
     };
 }

@@ -109,7 +109,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             </div>
 
             <fieldset className="form-group">
-                <legend>flights</legend>
+                <legend>Flights</legend>
                 <span className="group-note">optional; the first and last day are planned around them</span>
                 <div className="form-row">
                     <Field label="arrive at">
@@ -128,9 +128,9 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             </fieldset>
 
             <fieldset className="form-group">
-                <legend>how the days feel</legend>
+                <legend>How the days feel</legend>
                 <div className="form-row">
-                    <Field label="pace" hint={`out ${minToHhmm(pace.start)}, back ${minToHhmm(pace.backFrom)}–${minToHhmm(pace.backBy)}`}>
+                    <Field label="pace" className="field--wide" hint={`out ${minToHhmm(pace.start)}, back ${minToHhmm(pace.backFrom)}–${minToHhmm(pace.backBy)}`}>
                         <Segmented name="pace" value={intake.pace} options={PACES} onChange={(v) => set("pace", v)} />
                     </Field>
                     <Field label="getting around" hint={mode.hint} className="field--wide">
@@ -158,7 +158,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                     </div>
                 </Field>
                 <button type="submit" className="btn-primary" disabled={busy || !intake.destination.trim()}>
-                    {busy ? "planning…" : "plan trip"}
+                    {busy ? "Planning…" : "Plan trip"}
                 </button>
             </div>
         </form>

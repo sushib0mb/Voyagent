@@ -4,8 +4,11 @@ import { dayColor, readableText } from "@/lib/colors";
 import { daySteps } from "@/lib/mapData";
 import { stopNames } from "@/lib/names";
 import { minToHhmm } from "@/lib/time";
-import type { Evaluation, Leg, Registry, Segment, TimedStop } from "@/lib/types";
+import type { Evaluation, Issue, Leg, Registry, Segment, TimedDay } from "@/lib/types";
 import type { Focus } from "./TripMap";
+
+// the itinerary set as a railway timetable: one table per day, a row per stop with the ride that reaches it,
+// and every check result as a footnote mark keyed to a note under the table
 
 // line code in the operator's own colors, like station signage
 function LineBadge({ s }: { s: Segment }) {
@@ -28,183 +31,316 @@ interface Props {
     reasons?: Record<string, string>;
     focus: Focus | null;
     onFocus: (focus: Focus | null) => void;
+    // the day shown, in the timetable and on the map; null shows every day
+    day: number | null;
+    onDay: (day: number | null) => void;
 }
 
-type Item = { t: number; step: number; leg?: Leg; stop?: TimedStop; number?: number };
+const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+const shortDay = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+const dayOfMonth = (date: string) => Number(date.slice(8, 10));
+// a visit's length with its unit: 45 min, 2 h, 1 h 30
+const stay = (min: number) => {
+    const m = Math.round(min);
+    if (m < 60) return `${m} min`;
+    return m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`;
+};
 
-const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+// footnote marks for one day, a, b, c, ... with the note each one points to. a note already given keeps its mark
+class Notes {
+    readonly list: { mark: string; text: string; error: boolean }[] = [];
+    add(text: string, error = false): string {
+        const known = this.list.find((n) => n.text === text);
+        if (known) {
+            known.error ||= error;
+            return known.mark;
+        }
+        const mark = String.fromCharCode(97 + (this.list.length % 26));
+        this.list.push({ mark, text, error });
+        return mark;
+    }
+}
 
-// a move between two stops: one short line with the line codes, the ride by ride detail only while it is the focused step
-function Move({ leg, to, here, currency, onSelect }: { leg: Leg; to?: string; here: boolean; currency: string; onSelect: () => void }) {
-    const rides = leg.segments?.filter((s) => s.mode !== "walk") ?? [];
+const Marks = ({ marks }: { marks: string[] }) => (marks.length ? <sup className="mark">{marks.join(" ")}</sup> : null);
+
+const moves = (leg?: Leg) => !!leg && leg.fromId !== leg.toId;
+
+// the ride into a stop: mode, minutes and cost
+function Ride({ leg, currency, marks }: { leg?: Leg; currency: string; marks: string[] }) {
+    if (!moves(leg)) return <span className="muted">—</span>;
     return (
-        <li className={`move${here ? " is-current" : ""}`}>
-            <button type="button" className="move-head" onClick={onSelect} aria-pressed={here} aria-expanded={leg.segments ? here : undefined}>
-                <span className="move-time">{minToHhmm(leg.departMin)}</span>
-                <span>
-                    {leg.mode} {Math.round(leg.minutes)} min
-                    {to && <> to {to}</>}
+        <>
+            <span className="tt-cost">
+                {leg!.mode} {Math.round(leg!.minutes)}
+            </span>
+            <Marks marks={marks} />
+            {leg!.cost > 0 && (
+                <span className="muted">
+                    {Math.round(leg!.cost)} {currency}
                 </span>
-                {rides.map((s, i) => (
-                    <LineBadge key={i} s={s} />
-                ))}
-                {!rides.length && leg.lines.length > 0 && <span className="muted">{leg.lines.join(", ")}</span>}
-                {leg.cost > 0 && (
-                    <span className="muted">
-                        {Math.round(leg.cost)} {currency}
-                    </span>
-                )}
-                {leg.timeSource === "estimate" && <span className="muted">estimated</span>}
-            </button>
-            {leg.note && <div className="muted move-note">{leg.note}</div>}
-            {here && leg.segments && (
-                <ol className="move-detail">
+            )}
+        </>
+    );
+}
+
+// the lines a ride uses, boxed in the operator's colours, in their own column like a timetable's line column
+function Lines({ leg }: { leg?: Leg }) {
+    if (!moves(leg)) return null;
+    const rides = leg!.segments?.filter((s) => s.mode !== "walk") ?? [];
+    if (rides.length) return rides.map((s, i) => <LineBadge key={i} s={s} />);
+    return leg!.lines.length > 0 ? <span className="muted">{leg!.lines.join(", ")}</span> : null;
+}
+
+// an airport's name as found can repeat itself with its stop, e.g. "Logan Airport (Logan Airport)"
+const plainName = (n: string) => n.replace(/^(.+) \(\1\)$/, "$1");
+
+// the ride stop by stop, shown under its row while that step is in focus
+function RideDetail({ leg, cols }: { leg: Leg; cols: number }) {
+    if (!leg.segments?.length) return null;
+    return (
+        <tr className="tt-detail">
+            <td colSpan={cols}>
+                <ol>
                     {leg.segments.map((s, si) =>
                         s.mode === "walk" ? (
                             <li key={si}>
-                                <span className="move-time">{minToHhmm(s.departMin)}</span> walk {Math.round(s.arriveMin - s.departMin)} min to {s.to}
+                                <span className="tt-at">{minToHhmm(s.departMin)}</span> walk {Math.round(s.arriveMin - s.departMin)} min to {s.to}
                             </li>
                         ) : (
                             <li key={si}>
-                                <span className="move-time">{minToHhmm(s.departMin)}</span> <LineBadge s={s} /> {s.line}
-                                {s.headsign && <> toward {s.headsign}</>}
-                                <div className="muted">
-                                    {s.from} → {s.to} · {s.stops + 1} stop{s.stops > 0 && "s"} · arrive {minToHhmm(s.arriveMin)}
-                                </div>
+                                <span className="tt-at">{minToHhmm(s.departMin)}</span> <LineBadge s={s} /> {s.line}
+                                {s.headsign && <> toward {s.headsign}</>}, {s.from} to {s.to}, {s.stops + 1} stop{s.stops > 0 && "s"}, arrive {minToHhmm(s.arriveMin)}
                             </li>
                         ),
                     )}
                 </ol>
-            )}
-        </li>
+            </td>
+        </tr>
     );
 }
 
-export default function Itinerary({ evaluation, registry, currency, busy, onRemove, reasons, focus, onFocus }: Props) {
+const COLS = 7;
+
+function DayTable({
+    d,
+    di,
+    issues,
+    name,
+    currency,
+    busy,
+    reason,
+    focus,
+    onFocus,
+    onRemove,
+}: {
+    d: TimedDay;
+    di: number;
+    issues: Issue[];
+    name: (id: string) => string;
+    currency: string;
+    busy: boolean;
+    reason?: string;
+    focus: Focus | null;
+    onFocus: (focus: Focus | null) => void;
+    onRemove: (date: string, index: number) => void;
+}) {
+    const notes = new Notes();
+    const steps = daySteps(d);
+    const inbound = new Map(steps.filter((s) => s.stop !== null).map((s) => [s.stop!, s.leg]));
+    const isCurrent = (step: number) => step >= 0 && focus !== null && focus.day === di && focus.step === step;
+    const select = (step: number) => step >= 0 && onFocus(isCurrent(step) ? null : { day: di, step, from: "list" });
+
+    // what the check says about a ride: an estimate, or its own note such as a walk instead of transit
+    const legMarks = (leg?: Leg) => {
+        if (!leg || leg.fromId === leg.toId) return [];
+        const marks: string[] = [];
+        if (leg.note) marks.push(notes.add(leg.note));
+        else if (leg.timeSource === "estimate") marks.push(notes.add("estimated time: no timetable or route data for this ride"));
+        return marks;
+    };
+    const usedIssues = new Set<Issue>();
+    const stopMarks = (placeId: string, hours: string) => {
+        const marks: string[] = [];
+        for (const i of issues) {
+            if (i.placeId !== placeId || usedIssues.has(i)) continue;
+            usedIssues.add(i);
+            marks.push(notes.add(i.message, i.level === "error"));
+        }
+        if (hours === "closed" && !marks.length) marks.push(notes.add("closed at this time", true));
+        if (hours === "unknown") marks.push(notes.add("opening hours unknown"));
+        return marks;
+    };
+
+    const first = d.legs[0];
+    const last = d.legs.at(-1);
+    const end = last && steps.at(-1)?.stop === null ? last : undefined;
+    const lastStep = d.legs.length - 1;
+    const startMarks = first && steps[0]?.stop === null ? legMarks(first) : [];
+    const rows = d.stops.map((s, si) => {
+        const step = inbound.get(si) ?? -1;
+        const leg = step >= 0 ? d.legs[step] : undefined;
+        return { s, si, step, leg, rideMarks: legMarks(leg), marks: stopMarks(s.placeId, s.hours) };
+    });
+    const endMarks = end ? legMarks(end) : [];
+    // problems on this day that belong to no stop, such as a long day or a missed flight
+    const dayMarks = issues.filter((i) => !usedIssues.has(i)).map((i) => notes.add(i.message, i.level === "error"));
+
+    return (
+        <section id={`day-${di + 1}`} className="tt-day" style={{ ["--c" as string]: dayColor(di) }} aria-labelledby={`day-${di + 1}-h`}>
+            <div className="tt-head">
+                <h2 id={`day-${di + 1}-h`}>
+                    Day {di + 1} · {weekday(d.date)}
+                    <Marks marks={dayMarks} />
+                </h2>
+                <span className="tt-swatch" aria-hidden />
+            </div>
+            {reason && <p className="tt-reason">{reason}</p>}
+            <table className="tt">
+                <thead>
+                    <tr>
+                        <th scope="col">Arrive</th>
+                        <th scope="col">Stop</th>
+                        <th scope="col" className="tt-stay">
+                            Stay
+                        </th>
+                        <th scope="col">Getting there</th>
+                        <th scope="col">Line</th>
+                        <th scope="col">Leave</th>
+                        <th scope="col">
+                            <span className="visually-hidden">Remove</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {first && steps[0]?.stop === null && (
+                        <tr className="tt-end">
+                            <td className="tt-time is-end" />
+                            <td>
+                                from {plainName(name(first.fromId))}
+                                <Marks marks={startMarks} />
+                            </td>
+                            <td className="tt-stay" />
+                            <td className="tt-ride" />
+                            <td className="tt-line" />
+                            <td className="tt-time">{minToHhmm(first.departMin)}</td>
+                            <td />
+                        </tr>
+                    )}
+                    {rows.map(({ s, step, leg, rideMarks, marks }) => {
+                        const here = isCurrent(step);
+                        return [
+                            <tr key={`s${s.index}`} className={`tt-row${here ? " is-current" : ""}`}>
+                                <td className="tt-time">{minToHhmm(s.startMin)}</td>
+                                <td>
+                                    {s.meal && <span className="tt-meal">{s.meal}</span>}
+                                    {/* the marks sit inside the name so they wrap with its last word, never alone */}
+                                    <button type="button" className="tt-stop" onClick={() => select(step)} aria-pressed={here}>
+                                        {s.name}
+                                        <Marks marks={marks} />
+                                    </button>
+                                    {s.cost > 0 && (
+                                        <span className="muted tt-cost">
+                                            {" "}
+                                            · {Math.round(s.cost)} {currency}
+                                        </span>
+                                    )}
+                                    {s.note && <p className="tt-note">{s.note}</p>}
+                                </td>
+                                <td className="tt-stay">{stay(s.endMin - s.startMin)}</td>
+                                <td className="tt-ride">
+                                    <Ride leg={leg} currency={currency} marks={rideMarks} />
+                                </td>
+                                <td className="tt-line">
+                                    <Lines leg={leg} />
+                                </td>
+                                <td className="tt-time is-end">{minToHhmm(s.endMin)}</td>
+                                <td>
+                                    <button type="button" className="remove" disabled={busy} onClick={() => onRemove(d.date, s.index)} aria-label={`remove ${s.name}`}>
+                                        remove
+                                    </button>
+                                </td>
+                            </tr>,
+                            here && leg ? <RideDetail key={`d${s.index}`} leg={leg} cols={COLS} /> : null,
+                        ];
+                    })}
+                    {end && (
+                        <>
+                            <tr className={`tt-end tt-row${isCurrent(lastStep) ? " is-current" : ""}`}>
+                                <td className="tt-time">{minToHhmm(end.arriveMin)}</td>
+                                <td>
+                                    <button type="button" className="tt-stop" onClick={() => select(lastStep)} aria-pressed={isCurrent(lastStep)}>
+                                        {plainName(name(end.toId))}
+                                    </button>
+                                </td>
+                                <td className="tt-stay" />
+                                <td className="tt-ride">
+                                    <Ride leg={end} currency={currency} marks={endMarks} />
+                                </td>
+                                <td className="tt-line">
+                                    <Lines leg={end} />
+                                </td>
+                                <td />
+                                <td />
+                            </tr>
+                            {isCurrent(lastStep) && <RideDetail leg={end} cols={COLS} />}
+                        </>
+                    )}
+                </tbody>
+            </table>
+            {notes.list.length > 0 && (
+                <ol className="notes" aria-label={`notes for day ${di + 1}`}>
+                    {notes.list.map((n) => (
+                        <li key={n.mark} className={n.error ? "is-error" : undefined}>
+                            <b>{n.mark}</b>
+                            <span>{n.text}</span>
+                        </li>
+                    ))}
+                </ol>
+            )}
+        </section>
+    );
+}
+
+export default function Itinerary({ evaluation, registry, currency, busy, onRemove, reasons, focus, onFocus, day, onDay }: Props) {
     // stops carry the english name, the registry may only have the local one
     const shown = stopNames(evaluation.days);
     const name = (id: string) => shown.get(id) ?? registry[id]?.name ?? id;
-    const t = evaluation.totals;
-    const errors = evaluation.issues.filter((i) => i.level === "error");
-    const warnings = evaluation.issues.filter((i) => i.level === "warning");
-    const used = t.budget > 0 ? Math.min(100, (t.total / t.budget) * 100) : 0;
-
     return (
         <div className="plan">
-            <div className="summary">
-                <section className="card">
-                    <div className="card-label">budget (estimate)</div>
-                    <div className="big">
-                        {Math.round(t.total)} <span className="muted">of {t.budget} {currency}</span>
-                    </div>
-                    <div className="meter" aria-hidden>
-                        <div style={{ width: `${used}%`, background: t.total > t.budget ? "#b91c1c" : "#111111" }} />
-                    </div>
-                    <div className="muted">
-                        activities {Math.round(t.activities)} · transport {Math.round(t.transport)}
-                        {t.car > 0 && <> · car {Math.round(t.car)}</>}
-                    </div>
-                </section>
-                <section className="card">
-                    <div className="card-label">checks</div>
-                    <div className="big">
-                        {errors.length === 0 ? "no errors" : `${errors.length} error${errors.length > 1 ? "s" : ""}`}
-                        {warnings.length > 0 && (
-                            <span className="muted">
-                                {" "}
-                                · {warnings.length} warning{warnings.length > 1 && "s"}
-                            </span>
-                        )}
-                    </div>
-                    {evaluation.issues.length > 0 && (
-                        <details open={errors.length > 0}>
-                            <summary>show</summary>
-                            <ul className="issues">
-                                {[...errors, ...warnings].map((i, n) => (
-                                    <li key={n} className={`issue issue--${i.level}`}>
-                                        {i.day && <span className="muted">{i.day} </span>}
-                                        {i.message}
-                                    </li>
-                                ))}
-                            </ul>
-                        </details>
-                    )}
-                </section>
+            {/* the days are this page's navigation: one day at a time, or all of them */}
+            <div className="trip-bar">
+                <div className="day-index" role="group" aria-label="days">
+                    <button type="button" className={day === null ? "is-on" : undefined} aria-pressed={day === null} onClick={() => onDay(null)}>
+                        All days
+                    </button>
+                    {evaluation.days.map((d, di) => (
+                        <button key={d.date} type="button" className={day === di ? "is-on" : undefined} aria-pressed={day === di} onClick={() => onDay(di)}>
+                            Day {di + 1}
+                            <small>
+                                {shortDay(d.date)} {dayOfMonth(d.date)}
+                            </small>
+                        </button>
+                    ))}
+                </div>
             </div>
 
-            {evaluation.days.map((d, di) => {
-                const color = dayColor(di);
-                const steps = daySteps(d);
-                const stepOf = new Map(steps.filter((s) => s.stop !== null).map((s) => [s.stop!, s.leg]));
-                // legs and stops in time order, leaving out moves that stay in one place, like a lunch break at a museum
-                const items: Item[] = [
-                    ...d.legs.flatMap((leg, li) => (leg.fromId !== leg.toId ? [{ t: leg.departMin, step: li, leg }] : [])),
-                    ...d.stops.map((stop, si) => ({ t: stop.arriveMin, step: stepOf.get(si) ?? -1, stop, number: si + 1 })),
-                ];
-                items.sort((a, b) => a.t - b.t || (a.leg ? -1 : 1));
-                const isCurrent = (it: Item) => focus !== null && focus.day === di && focus.step === it.step && it.step >= 0;
-                const select = (it: Item) => it.step >= 0 && onFocus(isCurrent(it) ? null : { day: di, step: it.step, from: "list" });
-                const first = d.legs[0]?.departMin ?? d.stops[0]?.startMin;
-                const last = d.legs.at(-1)?.arriveMin ?? d.stops.at(-1)?.endMin;
-                const spend = d.stops.reduce((a, s) => a + s.cost, 0) + d.legs.reduce((a, l) => a + l.cost, 0);
-                return (
-                    <section key={d.date} className="day" style={{ ["--c" as string]: color }}>
-                        <header className="day-head">
-                            <h3>
-                                day {di + 1} <span className="muted">{weekday(d.date)}</span>
-                            </h3>
-                            <div className="muted">
-                                {first !== undefined && last !== undefined && (
-                                    <>
-                                        {minToHhmm(first)}–{minToHhmm(last)} ·{" "}
-                                    </>
-                                )}
-                                {d.stops.length} stops · about {Math.round(spend)} {currency}
-                            </div>
-                            {reasons?.[d.date] && <p>{reasons[d.date]}</p>}
-                        </header>
-                        <ol className="timeline">
-                            {items.map((it) => {
-                                const here = isCurrent(it);
-                                // moves to a stop lead into its card; the hotel and airport have no card, so name them
-                                if (it.leg) return <Move key={`leg-${it.step}`} leg={it.leg} to={steps[it.step]?.stop === null ? name(it.leg.toId) : undefined} here={here} currency={currency} onSelect={() => select(it)} />;
-                                const s = it.stop!;
-                                return (
-                                    <li key={`stop-${s.index}`} className={`stop${here ? " is-current" : ""}`}>
-                                        <span className={`trip-marker trip-marker--badge trip-marker--${s.meal ? "meal" : "stop"}`} style={{ ["--c" as string]: color }} aria-hidden>
-                                            {it.number}
-                                        </span>
-                                        <div className="stop-body">
-                                            <button type="button" className="stop-name" onClick={() => select(it)} aria-pressed={here}>
-                                                {s.meal && <span className="tag">{s.meal}</span>}
-                                                {s.name}
-                                            </button>
-                                            <div className="muted">
-                                                {minToHhmm(s.startMin)}–{minToHhmm(s.endMin)}
-                                                {s.cost > 0 && (
-                                                    <>
-                                                        {" "}
-                                                        · {Math.round(s.cost)} {currency}
-                                                    </>
-                                                )}
-                                                {s.hours === "closed" && <b className="closed"> · closed then</b>}
-                                                {s.hours === "unknown" && <> · hours unknown</>}
-                                            </div>
-                                            {s.note && <p className="stop-note">{s.note}</p>}
-                                        </div>
-                                        <button type="button" className="remove" disabled={busy} onClick={() => onRemove(d.date, s.index)} aria-label={`remove ${s.name}`}>
-                                            remove
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ol>
-                    </section>
-                );
-            })}
-            <p className="muted">
-                times in {evaluation.timezone} · {evaluation.transitCalls} transit lookups
-            </p>
+            {evaluation.days.map((d, di) =>
+                day !== null && day !== di ? null : (
+                <DayTable
+                    key={d.date}
+                    d={d}
+                    di={di}
+                    issues={evaluation.issues.filter((i) => i.day === d.date && i.code !== "timetable_borrowed")}
+                    name={name}
+                    currency={currency}
+                    busy={busy}
+                    reason={reasons?.[d.date]}
+                    focus={focus}
+                    onFocus={onFocus}
+                    onRemove={onRemove}
+                />
+                ),
+            )}
         </div>
     );
 }

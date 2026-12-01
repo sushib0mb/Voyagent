@@ -45,7 +45,7 @@ export default function NewTripPage() {
     return (
         <section>
             <h1>New trip</h1>
-            {saved.status.kind === "error" && <p style={{ color: "#b42318" }}>{saved.status.message}</p>}
+            {saved.status.kind === "error" && <p className="alert">{saved.status.message}</p>}
             <TripForm intake={intake} busy={!!running} onChange={setIntake} onSubmit={plan} />
             {running && (
                 <button type="button" onClick={() => running.abort()}>
@@ -54,7 +54,7 @@ export default function NewTripPage() {
             )}
             {log.length > 0 && (
                 // stays scrolled to the newest line
-                <pre ref={(el) => el?.scrollTo(0, el.scrollHeight)} style={{ maxHeight: 160, overflow: "auto" }}>
+                <pre className="log" ref={(el) => el?.scrollTo(0, el.scrollHeight)}>
                     {log.join("\n")}
                 </pre>
             )}

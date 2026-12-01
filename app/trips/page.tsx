@@ -25,13 +25,13 @@ export default function TripsPage() {
                 <p>{statusText(saved.status)}</p>
             ) : (
                 <>
-                    {(saved.status.kind === "error" || error) && <p style={{ color: "#b42318" }}>{error ?? statusText(saved.status)}</p>}
+                    {(saved.status.kind === "error" || error) && <p className="alert">{error ?? statusText(saved.status)}</p>}
                     {saved.trips.length === 0 ? (
                         <p>
                             No saved trips yet. <Link href="/try">Try a sample trip</Link>.
                         </p>
                     ) : (
-                        <ul>
+                        <ul className="trip-list">
                             {saved.trips.map((t) => (
                                 <li key={t.id}>
                                     <Link href={`/trips/${t.id}`}>{t.title}</Link> ({t.nights + 1} days, from {t.startDate}, updated{" "}
