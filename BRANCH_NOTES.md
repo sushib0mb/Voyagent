@@ -1,3 +1,26 @@
+# Password and Google sign-in (branch `claude/password-login`)
+
+Cut from local `main` at `5c5d479`. No database change.
+
+| Area | Change | Where |
+|---|---|---|
+| Sign in | Email and password, or "continue with Google". The emailed sign-in link and code are gone. | `components/AccountPanel.tsx`, `lib/supabase/browser.ts` |
+| Create account | Email and a password typed twice (8 characters or more). A guest who creates an account brings their trips along without being asked; a guest who signs in to an existing account (password or Google) gets the "bring them?" offer. | same, `lib/guestCarry.ts` |
+| Forgot password | The one email left: a link that signs the user in and asks for a new password. Works for old accounts made with an emailed code. Signed-in users can change their password. | same |
+| Google check | Before leaving for Google, the page asks Supabase whether Google is turned on, and says so in plain words if not. | `lib/supabase/browser.ts` |
+| Messages | Wrong password, weak password, unconfirmed email, Google not turned on. | `lib/account.ts` |
+
+**Supabase dashboard (your part):**
+1. Authentication, Sign In / Providers, Email: keep it on; turn **Confirm email** off so creating an account sends no email. (With it on, the app still works: it asks the user to open the confirmation first.)
+2. Google: in Google Cloud Console, APIs & Services, Credentials, create an OAuth client ID (Web application). Authorized redirect URI: `https://<your-project>.supabase.co/auth/v1/callback` (shown on Supabase's Google provider page). Paste the client ID and secret into Supabase, Sign In / Providers, Google, and turn it on.
+3. Authentication, URL Configuration: the redirect URLs must include `http://localhost:3000/account` (and the deployed site's `/account` later).
+
+**Checked:** `tsc`, `eslint`, `next build`, 92 tests. In the browser: the page, the mismatched-password check, the "Google is not turned on" message.
+
+**Not checked:** a real sign-up, sign-in, Google round trip and reset link (they need the dashboard settings above).
+
+---
+
 # Scheduler v2 (branch `scheduler-v2`)
 
 Cut from `improvements` at `01dc62e`, then `main` merged in at `4b8b9a1`. No database change.

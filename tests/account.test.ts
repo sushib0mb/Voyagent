@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountOf, authMessage } from "@/lib/account";
+import { accountOf, authMessage, passwordProblem } from "@/lib/account";
 
 describe("accountOf", () => {
     it("tells apart no session, a guest, a guest awaiting confirmation and a member", () => {
@@ -19,8 +19,18 @@ describe("accountOf", () => {
 describe("authMessage", () => {
     it("explains known codes and keeps the message of unknown ones", () => {
         expect(authMessage({ code: "email_exists", message: "raw" })).toMatch(/sign in/);
-        expect(authMessage({ code: "manual_linking_disabled", message: "raw" })).toMatch(/Allow manual linking/);
+        expect(authMessage({ code: "invalid_credentials", message: "raw" })).toMatch(/wrong email or password/);
+        expect(authMessage({ code: "validation_failed", message: "Unsupported provider: provider is not enabled" })).toMatch(/Google/);
         expect(authMessage({ code: "something_new", message: "raw" })).toBe("raw");
         expect(authMessage({ message: "raw" })).toBe("raw");
+    });
+});
+
+describe("passwordProblem", () => {
+    it("asks for 8 characters and two matching entries", () => {
+        expect(passwordProblem("short")).toMatch(/8 characters/);
+        expect(passwordProblem("long enough", "long enougj")).toMatch(/different/);
+        expect(passwordProblem("long enough", "long enough")).toBeNull();
+        expect(passwordProblem("long enough")).toBeNull();
     });
 });

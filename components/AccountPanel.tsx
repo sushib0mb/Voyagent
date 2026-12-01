@@ -3,26 +3,44 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { startOver, useAccount } from "@/components/useAccount";
-import type { Account } from "@/lib/account";
-import { prepareCarry } from "@/lib/guestCarry";
-import { confirmLinkCode, linkEmail, refreshAccount, savingAvailable, sendSignInEmail, signInWithCode, signOut } from "@/lib/supabase/browser";
+import { passwordProblem } from "@/lib/account";
+import { claimCarry, pendingCarry, prepareCarry } from "@/lib/guestCarry";
+import {
+    savingAvailable,
+    sendPasswordReset,
+    setPassword,
+    signInWithGoogle,
+    signInWithPassword,
+    signOut,
+    signUpWithPassword,
+    watchRecovery,
+} from "@/lib/supabase/browser";
 
-// the account page's content: save a guest account by linking an email, sign in to an existing account, or
-// sign out. sign-in is by emailed link or code; there are no passwords
+type Mode = "signin" | "signup" | "reset";
+
+// the account page's content: sign in or create an account with a password or Google, reset a forgotten
+// password, change it, or sign out. a guest's trips can come along (lib/guestCarry.ts)
 export default function AccountPanel() {
-    const [account, setAccount] = useAccount();
-    // the address a sign-in email went to, while its code is awaited
-    const [signInEmail, setSignInEmail] = useState<string | null>(null);
+    const [account] = useAccount();
+    const [mode, setMode] = useState<Mode>("signin");
+    // arrived from a password-reset link: the user is signed in and must choose a new password
+    const [recovering, setRecovering] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
-    // a used or expired email link comes back here with the reason after the # in the address
     useEffect(() => {
-        const reason = new URLSearchParams(window.location.hash.slice(1)).get("error_description");
+        if (!savingAvailable) return;
+        return watchRecovery(setRecovering);
+    }, []);
+
+    // a failed google sign-in or a used reset link comes back here with the reason in the address
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
+        const reason = params.get("error_description");
         // the address is only readable in the browser, so it is picked up after the first render
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (reason) setError(`the email link did not work: ${reason}`);
+        if (reason) setError(`signing in did not work: ${reason}`);
     }, []);
 
     function act(work: () => Promise<string | void>) {
@@ -35,27 +53,51 @@ export default function AccountPanel() {
             .finally(() => setBusy(false));
     }
 
-    const link = (email: string) =>
-        act(async () => {
-            const next = await linkEmail(email);
-            setAccount(next);
-            return next.kind === "member" ? "your email is linked" : `we sent a confirmation to ${email}`;
-        });
+    const isGuest = account?.kind === "guest" || account?.kind === "pending";
 
-    const sendSignIn = (email: string) =>
-        act(async () => {
-            // signing in replaces this browser's guest; keep a way to bring its trips along
-            if (account && account.kind !== "member" && account.kind !== "none") await prepareCarry();
-            await sendSignInEmail(email);
-            setSignInEmail(email);
-            return `we sent a sign-in email to ${email}`;
-        });
+    // signing in replaces this browser's guest; keep a way to bring its trips along (the offer shows after)
+    const keepGuestTrips = async () => {
+        if (isGuest) await prepareCarry();
+    };
 
-    // a full page load, so the pages start over as the new user
-    const enterCode = (confirm: () => Promise<void>) =>
+    const signIn = (email: string, password: string) =>
         act(async () => {
-            await confirm();
+            await keepGuestTrips();
+            await signInWithPassword(email, password);
+            // a full page load, so the pages start over as the new user
             startOver("/trips");
+        });
+
+    const signUp = (email: string, password: string) =>
+        act(async () => {
+            await keepGuestTrips();
+            const result = await signUpWithPassword(email, password);
+            if (result === "confirm") {
+                setMode("signin");
+                return `we sent a confirmation to ${email}; open it, then sign in here`;
+            }
+            // a brand-new account made from this guest: its trips come along without asking
+            const carry = pendingCarry();
+            if (carry) await claimCarry(carry.pass).catch(() => undefined);
+            startOver("/trips");
+        });
+
+    const google = () =>
+        act(async () => {
+            await keepGuestTrips();
+            await signInWithGoogle();
+        });
+
+    const reset = (email: string) =>
+        act(async () => {
+            await sendPasswordReset(email);
+            return `if ${email} has an account, we sent it a link to choose a new password`;
+        });
+
+    const newPassword = (password: string) =>
+        act(async () => {
+            await setPassword(password);
+            return "your new password is saved";
         });
 
     const leave = () =>
@@ -63,8 +105,6 @@ export default function AccountPanel() {
             await signOut();
             startOver("/");
         });
-
-    const stillPending = (a: Account) => (a.kind === "member" ? "your email is confirmed" : "not confirmed yet; open the link in the email first");
 
     if (!savingAvailable) return <p>Accounts are not set up on this server (Supabase is not configured).</p>;
     if (!account) return <p>Loading your account...</p>;
@@ -80,53 +120,70 @@ export default function AccountPanel() {
 
             {account.kind === "member" ? (
                 <>
+                    {recovering && (
+                        <>
+                            <h2>Choose a new password</h2>
+                            <PasswordForm key="recover" button="save new password" busy={busy} onSubmit={(_, p) => newPassword(p)} noEmail />
+                        </>
+                    )}
                     <p>
                         Signed in as <strong>{account.email}</strong>. <Link href="/trips">Your trips</Link> are saved to this account.
                     </p>
                     <button type="button" disabled={busy} onClick={leave}>
                         sign out
                     </button>
+                    {!recovering && (
+                        <details>
+                            <summary>Change password</summary>
+                            <PasswordForm key="change" button="save password" busy={busy} onSubmit={(_, p) => newPassword(p)} noEmail />
+                        </details>
+                    )}
                 </>
             ) : (
                 <>
-                    {account.kind === "pending" ? (
+                    <p>
+                        {isGuest
+                            ? "You are using Voyagent as a guest: your trips live only in this browser. Create an account or sign in to keep them and open them anywhere; you can bring them along."
+                            : "Sign in, or create an account, to keep your trips and open them on any device."}
+                    </p>
+
+                    <p>
+                        <button type="button" disabled={busy} onClick={google}>
+                            continue with Google
+                        </button>
+                    </p>
+
+                    <p role="tablist" aria-label="how to sign in">
+                        <ModeTab mode="signin" current={mode} onPick={setMode}>
+                            sign in
+                        </ModeTab>{" "}
+                        <ModeTab mode="signup" current={mode} onPick={setMode}>
+                            create account
+                        </ModeTab>
+                    </p>
+
+                    {mode === "signin" && (
                         <>
-                            <h2>Confirm your email</h2>
+                            <PasswordForm key="signin" button="sign in" busy={busy} onSubmit={signIn} existing />
                             <p>
-                                Open the link we sent to <strong>{account.email}</strong>, or type the code from that email. Until then you are
-                                still a guest, and your trips stay in this browser.
-                            </p>
-                            <EmailForm key="confirm" type="text" label="code from the email" button="confirm" busy={busy} onSubmit={(code) => enterCode(() => confirmLinkCode(account.email, code))} />
-                            <p>
-                                <button type="button" disabled={busy} onClick={() => act(async () => stillPending(await refreshAccount()))}>
-                                    I opened the link
-                                </button>{" "}
-                                <button type="button" disabled={busy} onClick={() => link(account.email)}>
-                                    send it again
+                                <button type="button" className="link" onClick={() => setMode("reset")}>
+                                    forgot your password?
                                 </button>
                             </p>
-                            <h3>Use another address</h3>
-                            <EmailForm key="change" type="email" label="email" button="send confirmation" busy={busy} onSubmit={link} />
-                        </>
-                    ) : (
-                        <>
-                            <h2>Save your account</h2>
-                            <p>
-                                You can use Voyagent without an account, but guest trips live only in this browser. Add your email to keep them and
-                                open them on other devices.
-                            </p>
-                            <EmailForm key="link" type="email" label="email" button="send confirmation" busy={busy} onSubmit={link} />
                         </>
                     )}
-
-                    <h2>Sign in</h2>
-                    <p>
-                        Already have an account? We will email you a sign-in link and code.
-                        {account.kind !== "none" && " After signing in, you can bring along the trips you made here as a guest."}
-                    </p>
-                    <EmailForm key="signin" type="email" label="email" button="email me a sign-in link" busy={busy} onSubmit={sendSignIn} />
-                    {signInEmail && (
-                        <EmailForm key="signin-code" type="text" label="code from the email" button="sign in" busy={busy} onSubmit={(code) => enterCode(() => signInWithCode(signInEmail, code))} />
+                    {mode === "signup" && <PasswordForm key="signup" button="create account" busy={busy} onSubmit={signUp} />}
+                    {mode === "reset" && (
+                        <>
+                            <h2>Reset your password</h2>
+                            <p>We will email you a link that signs you in to choose a new password. It also works for accounts made with an emailed code.</p>
+                            <EmailOnlyForm busy={busy} onSubmit={reset} />
+                            <p>
+                                <button type="button" className="link" onClick={() => setMode("signin")}>
+                                    back to sign in
+                                </button>
+                            </p>
+                        </>
                     )}
                 </>
             )}
@@ -134,22 +191,92 @@ export default function AccountPanel() {
     );
 }
 
-// one input and its button
-function EmailForm({ type, label, button, busy, onSubmit }: { type: "email" | "text"; label: string; button: string; busy: boolean; onSubmit: (value: string) => void }) {
-    const [value, setValue] = useState("");
+function ModeTab({ mode, current, onPick, children }: { mode: Mode; current: Mode; onPick: (m: Mode) => void; children: string }) {
+    const selected = mode === current || (mode === "signin" && current === "reset");
+    return (
+        <button type="button" role="tab" aria-selected={selected} className={selected ? "tab tab--on" : "tab"} onClick={() => onPick(mode)}>
+            {children}
+        </button>
+    );
+}
+
+// email and password; a new password is typed twice. noEmail: for a user who is already signed in
+function PasswordForm({
+    button,
+    busy,
+    onSubmit,
+    existing = false,
+    noEmail = false,
+}: {
+    button: string;
+    busy: boolean;
+    onSubmit: (email: string, password: string) => void;
+    existing?: boolean;
+    noEmail?: boolean;
+}) {
+    const [email, setEmail] = useState("");
+    const [password, setPasswordValue] = useState("");
+    const [again, setAgain] = useState("");
+    const [problem, setProblem] = useState<string | null>(null);
     return (
         <form
+            className="auth-form"
             onSubmit={(e) => {
                 e.preventDefault();
-                if (value.trim()) onSubmit(value.trim());
+                const wrong = existing ? null : passwordProblem(password, again);
+                setProblem(wrong);
+                if (!wrong) onSubmit(email.trim(), password);
+            }}
+        >
+            {!noEmail && (
+                <label>
+                    email <input type="email" required autoComplete="email" size={32} value={email} onChange={(e) => setEmail(e.target.value)} />
+                </label>
+            )}
+            <label>
+                {existing ? "password" : "new password"}{" "}
+                <input
+                    type="password"
+                    required
+                    autoComplete={existing ? "current-password" : "new-password"}
+                    minLength={existing ? undefined : 8}
+                    size={32}
+                    value={password}
+                    onChange={(e) => setPasswordValue(e.target.value)}
+                />
+            </label>
+            {!existing && (
+                <label>
+                    password again <input type="password" required autoComplete="new-password" size={32} value={again} onChange={(e) => setAgain(e.target.value)} />
+                </label>
+            )}
+            {problem && (
+                <p role="alert" className="alert">
+                    {problem}
+                </p>
+            )}
+            <button type="submit" disabled={busy}>
+                {button}
+            </button>
+        </form>
+    );
+}
+
+function EmailOnlyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (email: string) => void }) {
+    const [email, setEmail] = useState("");
+    return (
+        <form
+            className="auth-form"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (email.trim()) onSubmit(email.trim());
             }}
         >
             <label>
-                {label}{" "}
-                <input type={type} required autoComplete={type === "email" ? "email" : "one-time-code"} size={32} value={value} onChange={(e) => setValue(e.target.value)} />
-            </label>{" "}
+                email <input type="email" required autoComplete="email" size={32} value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
             <button type="submit" disabled={busy}>
-                {button}
+                email me a reset link
             </button>
         </form>
     );

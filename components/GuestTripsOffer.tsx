@@ -5,7 +5,7 @@ import { startOver, useAccount } from "@/components/useAccount";
 import { claimCarry, dropCarry, pendingCarry, type PendingCarry } from "@/lib/guestCarry";
 
 // after signing in, offers to bring along the trips this browser had as a guest. shown on every page, so it is
-// seen wherever the sign-in link or code lands
+// seen wherever the sign-in lands (google comes back to /account)
 export default function GuestTripsOffer() {
     const [account] = useAccount();
     const [offer, setOffer] = useState<PendingCarry | null>(null);

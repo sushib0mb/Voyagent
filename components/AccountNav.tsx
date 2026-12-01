@@ -39,7 +39,7 @@ export default function AccountNav() {
             ) : (
                 <>
                     {account.kind !== "none" && <span>Guest</span>}
-                    <Link href="/account">{account.kind === "pending" ? "Confirm your email" : account.kind === "guest" ? "Save account / sign in" : "Sign in"}</Link>
+                    <Link href="/account">{account.kind === "none" ? "Sign in" : "Save account / sign in"}</Link>
                 </>
             )}
         </span>

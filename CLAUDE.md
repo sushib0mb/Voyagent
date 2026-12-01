@@ -28,7 +28,7 @@ The planning pipeline, in order:
 - `lib/store.ts` + `app/api/trips`: saved trips. Every save carries a `version`; a stale save gets **409**.
 - `lib/auth.ts`: `requireUser` (bearer token checked with Supabase), per-user limits (`admit`, `withUser`), error responses.
 - `lib/apiKey.ts`: whose Anthropic key a run uses (the user's own, or the server's unless `REQUIRE_USER_KEY`).
-- `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, linking an email, sign in and out.
+- `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, password and Google sign-in, password reset, sign out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.

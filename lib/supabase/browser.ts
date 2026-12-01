@@ -5,7 +5,7 @@ import { forgetKey } from "../browserKey";
 // the browser's supabase client, with the public (anon / publishable) key only. it is used for two things:
 // signing the visitor in, so the server can tell whose trips are whose, and hearing when one of their trips
 // changes (watchTrip). a visitor starts as an anonymous user
-// and can link an email to keep the same user, and so the same trips, on other devices. all trip reads and
+// and can create an account or sign in (password or google), then bring their guest trips along (lib/guestCarry.ts). all trip reads and
 // writes go through the app's own /api/trips routes with that sign-in's access token
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -16,10 +16,22 @@ export const savingAvailable = !!url && !!anonKey;
 
 let client: SupabaseClient | undefined;
 
-// creating the client also picks up the session from an emailed sign-in link in the address bar
+// set when the visitor arrives from a password-reset link
+let recovering = false;
+const recoveryListeners = new Set<(recovering: boolean) => void>();
+
+// creating the client also picks up the session from google's or a reset link's redirect in the address bar
 function supabaseBrowser(): SupabaseClient {
     if (!url || !anonKey) throw new Error("accounts are not set up on this server (Supabase is not configured)");
-    client ??= createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+    if (!client) {
+        client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+        // registered at once: supabase announces a reset link just after it reads the address
+        client.auth.onAuthStateChange((event) => {
+            if (event !== "PASSWORD_RECOVERY") return;
+            recovering = true;
+            recoveryListeners.forEach((f) => f(true));
+        });
+    }
     return client;
 }
 
@@ -93,41 +105,56 @@ function check(error: AuthError | null) {
     if (error) throw new Error(authMessage(error));
 }
 
-// where the links in supabase's emails lead back to; it must be in the project's allowed redirect urls
+// where google and the password-reset email lead back to; it must be in the project's allowed redirect urls
 const returnTo = () => `${window.location.origin}/account`;
 
-// asks to link an email to the current (anonymous) user. supabase emails a confirmation; once it is used, the
-// same user is permanent. resolves to the account as it stands: "pending", or "member" when the project does not
-// require confirmation
-export async function linkEmail(email: string): Promise<Account> {
-    await ensureSession();
-    const { data, error } = await supabaseBrowser().auth.updateUser({ email }, { emailRedirectTo: returnTo() });
+// creates an account with an email and password. resolves to "signed-in", or to "confirm" when the project still
+// asks new users to confirm their email first (Supabase, Authentication, Sign In / Providers, Email, Confirm email)
+export async function signUpWithPassword(email: string, password: string): Promise<"signed-in" | "confirm"> {
+    const { data, error } = await supabaseBrowser().auth.signUp({ email, password, options: { emailRedirectTo: returnTo() } });
     check(error);
-    return accountOf(data.user);
+    // with confirmation on, supabase hides whether the address was taken: an existing one comes back with no identities
+    if (data.user && !data.session && data.user.identities?.length === 0) throw new Error(authMessage({ code: "user_already_exists", message: "" }));
+    return data.session ? "signed-in" : "confirm";
 }
 
-// confirms a linked email with the code from the email, for when the link cannot be opened in this browser
-export async function confirmLinkCode(email: string, token: string) {
-    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: "email_change" });
-    check(error);
-}
-
-// picks up a confirmation made elsewhere, e.g. a link opened on a phone
-export async function refreshAccount(): Promise<Account> {
-    const { data, error } = await supabaseBrowser().auth.refreshSession();
-    check(error);
-    return accountOf(data.user);
-}
-
-// emails a returning user a sign-in link and code. it never creates an account
-export async function sendSignInEmail(email: string) {
-    const { error } = await supabaseBrowser().auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: returnTo() } });
+export async function signInWithPassword(email: string, password: string) {
+    const { error } = await supabaseBrowser().auth.signInWithPassword({ email, password });
     check(error);
 }
 
-export async function signInWithCode(email: string, token: string) {
-    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: "email" });
+// leaves for google's sign-in page; it comes back to /account signed in
+export async function signInWithGoogle() {
+    // asked first: with google turned off, supabase would show the visitor a bare error page instead
+    const settings = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey ?? "" } })
+        .then((r) => (r.ok ? (r.json() as Promise<{ external?: { google?: boolean } }>) : null))
+        .catch(() => null);
+    if (settings && !settings.external?.google) throw new Error(authMessage({ message: "provider is not enabled" }));
+    const { error } = await supabaseBrowser().auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnTo() } });
     check(error);
+}
+
+// the one email left: a link that signs the user in to choose a new password (watchRecovery)
+export async function sendPasswordReset(email: string) {
+    const { error } = await supabaseBrowser().auth.resetPasswordForEmail(email, { redirectTo: returnTo() });
+    check(error);
+}
+
+// for a signed-in user: after a reset link, or to change it
+export async function setPassword(password: string) {
+    const { error } = await supabaseBrowser().auth.updateUser({ password });
+    check(error);
+    recovering = false;
+    recoveryListeners.forEach((f) => f(false));
+}
+
+// calls back with whether the visitor arrived from a password-reset link and still has to pick a new password.
+// returns the unsubscribe function
+export function watchRecovery(onChange: (recovering: boolean) => void): () => void {
+    supabaseBrowser();
+    recoveryListeners.add(onChange);
+    onChange(recovering);
+    return () => void recoveryListeners.delete(onChange);
 }
 
 // signs out this device only, and removes the user's saved api key, which belongs to them, not the browser
