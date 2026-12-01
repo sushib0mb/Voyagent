@@ -19,7 +19,7 @@ export const CAROUSEL: (CityPhoto & { at: string })[] = [
     { city: "Bangkok", country: "Thailand", at: "13.750° N  100.491° E", photo: "1563492065599-3520f775eeed", focus: "50% 100%" },
     { city: "Santorini", country: "Greece", at: "36.461° N  25.376° E", photo: "1570077188670-e3a8d69ac5ff", focus: "50% 55%", aliases: ["oia", "thira"] },
     { city: "Venice", country: "Italy", at: "45.431° N  12.334° E", photo: "1514890547357-a9ee288728e0", focus: "50% 80%", aliases: ["venezia"] },
-    { city: "Tokyo", country: "Japan", at: "35.694° N  139.703° E", photo: "1540959733332-eab4deabeeaf", focus: "50% 50%" },
+    { city: "Tokyo", country: "Japan", at: "35.694° N  139.703° E", photo: "1536098561742-ca998e48cbcc", focus: "50% 40%" },
 ];
 
 const MORE: CityPhoto[] = [
