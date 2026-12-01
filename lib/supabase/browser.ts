@@ -1,6 +1,7 @@
 import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
 import { accountOf, authMessage, type Account } from "../account";
 import { forgetKey } from "../browserKey";
+import { followVersion } from "../liveTrip";
 
 // the browser's supabase client, with the public (anon / publishable) key only. it is used for two things:
 // signing the visitor in, so the server can tell whose trips are whose, and hearing when one of their trips
@@ -63,29 +64,57 @@ export async function authedFetch(input: string, init: RequestInit = {}): Promis
     return fetch(input, { ...init, headers });
 }
 
-// calls back with the trip's new version whenever it is saved anywhere, e.g. by the user's agent over MCP.
+// calls back with the trip's version whenever it may have been saved elsewhere, e.g. by the user's agent over MCP
+// (each version at most once). realtime pushes it, and a light version check backs it up (lib/liveTrip.ts).
 // row level security lets only the trip's owner hear about it. returns the unsubscribe function
 export function watchTrip(id: string, onVersion: (version: number) => void): () => void {
+    return followVersion({
+        onVersion,
+        fetchVersion: async () => {
+            const res = await authedFetch(`/api/trips/${encodeURIComponent(id)}?only=version`);
+            if (!res.ok) return null;
+            const body = (await res.json()) as { version?: unknown };
+            return typeof body.version === "number" ? body.version : null;
+        },
+        listen: (report, onConnected) => listenToTrip(id, report, onConnected),
+        isVisible: () => document.visibilityState === "visible",
+        onWake: (wake) => {
+            const onVisible = () => document.visibilityState === "visible" && wake();
+            document.addEventListener("visibilitychange", onVisible);
+            window.addEventListener("online", wake);
+            return () => {
+                document.removeEventListener("visibilitychange", onVisible);
+                window.removeEventListener("online", wake);
+            };
+        },
+    });
+}
+
+// the realtime push for one trip
+function listenToTrip(id: string, report: (version: number) => void, onConnected: (connected: boolean) => void): () => void {
     const db = supabaseBrowser();
     let channel: ReturnType<SupabaseClient["channel"]> | undefined;
     let stopped = false;
-    // the realtime connection must carry the user's token, or row level security hides every change
-    void ensureSession().then((token) => {
-        if (stopped) return;
-        void db.realtime.setAuth(token);
-        channel = db
-            .channel(`trip-${id}`)
-            // all of the user's trips, picked out here: a server-side id filter delivered nothing in testing,
-            // and large rows arrive without their big columns, but id and version are always there
-            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips" }, (change) => {
-                const row = change.new as { id?: unknown; version?: unknown };
-                if (row.id === id && typeof row.version === "number") onVersion(row.version);
-            })
-            .subscribe((status, err) => {
-                // the page still works without live updates; say why they are off
-                if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.warn(`live updates are off for this trip: ${status}${err ? ` ${err.message}` : ""}`);
-            });
-    });
+    // the channel must join with the user's token, not the public key, or row level security hides every
+    // change: so the token is in place before joining
+    void ensureSession()
+        .then((token) => db.realtime.setAuth(token))
+        .then(() => {
+            if (stopped) return;
+            channel = db
+                .channel(`trip-${id}`)
+                .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips", filter: `id=eq.${id}` }, (change) => {
+                    // a large row arrives without its big columns, but id and version are always there
+                    const row = change.new as { id?: unknown; version?: unknown };
+                    if (row.id === id && typeof row.version === "number") report(row.version);
+                })
+                .subscribe((status, err) => {
+                    onConnected(status === "SUBSCRIBED");
+                    // the page still works without the push (the version check covers it); say why it is off
+                    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.warn(`live updates fall back to checking: ${status}${err ? ` ${err.message}` : ""}`);
+                });
+        })
+        .catch(() => onConnected(false));
     return () => {
         stopped = true;
         if (channel) void db.removeChannel(channel);

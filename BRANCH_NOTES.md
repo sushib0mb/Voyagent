@@ -1,3 +1,21 @@
+# Live trip updates (branch `claude/live-updates`)
+
+Cut from `claude/landing-redesign` at `e984c0a`. No database change.
+
+**What was wrong.** Nothing on the server, as of today: a script signed in as a guest with the public key got every update event, with and without the `id=eq.` filter, for small rows and for 700 KB rows (the big columns are dropped when unchanged, `id` and `version` always arrive). The open trip page also got them. The earlier failure could not be reproduced; the likely causes were Realtime picking up the `0002` publication change late, and the browser joining before its token was set (`setAuth` was not awaited, so the channel could join with the public key, which row level security treats as nobody). An update sent in the first second after joining, before Realtime reports "Subscribed to PostgreSQL", is also missed.
+
+| Change | Where |
+|---|---|
+| The channel joins only after the user's token is set, and uses the server-side `id=eq.` filter again. | `lib/supabase/browser.ts` (`watchTrip`) |
+| A backup version check: once when the push connects, when the tab comes back into view or online, every 15 s while the push is down and every 2 min while it is up; skipped while the tab is hidden. Each version is reported once. | `lib/liveTrip.ts` (`followVersion`), `tests/liveTrip.test.ts` |
+| `GET /api/trips/[id]?only=version` returns just the version. | `app/api/trips/[id]/route.ts`, `lib/store.ts` (`version`) |
+
+**Checked:** 99 tests, `tsc`, `eslint`, `next build`. In the browser (dev server, guest): a Boston sample trip open on `/trips/[id]`, its version bumped with the server key, the page showed "updated from elsewhere" within about a second, with one version check at connect.
+
+**Not checked:** an edit from Claude Desktop over MCP (same database update, so it should behave the same); the fallback check with Realtime actually down (covered by the unit tests only).
+
+---
+
 # Password and Google sign-in (branch `claude/password-login`)
 
 Cut from local `main` at `5c5d479`. No database change.

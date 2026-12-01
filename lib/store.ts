@@ -146,6 +146,15 @@ export function createStore(db: SupabaseClient) {
             return { id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at, intake: r.intake, draft: r.draft, evaluation: r.evaluation, registry: r.registry };
         },
 
+        // just the version and time of the last save, for an open page checking whether the trip changed elsewhere
+        async version(userId: string, id: string): Promise<SavedVersion> {
+            if (!UUID.test(id)) throw notFound();
+            const { data, error } = await trips().select("id, version, updated_at").eq("user_id", userId).eq("id", id).maybeSingle();
+            if (error) throw dbError(error);
+            if (!data) throw notFound();
+            return saved(data as { id: string; version: number; updated_at: string });
+        },
+
         async create(userId: string, input: TripInput): Promise<SavedVersion> {
             const { title, ...plan } = input;
             const { data, error } = await trips()
