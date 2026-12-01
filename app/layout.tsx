@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
 import { Suspense } from "react";
 import SiteNav, { NavBar } from "@/components/SiteNav";
+import GuestTripsOffer from "@/components/GuestTripsOffer";
 import "./globals.css";
 
 // one family for the whole app: its width axis gives the timetable its condensed figures and headings, while
@@ -20,7 +21,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <Suspense fallback={<NavBar path="" />}>
                     <SiteNav />
                 </Suspense>
-                <main className="page">{children}</main>
+                <main className="page">
+                    <GuestTripsOffer />
+                    {children}
+                </main>
             </body>
         </html>
     );

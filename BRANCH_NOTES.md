@@ -18,6 +18,19 @@ Cut from `improvements` at `01dc62e`, then `main` merged in at `4b8b9a1`. No dat
 
 ---
 
+# Guest trips carried into an account (branch `claude/guest-carry`)
+
+Signing in to an existing account replaced the browser's guest session, and the guest's trips stayed behind. Now:
+
+- Before a guest's sign-in email is sent, the browser gets a **pass** from `POST /api/account/carry`: the guest's id, signed by the server (HMAC keyed from the Supabase secret), valid for 7 days, kept in that browser's local storage. No pass when the guest has no trips.
+- After signing in, every page shows "You had N trips as a guest in this browser. Bring them into this account?" **bring them** calls `POST /api/account/carry/claim`, which checks the pass, that the caller is a real account and that the guest is still a guest, then moves the trips (and their expenses) with `moveTrips` in `lib/store.ts`. **leave them** drops the offer.
+- Files: `lib/carry.ts`, `lib/guestCarry.ts`, `app/api/account/carry`, `components/GuestTripsOffer.tsx`, `components/AccountPanel.tsx`.
+- The "too many emails" message now says it is the site's limit (Supabase's built-in sender allows only a few emails an hour) and that a confirmed browser is already signed in. The real fix is custom SMTP in Supabase.
+
+Tested: the pass (tests/carry.test.ts), typecheck, lint, build. **Not tested in the browser**: the full guest → sign in → bring them flow, since each try sends a real email and the project was at its email limit.
+
+---
+
 # Wave 2: MCP server (branch `claude/mcp-server`)
 
 Cut from `main` at `0f3f2c1`. Not merged or pushed. **Before testing, run `supabase/migrations/0002_agent_tokens.sql` in the Supabase SQL Editor.**

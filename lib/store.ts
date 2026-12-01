@@ -184,6 +184,16 @@ export function createStore(db: SupabaseClient) {
             if (!data?.length) throw notFound();
         },
 
+        // a guest's trips, and what they spent, moved to the account they signed in to (lib/carry.ts checks
+        // that the caller was that guest). returns how many trips moved
+        async moveTrips(fromUserId: string, toUserId: string): Promise<number> {
+            const { data, error } = await trips().update({ user_id: toUserId }).eq("user_id", fromUserId).select("id");
+            if (error) throw dbError(error);
+            const { error: spent } = await db.from("expenses").update({ user_id: toUserId }).eq("user_id", fromUserId);
+            if (spent) throw dbError(spent);
+            return data?.length ?? 0;
+        },
+
         // ---- an agent's planning work in progress, kept on the trip between tool calls ----
 
         async getWork(userId: string, id: string): Promise<unknown> {

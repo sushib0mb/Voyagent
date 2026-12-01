@@ -1154,3 +1154,11 @@ textarea.input {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+/* the offer to bring guest trips into an account, after signing in */
+.guest-offer {
+    border: 1px solid #c7d2fe;
+    background: #eef2ff;
+    padding: 0.5rem 1rem;
+    margin: 0.5rem 0;
+}
