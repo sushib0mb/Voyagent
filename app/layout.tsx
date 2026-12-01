@@ -23,8 +23,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     <SiteNav />
                 </Suspense>
                 <main className="page">
-                    <GuestTripsOffer />
-                    <PendingInvite />
+                    {/* both read the address (they stay off the invite page), which is only known at request time */}
+                    <Suspense fallback={null}>
+                        <GuestTripsOffer />
+                        <PendingInvite />
+                    </Suspense>
                     {children}
                 </main>
             </body>
