@@ -32,13 +32,18 @@ The planning pipeline, in order:
 - `lib/limits.ts`: in-memory rate limits, per server process.
 - `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
 - `lib/liveTrip.ts`: keeps an open trip page current (Realtime push plus a light version check).
+- `lib/settle.ts`: each person's balance on a shared trip and the fewest payments that settle it.
+- `lib/invites.ts`: invite-link tokens (hash only). Sharing: `access()` / `membership()` in `lib/store.ts`; members add,
+  edit and delete expenses, only the owner changes the plan and sharing. History: `trip_activity` (migration 0005).
+- `components/SessionSwitch.tsx`: a sign-in arriving in the address is never used for another account without asking.
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
 
 ## Pages (`app/`)
 
-`/` landing, `/account` the profile (sign-in, agent tokens and MCP setup, API key), `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
+`/` landing, `/account` the profile (sign-in, name, email, password, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
+`/trips/[id]` the trip with tabs `/expenses`, `/people` (people, invite links, members) and `/history`, `/join` an invite link (sign-in only),
 `/connect` forwards to `/account#connect`, `/dev` development-only sample trips and tools (404 in production).
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
@@ -59,7 +64,8 @@ npm run bench:revisions  # 15 scripted revisions, no Claude
 npm run samples          # rebuilds lib/samples from bench/trips
 ```
 
-`NOTES.md` holds open problems and planned fixes. `DEPLOY.md` is the deployment guide.
+`NOTES.md` holds open problems and planned fixes. `DEPLOY.md` is the deployment guide. `HANDOFF.md` is the latest
+handoff: what exists, setup, what was never tested, and what to build next.
 
 ## Rules
 
