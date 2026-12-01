@@ -194,7 +194,10 @@ function drawOverlay(map: MapLibre, data: Collection) {
 function fit(map: MapLibre, coords: [number, number][], maxZoom = 15) {
     if (!coords.length) return;
     const bounds = coords.reduce((b, c) => b.extend(c), new LngLatBounds(coords[0], coords[0]));
-    map.fitBounds(bounds, { padding: { top: 70, bottom: 90, left: 50, right: 50 }, maxZoom, duration: reducedMotion() ? 0 : 600 });
+    // a short map (a phone, a small window) gets less padding, or the trip would shrink to a dot
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    const pad = (n: number, side: number) => Math.round(Math.min(n, side * 0.15));
+    map.fitBounds(bounds, { padding: { top: pad(70, h), bottom: pad(90, h), left: pad(50, w), right: pad(50, w) }, maxZoom, duration: reducedMotion() ? 0 : 600 });
 }
 
 export default function TripMap({ evaluation, registry, hotelId, day, onDay, focus, onFocus }: Props) {
@@ -345,6 +348,36 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
         fit(map, data.coords);
     }, [data]);
 
+    // the map's box changes size with the window and as the page settles: redraw and frame the trip again, so it
+    // never stays framed for a box it no longer has
+    const coordsRef = useRef(data.coords);
+    useEffect(() => {
+        coordsRef.current = data.coords;
+    });
+    useEffect(() => {
+        const el = container.current;
+        if (!el) return;
+        let last = "";
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const watch = new ResizeObserver(() => {
+            const size = `${el.clientWidth}x${el.clientHeight}`;
+            if (size === last) return;
+            last = size;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                const map = mapRef.current;
+                if (!map) return;
+                map.resize();
+                fit(map, coordsRef.current);
+            }, 150);
+        });
+        watch.observe(el);
+        return () => {
+            clearTimeout(timer);
+            watch.disconnect();
+        };
+    }, []);
+
     // focus: highlight, and bring the step into view unless the click came from the map itself
     useEffect(() => {
         paintRef.current();
@@ -364,6 +397,7 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
 
     return (
         <div
+            className="trip-map-frame"
             tabIndex={-1}
             onKeyDown={(e) => {
                 if (e.key !== "Escape") return;
@@ -371,7 +405,7 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
                 e.preventDefault();
             }}
         >
-            <div style={{ position: "relative" }}>
+            <div className="trip-map-stage" style={{ position: "relative" }}>
                 <div ref={container} className="map-canvas" />
                 {/* one bar so the two groups wrap instead of overlapping on narrow screens */}
                 <div style={bar}>
@@ -407,7 +441,7 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
             </div>
 
             {/* under the map, so it never covers a route */}
-            <div style={legendRow} aria-label="legend">
+            <div className="trip-map-legend" style={legendRow} aria-label="legend">
                 <span style={legendItem}>
                     <svg width="30" height="10" aria-hidden>
                         <line x1="2" y1="5" x2="28" y2="5" stroke={dayColor(0)} strokeWidth="4" strokeLinecap="round" />

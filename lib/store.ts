@@ -62,6 +62,7 @@ export const ExpenseInputSchema = z.object({
     note: z.string().trim().max(500).nullish().transform((n) => n || null),
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((d) => d ?? null),
     placeId: z.string().max(200).nullish().transform((p) => p ?? null),
+    split: z.number().int().min(1).max(100).default(1),
     spentAt: z.iso.datetime({ offset: true }).optional(),
 });
 export type ExpenseInput = z.infer<typeof ExpenseInputSchema>;
@@ -147,10 +148,11 @@ interface ExpenseRow {
     day: string | null;
     place_id: string | null;
     spent_at: string;
+    split_count: number | null;
     receipt_path: string | null;
 }
 
-const EXPENSE_FIELDS = "id, trip_id, amount, currency, category, note, day, place_id, spent_at, receipt_path";
+const EXPENSE_FIELDS = "id, trip_id, amount, currency, category, note, day, place_id, spent_at, split_count, receipt_path";
 
 const expenseOut = (r: ExpenseRow, receiptUrl: string | null): Expense => ({
     id: r.id,
@@ -163,6 +165,7 @@ const expenseOut = (r: ExpenseRow, receiptUrl: string | null): Expense => ({
     day: r.day,
     placeId: r.place_id,
     spentAt: r.spent_at,
+    split: r.split_count ?? 1,
     receiptUrl,
 });
 
@@ -173,6 +176,7 @@ const expenseRow = (e: ExpenseInput) => ({
     note: e.note,
     day: e.day,
     place_id: e.placeId,
+    split_count: e.split,
     ...(e.spentAt ? { spent_at: e.spentAt } : {}),
 });
 

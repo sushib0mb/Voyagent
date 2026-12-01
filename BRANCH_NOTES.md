@@ -11,6 +11,17 @@ Cut from `claude/deploy`. **Before receipts work, run `supabase/migrations/0003_
 | Recap | After the last day: spent against the budget and the plan, per day, the costliest day, the biggest expenses, categories over plan, lodging, receipt count. | `lib/money.ts` (`recap`), `components/Expenses.tsx` |
 | Store | `listExpenses`, `createExpense` (checks the trip is the user's, since the secret key skips that policy; 1000 per trip), `updateExpense`, `removeExpense`, `setReceipt`, `removeReceipt`; every query filters by user. | `lib/store.ts` |
 
+**Second pass (same branch), after review:**
+- Trip tabs sit in their own row above each page's head (`app/trips/[id]/layout.tsx`), so Plan and Expenses never move.
+- The plan page fills the screen: the days scroll in their column, the map stays put and takes 42% of the space on every device (right side when wide, top when narrow; the legend is hidden on phones). The map re-frames the trip when its box changes size. `useFitToScreen` in `components/TripView.tsx`, CSS under `.trip--plan`.
+- Food is gone from expenses: no food category, meals count neither as planned nor as spent, no meal advice in the re-plan. Migration 0003 turns earlier food expenses into "other".
+- Expenses can be split: "split between N people" (default: everyone on the trip), shown per person, and "one person's share" at the top. Column `split_count` in 0003.
+- The budget can be changed in place, on the Expenses page and in the Plan header, with no re-plan (`withBudget` in `lib/money.ts`, `components/BudgetEditor.tsx`).
+- The per-day Spent column always shows (it was blank for days still ahead, which before the trip is all of them) and includes lodging.
+- "Stay within the budget" is one line until opened.
+- Expenses page restructured: figures and a "+ Add expense" button at the top (opens the form there); each day opens to its expenses, which can be edited, removed or added to on that day; a "No day" row; spending by category last. The list at the bottom is gone.
+- Later, not in this pass: adding expenses in bulk through a chat box, and a collaborator who can view the trip.
+
 **Checked:** 119 tests (`tests/money.test.ts`, `tests/expenses.test.ts`), `tsc`, `eslint`, `next build`. In the browser (dev server, guest, Boston sample with a 600 USD budget): the page, adding a 42.50 USD expense (projection 905 → 947), ticking Old State House and re-planning (took about two minutes of real transit lookups; saved as a new version, projection 919), a receipt upload refused with the "run 0003" message (the bucket does not exist yet) and a PNG-labelled JPEG refused.
 
 **Not checked:** a stored receipt and its signed link (needs migration 0003), the recap screen with a real past trip (unit tests only), a phone camera photo (HEIC on Safari is drawn by the browser; other browsers may refuse it with a message).

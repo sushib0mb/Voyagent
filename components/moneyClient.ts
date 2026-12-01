@@ -11,6 +11,8 @@ export interface ExpenseFields {
     note: string | null;
     day: string | null;
     placeId: string | null;
+    // how many travelers share it
+    split: number;
 }
 
 const base = (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}/expenses`;

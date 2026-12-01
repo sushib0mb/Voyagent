@@ -54,16 +54,17 @@ const row = (over: Record<string, unknown> = {}) => ({
     trip_id: TRIP,
     amount: "12.50",
     currency: "USD",
-    category: "food",
+    category: "activity",
     note: null,
     day: "2027-01-15",
     place_id: null,
     spent_at: "2027-01-15T12:00:00Z",
+    split_count: 2,
     receipt_path: null,
     ...over,
 });
 
-const input = ExpenseInputSchema.parse({ amount: 12.5, currency: "usd", category: "food", day: "2027-01-15" });
+const input = ExpenseInputSchema.parse({ amount: 12.5, currency: "usd", category: "activity", day: "2027-01-15", split: 2 });
 
 const rejectsWith = async (p: Promise<unknown>, status: number) => {
     const e = await p.catch((err: unknown) => err);
@@ -73,13 +74,17 @@ const rejectsWith = async (p: Promise<unknown>, status: number) => {
 
 describe("expense input", () => {
     it("upper-cases the currency and fills the optional fields", () => {
-        expect(input).toMatchObject({ currency: "USD", note: null, placeId: null, day: "2027-01-15" });
+        expect(input).toMatchObject({ currency: "USD", note: null, placeId: null, day: "2027-01-15", split: 2 });
+        expect(ExpenseInputSchema.parse({ amount: 1, currency: "EUR", category: "other" }).split).toBe(1);
     });
 
     it("refuses a bad currency, a negative amount and an unknown category", () => {
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "dollars", category: "food" })).toThrow();
         expect(() => ExpenseInputSchema.parse({ amount: -1, currency: "USD", category: "food" })).toThrow();
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "gifts" })).toThrow();
+        // food is not tracked any more
+        expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "food" })).toThrow();
+        expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "other", split: 0 })).toThrow();
     });
 });
 
@@ -92,8 +97,9 @@ describe("expenses in the store", () => {
             ["id", TRIP],
         ]);
         const insert = queries[2].calls.find((c) => c[0] === "insert")![1] as Record<string, unknown>;
-        expect(insert).toMatchObject({ user_id: USER, trip_id: TRIP, amount: 12.5, currency: "USD" });
+        expect(insert).toMatchObject({ user_id: USER, trip_id: TRIP, amount: 12.5, currency: "USD", split_count: 2 });
         expect(e.amount).toBe(12.5);
+        expect(e.split).toBe(2);
     });
 
     it("answers 404 for someone else's trip", async () => {

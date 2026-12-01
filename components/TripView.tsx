@@ -2,13 +2,14 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Itinerary from "@/components/Itinerary";
+import BudgetEditor from "@/components/BudgetEditor";
 import ChangePlan from "@/components/ChangePlan";
-import TripTabs from "@/components/TripTabs";
 import type { Focus } from "@/components/TripMap";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { withBudget } from "@/lib/money";
 import { watchTrip } from "@/lib/supabase/browser";
 import type { Draft, TripState } from "@/lib/types";
 
@@ -40,6 +41,10 @@ export default function TripView({ id, initial }: Props) {
     const { open, isNewer } = saved;
     // set when the trip was changed somewhere else, e.g. by the user's agent, and reloaded here
     const [liveNote, setLiveNote] = useState<string | null>(null);
+
+    // the days and the map fill the rest of the screen: the days scroll, the map stays put
+    const body = useRef<HTMLDivElement>(null);
+    useFitToScreen(body);
 
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
     const fail = (e: unknown) => addLog(failureText(e));
@@ -173,13 +178,13 @@ export default function TripView({ id, initial }: Props) {
     // while something runs, the planner's latest line is the head's status; the full log is in the change panel
     const activity = busy && log.length ? log[log.length - 1] : "";
     return (
-        <section className="trip">
+        <section className="trip trip--plan">
             {/* the trip's name and its pages on one line; the days below are this page's own navigation */}
             <header className="trip-head">
                 <h1>{plan.intake.destination}</h1>
                 {plan.draft.days.length > 0 && (
                     <span className={`trip-budget${over ? " is-bad" : ""}`}>
-                        <b>{Math.round(t.total)}</b> of {t.budget} {plan.intake.currency}
+                        <b>{Math.round(t.total)}</b> of <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
                         {budgetMarks.length > 0 && <sup className="mark">{budgetMarks.join(" ")}</sup>}
                     </span>
                 )}
@@ -195,7 +200,6 @@ export default function TripView({ id, initial }: Props) {
                 {plan.draft.days.length > 0 && (
                     <ChangePlan open={asking} onOpen={setAsking} instruction={instruction} onInstruction={setInstruction} onSubmit={() => replan(plan)} running={running} busy={busy} log={log} />
                 )}
-                {id && <TripTabs id={id} />}
             </header>
             {tripNotes.length > 0 && (
                 <ol className="notes trip-notes" aria-label="notes for the whole trip">
@@ -211,7 +215,7 @@ export default function TripView({ id, initial }: Props) {
             {plan.draft.days.length === 0 ? (
                 <p>No plan yet. If your agent is planning this trip, it appears here as soon as the agent finalizes it.</p>
             ) : (
-                <div className="trip-body">
+                <div className="trip-body" ref={body}>
                     <div className="trip-main">
                         <Itinerary
                             reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
@@ -237,4 +241,26 @@ export default function TripView({ id, initial }: Props) {
             )}
         </section>
     );
+}
+
+// sets --fit-height on the element to the screen height left below its top, kept current as the page above it
+// changes (notes appear, the window resizes), so the element fills the rest of the screen and nothing scrolls
+// the page itself
+function useFitToScreen(ref: React.RefObject<HTMLElement | null>) {
+    useLayoutEffect(() => {
+        const fit = () => {
+            const el = ref.current;
+            if (!el) return;
+            const top = el.getBoundingClientRect().top + window.scrollY;
+            el.style.setProperty("--fit-height", `${Math.max(0, window.innerHeight - top - 16)}px`);
+        };
+        fit();
+        const watch = new ResizeObserver(fit);
+        watch.observe(document.body);
+        window.addEventListener("resize", fit);
+        return () => {
+            watch.disconnect();
+            window.removeEventListener("resize", fit);
+        };
+    });
 }

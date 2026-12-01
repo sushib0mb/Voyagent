@@ -197,10 +197,11 @@ code {
     margin-top: 10px;
 }
 
-/* the trip's own pages as boxed tabs, at the end of the trip's head line */
-.trip-nav {
-    margin-left: 14px;
-    align-self: center;
+/* the trip's own pages as boxed tabs, in a row of their own above each page's head, so they never move */
+.trip-tabs-row {
+    display: flex;
+    min-height: 30px;
+    margin-bottom: 10px;
 }
 
 .alert {
@@ -2717,52 +2718,87 @@ a.btn-primary {
     }
 }
 
-/* ---- a trip's expenses: spending against the plan, the budget re-plan, the recap, the list ---- */
+/* ---- a trip's expenses: figures and the add button, the form, the budget re-plan, days that open ---- */
 .expenses {
     display: grid;
-    gap: 28px;
-    margin-top: 18px;
+    gap: 22px;
+    margin-top: 16px;
     max-width: 920px;
 }
 
 .expenses > section {
     display: grid;
-    gap: 12px;
+    gap: 10px;
 }
 
-.expenses-headline {
-    font-size: 17px;
-    margin: 0;
+.expenses h2 {
+    font-size: 22px;
 }
 
-.expenses-table .num {
-    text-align: right;
+.expenses-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px 24px;
+}
+
+.expenses-figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+}
+
+.figure {
+    display: grid;
+    gap: 2px;
+}
+
+.figure-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-2);
+}
+
+.figure-value {
+    font-size: 22px;
+    font-weight: 700;
     font-feature-settings: "tnum";
-    white-space: nowrap;
 }
 
-.expenses-table td {
-    padding: 7px 10px 7px 0;
-    border-bottom: 1px solid var(--rule);
-    vertical-align: middle;
+.budget-edit {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
 }
 
-.expenses-table tr.is-today td {
+.budget-edit .link {
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.budget-edit .input {
+    min-height: 32px;
+    width: 110px;
+    padding: 3px 8px;
+    font-size: 16px;
+}
+
+.trip-budget .budget-edit .input {
+    width: 90px;
+}
+
+.expenses-add {
+    padding: 16px;
+    border: 1px solid var(--ink);
     background: var(--band);
 }
 
-.expenses-fit {
-    padding: 16px 18px;
-    border: 2px solid var(--red);
-}
-
-.expenses-fit ul {
-    margin: 0;
-    padding-left: 20px;
-}
-
-.expenses-fit .btn-primary {
-    justify-self: start;
+.expenses-status {
+    margin: -8px 0 0;
 }
 
 .expenses-note {
@@ -2771,38 +2807,169 @@ a.btn-primary {
     background: var(--band);
 }
 
-.expenses-form {
+/* the re-plan offer: one line until opened */
+.expenses-fit {
+    border: 1px solid var(--red);
+}
+
+.expenses-fit-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    width: 100%;
+    padding: 10px 14px;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    color: var(--red);
+}
+
+.expenses-fit-head .muted {
+    margin-left: auto;
+    text-decoration: underline;
+}
+
+.expenses-fit-body {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 14px 18px;
-    align-items: end;
-    padding: 16px 0;
-    border-top: 1px solid var(--rule);
-    border-bottom: 1px solid var(--rule);
+    gap: 10px;
+    padding: 0 14px 14px;
 }
 
-.expenses-form .field--wide {
-    grid-column: span 2;
+.expenses-fit-body p {
+    margin: 0;
 }
 
-.expenses-form-foot {
-    grid-column: 1 / -1;
+.expenses-options {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+
+.expenses-fit-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
+    gap: 8px 18px;
 }
 
-.expenses-receipt {
+.day-chevron {
+    display: inline-block;
+    width: 14px;
+    transition: transform 0.15s;
+}
+
+[aria-expanded="true"] > .day-chevron {
+    transform: rotate(90deg);
+}
+
+/* tables: by day (rows open to their expenses) and by category */
+.expenses-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+}
+
+.expenses-table th,
+.expenses-table td {
+    padding: 8px 10px 8px 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.expenses-table thead th {
+    border-bottom: 2px solid var(--ink);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.expenses-table .num {
+    text-align: right;
+    font-feature-settings: "tnum";
+    white-space: nowrap;
+}
+
+.expenses-table tr.is-today > * {
+    background: var(--band);
+}
+
+.expenses-days tbody > tr:first-child > th {
+    font-weight: 400;
+}
+
+.day-toggle {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.day-toggle:hover {
+    text-decoration: underline;
+}
+
+.expenses-table tr.day-open > td {
+    padding: 4px 0 14px 18px;
+}
+
+.day-expenses {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+}
+
+.expense-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    display: grid;
+}
+
+.expense-list > li + li {
+    border-top: 1px dashed var(--rule);
+}
+
+.expense-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 8px 0;
+}
+
+.expense-amount {
+    text-align: right;
+    font-feature-settings: "tnum";
+}
+
+.expense-amount small {
+    display: block;
+    font-size: 12px;
+}
+
+.expense-receipt {
     display: inline-flex;
     align-items: center;
     gap: 8px;
 }
 
-.expenses-receipt img {
+.expense-receipt img {
     display: block;
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     object-fit: cover;
     border: 1px solid var(--rule);
 }
@@ -2814,34 +2981,43 @@ a.btn-primary {
     font-size: 14px;
 }
 
-.expenses-actions {
+.expense-actions {
+    display: inline-flex;
+    gap: 10px;
     white-space: nowrap;
-    text-align: right;
 }
 
-.expenses-actions > * + * {
-    margin-left: 10px;
+/* the form, at the top or inside a day */
+.expense-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px 16px;
+    align-items: end;
+    width: 100%;
+}
+
+.expense-form .money .input:first-child {
+    width: 100%;
+}
+
+.expense-form-note {
+    grid-column: span 2;
+}
+
+.expense-form-foot {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 16px;
 }
 
 .expenses-recap {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 14px 24px;
+    padding-bottom: 18px;
+    border-bottom: 3px solid var(--ink);
+}
+
+.expenses-recap p {
     margin: 0;
-}
-
-.expenses-recap dt {
-    font-size: 13px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
-.expenses-recap dd {
-    margin: 2px 0 0;
-    font-size: 22px;
-    font-weight: 700;
-    font-feature-settings: "tnum";
 }
 
 .expenses-foot {
@@ -2849,15 +3025,84 @@ a.btn-primary {
     font-size: 14px;
 }
 
-@media (max-width: 560px) {
-    .expenses-form .field--wide {
+@media (max-width: 640px) {
+    .expense-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .expense-form-note {
         grid-column: auto;
+    }
+
+    .expenses-top .btn-primary {
+        width: 100%;
     }
 }
 
-.expenses-options {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    gap: 6px;
+/* ---- the plan page fills the screen: the days scroll in their column, the map stays put ----
+   --fit-height is the screen height left below the top of .trip-body (set by TripView). the map takes the
+   same share of it on every device: the right 42% on wide screens, the top 42% on narrow ones */
+.page:has(.trip--plan) {
+    padding-bottom: 0;
+}
+
+.trip--plan .trip-body {
+    height: var(--fit-height, calc(100dvh - 180px));
+    min-height: 360px;
+    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+}
+
+.trip--plan .trip-main {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 8px;
+}
+
+.trip--plan .trip-map {
+    position: static;
+    min-height: 0;
+}
+
+.trip-map-frame {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.trip--plan .trip-map-frame {
+    min-height: 0;
+}
+
+.trip--plan .trip-map-stage {
+    flex: 1;
+    min-height: 0;
+}
+
+.trip--plan .map-canvas {
+    height: 100%;
+    min-height: 0;
+}
+
+@media (max-width: 960px) {
+    .trip--plan .trip-body {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 42fr) minmax(0, 58fr);
+        gap: 12px;
+    }
+
+    .trip--plan .trip-map {
+        order: -1;
+    }
+
+    .trip--plan .trip-main {
+        padding-right: 0;
+    }
+
+    /* the map keeps its whole share on a phone; the key to its symbols is left out there */
+    .trip--plan .trip-map-legend {
+        display: none !important;
+    }
 }

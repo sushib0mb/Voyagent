@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import BudgetEditor from "@/components/BudgetEditor";
 import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
-import { CATEGORIES, fitBudget, leaveOut, recap, spending, type Category, type Expense, type Spending } from "@/lib/money";
+import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
 
-// a trip's money: what was spent (with receipt photos), how it compares with the plan, a free re-plan of the
-// rest of the trip when it is heading over budget, and a recap once the trip is over. nothing here calls Claude
+// a trip's money. from the top: what was spent against the budget (the budget can be changed here), an add button
+// that opens the form, the optional "stay within the budget" re-plan, the days (each opens to its expenses, which
+// can be added, edited and removed there), and spending by category. once the trip is over, a recap leads.
+// nothing here calls Claude
 
-const LABELS: Record<Category, string> = { food: "Food", transport: "Transport", activity: "Sights", lodging: "Lodging", shopping: "Shopping", other: "Other" };
-
-const blank = (currency: string): ExpenseFields => ({ amount: 0, currency, category: "food", note: null, day: null, placeId: null });
+const LABELS: Record<Category, string> = { transport: "Transport", activity: "Sights and tickets", lodging: "Lodging", shopping: "Shopping", other: "Other" };
+const label = (c: Category) => LABELS[c] ?? "Other";
 
 function fmt(n: number, currency: string, cents = false) {
     const digits = cents ? 2 : 0;
@@ -21,6 +23,11 @@ function fmt(n: number, currency: string, cents = false) {
 
 const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
+// where the expense form is open: at the top, inside a day ("" is "no day"), or editing one expense
+type FormAt = { at: "top" } | { at: "day"; day: string } | { at: "edit"; expense: Expense };
+
+const NO_DAY = "";
+
 export default function Expenses({ id }: { id: string }) {
     const saved = useSavedTrips();
     const { open } = saved;
@@ -28,14 +35,14 @@ export default function Expenses({ id }: { id: string }) {
     const [expenses, setExpenses] = useState<Expense[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
-    // what is running, shown beside the form; empty when nothing is
+    // what is running, shown where it was started; empty when nothing is
     const [busy, setBusy] = useState("");
-    // the form: a new expense, or the one being edited
-    const [form, setForm] = useState<ExpenseFields | null>(null);
-    const [editing, setEditing] = useState<string | null>(null);
-    const [photo, setPhoto] = useState<File | null>(null);
+    const [form, setForm] = useState<FormAt | null>(null);
+    // the days opened to show their expenses
+    const [openDays, setOpenDays] = useState<Set<string>>(new Set());
     // the places ticked to leave out; null until the traveler changes the suggestion
     const [picked, setPicked] = useState<Set<string> | null>(null);
+    const [fitOpen, setFitOpen] = useState(false);
 
     useEffect(() => {
         if (!saved.available) return;
@@ -65,16 +72,9 @@ export default function Expenses({ id }: { id: string }) {
     if (!plan || !expenses || !money) return <p className="muted">Loading expenses...</p>;
 
     const currency = money.currency;
-    const f = form ?? blank(currency);
-    const set = <K extends keyof ExpenseFields>(k: K, v: ExpenseFields[K]) => setForm({ ...f, [k]: v });
+    const travelers = Math.max(1, plan.intake.adults + plan.intake.kids);
     const chosen = picked ?? new Set(fit?.suggested ?? []);
     const chosenSaves = fit ? fit.options.filter((o) => chosen.has(o.placeId)).reduce((a, o) => a + o.cost, 0) : 0;
-    const toggle = (placeId: string) => {
-        const next = new Set(chosen);
-        if (!next.delete(placeId)) next.add(placeId);
-        setPicked(next);
-    };
-    const stopsOn = f.day ? (plan.evaluation.days.find((d) => d.date === f.day)?.stops ?? []) : [];
 
     async function run(what: () => Promise<void>, doing = "saving...") {
         setBusy(doing);
@@ -90,26 +90,39 @@ export default function Expenses({ id }: { id: string }) {
 
     const replace = (e: Expense) => setExpenses((list) => (list ?? []).map((x) => (x.id === e.id ? e : x)));
 
-    function submit(ev: FormEvent) {
-        ev.preventDefault();
+    // saves the form: a new expense, or changes to the one being edited, then its photo
+    function submit(fields: ExpenseFields, photo: File | null) {
+        const editing = form?.at === "edit" ? form.expense : null;
         void run(async () => {
-            let saved = editing ? await updateExpense(id, editing, f) : await addExpense(id, f);
-            setExpenses((list) => (editing ? (list ?? []).map((x) => (x.id === saved.id ? saved : x)) : [...(list ?? []), saved]));
+            let e = editing ? await updateExpense(id, editing.id, fields) : await addExpense(id, fields);
+            setExpenses((list) => (editing ? (list ?? []).map((x) => (x.id === e.id ? e : x)) : [...(list ?? []), e]));
             if (photo) {
-                saved = await uploadReceipt(id, saved.id, await shrinkPhoto(photo));
-                replace(saved);
+                e = await uploadReceipt(id, e.id, await shrinkPhoto(photo));
+                replace(e);
             }
+            // the day it went to opens, so the new expense is in view
+            setOpenDays((s) => new Set(s).add(e.day ?? NO_DAY));
             setForm(null);
-            setEditing(null);
-            setPhoto(null);
             setNote(null);
         });
     }
 
-    function edit(e: Expense) {
-        setEditing(e.id);
-        setForm({ amount: e.amount, currency: e.currency, category: e.category, note: e.note, day: e.day, placeId: e.placeId });
-        setPhoto(null);
+    function remove(e: Expense) {
+        void run(async () => {
+            await deleteExpense(id, e.id);
+            setExpenses((list) => (list ?? []).filter((x) => x.id !== e.id));
+        });
+    }
+
+    function saveBudget(budget: number) {
+        if (!plan) return;
+        void run(async () => {
+            const next = withBudget(plan, budget);
+            const result = await saved.save(next);
+            if (!result) throw new Error(`the budget was not saved: ${statusText(saved.status)}`);
+            setPlan(next);
+            setPicked(null);
+        });
     }
 
     // leaves out the ticked places and builds the rest of the trip again, then saves it over the trip
@@ -133,228 +146,365 @@ export default function Expenses({ id }: { id: string }) {
         }, "re-planning the rest of the trip with real transit times, which can take a minute or two...");
     }
 
+    const toggleDay = (day: string) =>
+        setOpenDays((s) => {
+            const next = new Set(s);
+            if (!next.delete(day)) next.add(day);
+            return next;
+        });
+    const togglePick = (placeId: string) => {
+        const next = new Set(chosen);
+        if (!next.delete(placeId)) next.add(placeId);
+        setPicked(next);
+    };
+
+    const formProps = {
+        plan,
+        travelers,
+        currency,
+        busy: !!busy,
+        onCancel: () => setForm(null),
+        onSubmit: submit,
+    };
     const placeName = (pid: string | null) => (pid ? (plan.registry[pid]?.name ?? pid) : null);
+    const byDay = (day: string) => expenses.filter((e) => (e.day ?? NO_DAY) === day).sort((a, b) => a.spentAt.localeCompare(b.spentAt));
+    const undated = byDay(NO_DAY);
+
+    // one day's expenses, opened under its row: each can be edited or removed, and more added
+    const dayExpenses = (day: string) => (
+        <div className="day-expenses">
+            {byDay(day).length === 0 && !(form?.at === "day" && form.day === day) && <p className="muted">Nothing spent {day ? "on this day" : "outside the trip days"} yet.</p>}
+            {byDay(day).length > 0 && (
+                <ul className="expense-list">
+                    {byDay(day).map((e) =>
+                        form?.at === "edit" && form.expense.id === e.id ? (
+                            <li key={e.id}>
+                                <ExpenseForm {...formProps} initial={e} submitLabel="Save changes" />
+                            </li>
+                        ) : (
+                            <li key={e.id} className="expense-item">
+                                <span className="expense-what">
+                                    <b>{label(e.category)}</b>
+                                    {(e.note || e.placeId) && <span className="muted"> · {[placeName(e.placeId), e.note].filter(Boolean).join(", ")}</span>}
+                                </span>
+                                <span className="expense-amount">
+                                    {fmt(e.amount, e.currency, true)}
+                                    {e.split > 1 && (
+                                        <small className="muted">
+                                            {" "}
+                                            split {e.split} ways, {fmt(e.amount / e.split, e.currency, true)} each
+                                        </small>
+                                    )}
+                                </span>
+                                <span className="expense-receipt">
+                                    {e.receiptUrl ? (
+                                        <>
+                                            <a href={e.receiptUrl} target="_blank" rel="noreferrer">
+                                                {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link, not a static asset */}
+                                                <img src={e.receiptUrl} alt={`receipt: ${label(e.category).toLowerCase()}, ${fmt(e.amount, e.currency, true)}`} />
+                                            </a>
+                                            <button type="button" className="link" disabled={!!busy} onClick={() => run(async () => replace(await deleteReceipt(id, e.id)))}>
+                                                remove photo
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <label className="expenses-upload">
+                                            add photo
+                                            <input
+                                                type="file"
+                                                className="visually-hidden"
+                                                accept="image/jpeg,image/png,image/webp"
+                                                disabled={!!busy}
+                                                onChange={(ev) => {
+                                                    const file = ev.target.files?.[0];
+                                                    if (file) void run(async () => replace(await uploadReceipt(id, e.id, await shrinkPhoto(file))));
+                                                }}
+                                            />
+                                        </label>
+                                    )}
+                                </span>
+                                <span className="expense-actions">
+                                    <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "edit", expense: e })}>
+                                        edit
+                                    </button>
+                                    <button type="button" className="remove" disabled={!!busy} onClick={() => remove(e)}>
+                                        delete
+                                    </button>
+                                </span>
+                            </li>
+                        ),
+                    )}
+                </ul>
+            )}
+            {form?.at === "day" && form.day === day ? (
+                <ExpenseForm {...formProps} initial={{ day: day || null }} submitLabel="Add expense" />
+            ) : (
+                <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "day", day })}>
+                    + add an expense {day ? `on ${dayLabel(day)}` : "with no day"}
+                </button>
+            )}
+        </div>
+    );
+
+    const dayRow = (day: string, title: string, planned: number | null, spent: number, count: number, over: boolean) => {
+        const isOpen = openDays.has(day);
+        return (
+            <tbody key={day || "none"} className={isOpen ? "is-open" : undefined}>
+                <tr className={day && day === money.today ? "is-today" : undefined}>
+                    <th scope="row">
+                        <button type="button" className="day-toggle" aria-expanded={isOpen} onClick={() => toggleDay(day)}>
+                            <span className="day-chevron" aria-hidden>
+                                ▸
+                            </span>
+                            {title}
+                            {day === money.today && <span className="muted"> today</span>}
+                        </button>
+                    </th>
+                    <td className="num">{planned === null ? "" : fmt(planned, currency)}</td>
+                    <td className={`num${over ? " alert" : ""}`}>{fmt(spent, currency)}</td>
+                    <td className="num muted">{count || ""}</td>
+                </tr>
+                {isOpen && (
+                    <tr className="day-open">
+                        <td colSpan={4}>{dayExpenses(day)}</td>
+                    </tr>
+                )}
+            </tbody>
+        );
+    };
 
     return (
         <div className="expenses">
-            {money.phase === "after" ? <Recap money={money} expenses={expenses} /> : <Summary money={money} />}
+            {money.phase === "after" && <Recap money={money} expenses={expenses} />}
 
-            {fit && (
-                <section className="expenses-fit" aria-label="stay within the budget">
-                    <h2>Stay within the budget</h2>
-                    <p>
-                        At this rate the trip ends <b>{fmt(money.over, currency)} over</b>.{" "}
-                        {fit.options.length === 0
-                            ? "No paid sights are left in the plan to leave out."
-                            : fit.suggested.length
-                              ? `Tick what to leave out from ${dayLabel(fit.from)} on; the optional sights that cover it are ticked already.`
-                              : `Every paid sight from ${dayLabel(fit.from)} on is a must-see; tick any you can do without.`}
-                    </p>
-                    {fit.options.length > 0 && (
-                        <ul className="expenses-options">
-                            {fit.options.map((o) => (
-                                <li key={o.placeId}>
-                                    <label>
-                                        <input type="checkbox" checked={chosen.has(o.placeId)} onChange={() => toggle(o.placeId)} disabled={!!busy} /> {o.name}{" "}
-                                        <span className="muted">
-                                            {dayLabel(o.date)}, {fmt(o.cost, currency)}
-                                            {o.must ? ", a must-see" : ""}
-                                        </span>
-                                    </label>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    {fit.options.length > 0 && (
-                        <p>
-                            Saves <b>{fmt(chosenSaves, currency)}</b>
-                            {chosenSaves >= money.over ? ", enough to end within the budget." : `; still ${fmt(money.over - chosenSaves, currency)} over.`}
-                        </p>
-                    )}
-                    {fit.meals.count > 0 && chosenSaves < money.over && (
-                        <p className="muted">
-                            The {fit.meals.count} meals ahead are planned at {fmt(fit.meals.cost, currency)} in all (estimates). Eating for {fmt(Math.ceil((money.over - chosenSaves) / fit.meals.count), currency)} less per meal would close the gap.
-                        </p>
-                    )}
-                    {fit.options.length > 0 && (
-                        <>
-                            <p className="muted">The days are arranged again with real transit times. Free: no AI is used. Days already past stay as they are.</p>
-                            <button type="button" className="btn-primary" disabled={!!busy || chosen.size === 0} onClick={replan}>
-                                Re-plan the rest of the trip
-                            </button>
-                            {busy && <p className="muted">{busy}</p>}
-                            {error && <p className="alert">{error}</p>}
-                        </>
-                    )}
+            <div className="expenses-top">
+                <div className="expenses-figures">
+                    <Figure label="Spent" value={fmt(money.spentBudget, currency)} />
+                    <div className="figure">
+                        <span className="figure-label">Budget</span>
+                        <span className="figure-value">
+                            <BudgetEditor value={money.budget} currency={currency} disabled={!!busy} onSave={saveBudget} />
+                        </span>
+                    </div>
+                    {money.phase !== "after" && <Figure label={money.phase === "before" ? "Plan comes to" : "Heading for"} value={fmt(money.projected, currency)} bad={money.over > 0} />}
+                    {travelers > 1 && <Figure label="One person's share" value={fmt(money.share, currency)} />}
+                </div>
+                <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
+                    {form?.at === "top" ? "Close" : "+ Add expense"}
+                </button>
+            </div>
+
+            {form?.at === "top" && (
+                <section className="expenses-add" aria-label="add an expense">
+                    <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
                 </section>
             )}
+
+            {busy && <p className="muted expenses-status">{busy}</p>}
+            {error && <p className="alert expenses-status">{error}</p>}
             {note && (
                 <p role="status" className="expenses-note">
                     {note}
                 </p>
             )}
 
-            <section aria-label="expenses">
-                <h2>Expenses</h2>
-                <form className="expenses-form" onSubmit={submit}>
-                    <label className="field">
-                        <span className="field-label">Amount</span>
-                        <span className="money">
-                            <input className="input input--short" type="number" min={0} step="0.01" required value={f.amount || ""} onChange={(e) => set("amount", Number(e.target.value))} aria-label="amount" />
-                            <input className="input input--code" value={f.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />
+            {fit && (
+                <section className={`expenses-fit${fitOpen ? " is-open" : ""}`} aria-label="stay within the budget">
+                    <button type="button" className="expenses-fit-head" aria-expanded={fitOpen} onClick={() => setFitOpen((o) => !o)}>
+                        <span className="day-chevron" aria-hidden>
+                            ▸
                         </span>
-                    </label>
-                    <label className="field">
-                        <span className="field-label">What for</span>
-                        <select className="input" value={f.category} onChange={(e) => set("category", e.target.value as Category)}>
-                            {CATEGORIES.map((c) => (
-                                <option key={c} value={c}>
-                                    {LABELS[c]}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="field">
-                        <span className="field-label">Day</span>
-                        <select className="input" value={f.day ?? ""} onChange={(e) => setForm({ ...f, day: e.target.value || null, placeId: null })}>
-                            <option value="">No day</option>
-                            {plan.evaluation.days.map((d) => (
-                                <option key={d.date} value={d.date}>
-                                    {dayLabel(d.date)}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    {stopsOn.length > 0 && (
-                        <label className="field">
-                            <span className="field-label">Where</span>
-                            <select className="input" value={f.placeId ?? ""} onChange={(e) => set("placeId", e.target.value || null)}>
-                                <option value="">Somewhere else</option>
-                                {stopsOn.map((s) => (
-                                    <option key={`${s.index}-${s.placeId}`} value={s.placeId}>
-                                        {s.name}
-                                    </option>
+                        <b>Heading {fmt(money.over, currency)} over budget.</b>
+                        <span className="muted">{fit.options.length ? (fitOpen ? "Hide" : "See what to leave out") : "No paid sights left to cut"}</span>
+                    </button>
+                    {fitOpen && fit.options.length > 0 && (
+                        <div className="expenses-fit-body">
+                            <p>
+                                {fit.suggested.length
+                                    ? `From ${dayLabel(fit.from)} on. The optional sights that cover it are ticked; must-sees are yours to decide.`
+                                    : `Every paid sight from ${dayLabel(fit.from)} on is a must-see; tick any you can do without.`}
+                            </p>
+                            <ul className="expenses-options">
+                                {fit.options.map((o) => (
+                                    <li key={o.placeId}>
+                                        <label>
+                                            <input type="checkbox" checked={chosen.has(o.placeId)} onChange={() => togglePick(o.placeId)} disabled={!!busy} /> {o.name}{" "}
+                                            <span className="muted">
+                                                {dayLabel(o.date)}, {fmt(o.cost, currency)}
+                                                {o.must ? ", must-see" : ""}
+                                            </span>
+                                        </label>
+                                    </li>
                                 ))}
-                            </select>
-                        </label>
+                            </ul>
+                            <div className="expenses-fit-foot">
+                                <button type="button" className="btn-primary" disabled={!!busy || chosen.size === 0} onClick={replan}>
+                                    Re-plan the rest of the trip
+                                </button>
+                                <span>
+                                    Saves <b>{fmt(chosenSaves, currency)}</b>
+                                    {chosenSaves >= money.over ? ", enough." : `; still ${fmt(money.over - chosenSaves, currency)} over.`}
+                                </span>
+                            </div>
+                            <p className="muted">Free: the days are arranged again with real transit times, no AI. Days already past stay as they are. Or change the budget above.</p>
+                        </div>
                     )}
-                    <label className="field field--wide">
-                        <span className="field-label">Note</span>
-                        <input className="input" maxLength={500} value={f.note ?? ""} onChange={(e) => set("note", e.target.value || null)} placeholder="e.g. museum tickets for two" />
-                    </label>
-                    <label className="field">
-                        <span className="field-label">Receipt photo</span>
-                        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
-                    </label>
-                    <div className="expenses-form-foot">
-                        <button type="submit" className="btn-primary" disabled={!!busy || !(f.amount > 0) || !/^[A-Z]{3}$/.test(f.currency)}>
-                            {editing ? "Save changes" : "Add expense"}
-                        </button>
-                        {editing && (
-                            <button type="button" className="link" onClick={() => (setEditing(null), setForm(null), setPhoto(null))}>
-                                cancel
-                            </button>
-                        )}
-                        {busy && <span className="muted">{busy}</span>}
-                        {error && <span className="alert">{error}</span>}
-                    </div>
-                </form>
+                </section>
+            )}
 
-                {expenses.length === 0 ? (
-                    <p className="muted">Nothing spent yet. Add what you pay as you go, and the plan is checked against it.</p>
-                ) : (
-                    <table className="token-table expenses-table">
-                        <thead>
-                            <tr>
-                                <th>Day</th>
-                                <th>What</th>
-                                <th className="num">Amount</th>
-                                <th>Receipt</th>
-                                <th />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {[...expenses]
-                                .sort((a, b) => (a.day ?? "").localeCompare(b.day ?? "") || a.spentAt.localeCompare(b.spentAt))
-                                .map((e) => (
-                                    <tr key={e.id}>
-                                        <td>{e.day ? dayLabel(e.day) : <span className="muted">no day</span>}</td>
-                                        <td>
-                                            {LABELS[e.category]}
-                                            {(e.note || e.placeId) && <span className="muted"> · {[placeName(e.placeId), e.note].filter(Boolean).join(", ")}</span>}
-                                        </td>
-                                        <td className="num">{fmt(e.amount, e.currency, true)}</td>
-                                        <td>
-                                            {e.receiptUrl ? (
-                                                <span className="expenses-receipt">
-                                                    <a href={e.receiptUrl} target="_blank" rel="noreferrer">
-                                                        {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link, not a static asset */}
-                                                        <img src={e.receiptUrl} alt={`receipt for ${LABELS[e.category].toLowerCase()}, ${fmt(e.amount, e.currency, true)}`} />
-                                                    </a>
-                                                    <button type="button" className="remove" disabled={!!busy} onClick={() => run(async () => replace(await deleteReceipt(id, e.id)))}>
-                                                        remove photo
-                                                    </button>
-                                                </span>
-                                            ) : (
-                                                <label className="expenses-upload">
-                                                    add photo
-                                                    <input
-                                                        type="file"
-                                                        className="visually-hidden"
-                                                        accept="image/jpeg,image/png,image/webp"
-                                                        disabled={!!busy}
-                                                        onChange={(ev) => {
-                                                            const file = ev.target.files?.[0];
-                                                            if (file) void run(async () => replace(await uploadReceipt(id, e.id, await shrinkPhoto(file))));
-                                                        }}
-                                                    />
-                                                </label>
-                                            )}
-                                        </td>
-                                        <td className="expenses-actions">
-                                            <button type="button" className="link" onClick={() => edit(e)}>
-                                                edit
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="remove"
-                                                disabled={!!busy}
-                                                onClick={() =>
-                                                    run(async () => {
-                                                        await deleteExpense(id, e.id);
-                                                        setExpenses((list) => (list ?? []).filter((x) => x.id !== e.id));
-                                                    })
-                                                }
-                                            >
-                                                delete
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                        </tbody>
-                    </table>
-                )}
+            <section aria-label="spending by day">
+                <h2>By day</h2>
+                <table className="expenses-table expenses-days">
+                    <thead>
+                        <tr>
+                            <th>Day</th>
+                            <th className="num">Planned</th>
+                            <th className="num">Spent</th>
+                            <th className="num">
+                                <span className="visually-hidden">expenses</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    {money.days.map((d) =>
+                        dayRow(
+                            d.date,
+                            dayLabel(d.date),
+                            d.planned,
+                            d.spent + byDay(d.date).filter((e) => e.category === "lodging" && e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
+                            byDay(d.date).length,
+                            // lodging is shown in the day's spending but only the budgeted part is held to the plan
+                            d.spent > d.planned,
+                        ),
+                    )}
+                    {(undated.length > 0 || openDays.has(NO_DAY)) &&
+                        dayRow(
+                            NO_DAY,
+                            "No day",
+                            null,
+                            undated.filter((e) => e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
+                            undated.length,
+                            false,
+                        )}
+                </table>
+            </section>
+
+            <section aria-label="spending by category">
+                <h2>By category</h2>
+                <CategoryTable money={money} />
+                <Footnotes money={money} />
             </section>
         </div>
     );
 }
 
-// spending against the plan, per category and per day, while the trip is ahead or under way
-function Summary({ money }: { money: Spending }) {
-    const c = money.currency;
+function Figure({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
     return (
-        <section aria-label="spending against the plan">
-            <h2>Spending vs. plan</h2>
-            <p className="expenses-headline">
-                <b>{fmt(money.spentBudget, c)}</b> spent of the {fmt(money.budget, c)} budget
-                {money.phase === "before" ? " before the trip" : ""}. If the rest goes as planned, the trip costs{" "}
-                <b className={money.over > 0 ? "alert" : undefined}>{fmt(money.projected, c)}</b>
-                {money.over > 0 ? `, ${fmt(money.over, c)} over.` : "."}
-            </p>
-            <CategoryTable money={money} />
-            <DayTable money={money} />
-            <Footnotes money={money} />
-        </section>
+        <div className="figure">
+            <span className="figure-label">{label}</span>
+            <span className={`figure-value${bad ? " alert" : ""}`}>{value}</span>
+        </div>
+    );
+}
+
+// the form for one expense. the day decides which of the plan's stops it can be tied to; the split starts at
+// every traveler on the trip
+function ExpenseForm({
+    plan,
+    travelers,
+    currency,
+    busy,
+    initial,
+    submitLabel,
+    onSubmit,
+    onCancel,
+}: {
+    plan: Plan;
+    travelers: number;
+    currency: string;
+    busy: boolean;
+    initial: Partial<ExpenseFields>;
+    submitLabel: string;
+    onSubmit: (fields: ExpenseFields, photo: File | null) => void;
+    onCancel: () => void;
+}) {
+    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: travelers, ...initial });
+    const [photo, setPhoto] = useState<File | null>(null);
+    const set = <K extends keyof ExpenseFields>(k: K, v: ExpenseFields[K]) => setF((x) => ({ ...x, [k]: v }));
+    const stops = f.day ? (plan.evaluation.days.find((d) => d.date === f.day)?.stops ?? []).filter((s) => !s.meal) : [];
+    const ok = f.amount > 0 && /^[A-Z]{3}$/.test(f.currency) && f.split >= 1;
+
+    function submit(e: FormEvent) {
+        e.preventDefault();
+        if (ok) onSubmit({ ...f, category: CATEGORIES.includes(f.category) ? f.category : "other" }, photo);
+    }
+
+    return (
+        <form className="expense-form" onSubmit={submit}>
+            <label className="field">
+                <span className="field-label">Amount</span>
+                <span className="money">
+                    <input className="input" type="number" min={0} step="0.01" required value={f.amount || ""} onChange={(e) => set("amount", Number(e.target.value))} aria-label="amount" autoFocus />
+                    <input className="input input--code" value={f.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />
+                </span>
+            </label>
+            <label className="field">
+                <span className="field-label">What for</span>
+                <select className="input" value={f.category} onChange={(e) => set("category", e.target.value as Category)}>
+                    {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                            {label(c)}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <label className="field">
+                <span className="field-label">Day</span>
+                <select className="input" value={f.day ?? ""} onChange={(e) => setF((x) => ({ ...x, day: e.target.value || null, placeId: null }))}>
+                    <option value="">No day</option>
+                    {plan.evaluation.days.map((d) => (
+                        <option key={d.date} value={d.date}>
+                            {dayLabel(d.date)}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <label className="field">
+                <span className="field-label">Split between</span>
+                <span className="money">
+                    <input className="input input--code" type="number" min={1} max={100} step={1} value={f.split} onChange={(e) => set("split", Math.max(1, Math.round(Number(e.target.value)) || 1))} aria-label="number of people sharing" />
+                    <span className="muted">{f.split === 1 ? "person" : `people${f.amount > 0 ? `, ${fmt(f.amount / f.split, f.currency || currency, true)} each` : ""}`}</span>
+                </span>
+            </label>
+            {stops.length > 0 && (
+                <label className="field">
+                    <span className="field-label">Where</span>
+                    <select className="input" value={f.placeId ?? ""} onChange={(e) => set("placeId", e.target.value || null)}>
+                        <option value="">Somewhere else</option>
+                        {stops.map((s) => (
+                            <option key={`${s.index}-${s.placeId}`} value={s.placeId}>
+                                {s.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            <label className="field expense-form-note">
+                <span className="field-label">Note</span>
+                <input className="input" maxLength={500} value={f.note ?? ""} onChange={(e) => set("note", e.target.value || null)} placeholder="e.g. museum tickets for two" />
+            </label>
+            <label className="field">
+                <span className="field-label">Receipt photo</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+            </label>
+            <div className="expense-form-foot">
+                <button type="submit" className="btn-primary" disabled={busy || !ok}>
+                    {submitLabel}
+                </button>
+                <button type="button" className="link" onClick={onCancel}>
+                    cancel
+                </button>
+            </div>
+        </form>
     );
 }
 
@@ -362,54 +512,21 @@ function Recap({ money, expenses }: { money: Spending; expenses: Expense[] }) {
     const r = recap(money, expenses);
     const c = money.currency;
     return (
-        <section aria-label="trip recap">
+        <section className="expenses-recap" aria-label="trip recap">
             <h2>Trip recap</h2>
-            <dl className="expenses-recap">
-                <div>
-                    <dt>Spent</dt>
-                    <dd>{fmt(r.spentBudget, c)}</dd>
-                </div>
-                <div>
-                    <dt>Against the budget</dt>
-                    <dd className={r.vsBudget > 0 ? "alert" : undefined}>{r.budget > 0 ? (r.vsBudget > 0 ? `${fmt(r.vsBudget, c)} over` : `${fmt(-r.vsBudget, c)} under`) : "no budget set"}</dd>
-                </div>
-                <div>
-                    <dt>Against the plan</dt>
-                    <dd>{r.vsPlan > 0 ? `${fmt(r.vsPlan, c)} more` : `${fmt(-r.vsPlan, c)} less`} than planned</dd>
-                </div>
-                <div>
-                    <dt>Per day</dt>
-                    <dd>{fmt(r.perDay, c)}</dd>
-                </div>
-                {r.topDay && (
-                    <div>
-                        <dt>Costliest day</dt>
-                        <dd>
-                            {dayLabel(r.topDay.date)}, {fmt(r.topDay.spent, c)}
-                        </dd>
-                    </div>
-                )}
-                {r.lodging > 0 && (
-                    <div>
-                        <dt>Lodging (outside the budget)</dt>
-                        <dd>{fmt(r.lodging, c)}</dd>
-                    </div>
-                )}
-            </dl>
-            {r.biggest.length > 0 && (
-                <p>
-                    Biggest expenses: {r.biggest.map((e) => `${e.note ?? LABELS[e.category]} (${fmt(e.amount, e.currency)})`).join(", ")}.
-                </p>
-            )}
-            {r.overPlan.length > 0 && (
-                <p>Went over the plan on {r.overPlan.map((o) => `${LABELS[o.category].toLowerCase()} (${fmt(o.spent, c)} for ${fmt(o.planned, c)} planned)`).join(", ")}.</p>
-            )}
+            <div className="expenses-figures">
+                <Figure label="Spent" value={fmt(r.spentBudget, c)} />
+                <Figure label="Against the budget" value={r.budget > 0 ? (r.vsBudget > 0 ? `${fmt(r.vsBudget, c)} over` : `${fmt(-r.vsBudget, c)} under`) : "no budget"} bad={r.vsBudget > 0} />
+                <Figure label="Against the plan" value={r.vsPlan > 0 ? `${fmt(r.vsPlan, c)} more` : `${fmt(-r.vsPlan, c)} less`} />
+                <Figure label="Per day" value={fmt(r.perDay, c)} />
+                {r.topDay && <Figure label="Costliest day" value={`${dayLabel(r.topDay.date)}, ${fmt(r.topDay.spent, c)}`} />}
+                {r.lodging > 0 && <Figure label="Lodging" value={fmt(r.lodging, c)} />}
+            </div>
+            {r.biggest.length > 0 && <p>Biggest expenses: {r.biggest.map((e) => `${e.note ?? label(e.category)} (${fmt(e.amount, e.currency)})`).join(", ")}.</p>}
+            {r.overPlan.length > 0 && <p>Went over the plan on {r.overPlan.map((o) => `${label(o.category).toLowerCase()} (${fmt(o.spent, c)} for ${fmt(o.planned, c)} planned)`).join(", ")}.</p>}
             <p className="muted">
                 {r.count} expenses, {r.receipts} with a receipt photo.
             </p>
-            <CategoryTable money={money} />
-            <DayTable money={money} />
-            <Footnotes money={money} />
         </section>
     );
 }
@@ -417,9 +534,9 @@ function Recap({ money, expenses }: { money: Spending; expenses: Expense[] }) {
 function CategoryTable({ money }: { money: Spending }) {
     const c = money.currency;
     const rows = CATEGORIES.filter((k) => money.planned[k] > 0 || money.spent[k] > 0);
-    if (!rows.length) return null;
+    if (!rows.length) return <p className="muted">Nothing planned or spent yet.</p>;
     return (
-        <table className="token-table expenses-table">
+        <table className="expenses-table">
             <thead>
                 <tr>
                     <th>Category</th>
@@ -431,38 +548,11 @@ function CategoryTable({ money }: { money: Spending }) {
                 {rows.map((k) => (
                     <tr key={k}>
                         <td>
-                            {LABELS[k]}
-                            {k === "lodging" && <span className="muted"> (not in the budget)</span>}
+                            {label(k)}
+                            {k === "lodging" && <span className="muted"> (outside the budget)</span>}
                         </td>
                         <td className="num">{k === "lodging" ? "" : fmt(money.planned[k], c)}</td>
                         <td className={`num${k !== "lodging" && money.spent[k] > money.planned[k] ? " alert" : ""}`}>{fmt(money.spent[k], c)}</td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
-    );
-}
-
-function DayTable({ money }: { money: Spending }) {
-    const c = money.currency;
-    return (
-        <table className="token-table expenses-table">
-            <thead>
-                <tr>
-                    <th>Day</th>
-                    <th className="num">Planned</th>
-                    <th className="num">Spent</th>
-                </tr>
-            </thead>
-            <tbody>
-                {money.days.map((d) => (
-                    <tr key={d.date} className={d.date === money.today ? "is-today" : undefined}>
-                        <td>
-                            {dayLabel(d.date)}
-                            {d.date === money.today && <span className="muted"> (today)</span>}
-                        </td>
-                        <td className="num">{fmt(d.planned, c)}</td>
-                        <td className={`num${d.spent > d.planned ? " alert" : ""}`}>{d.date > money.today ? "" : fmt(d.spent, c)}</td>
                     </tr>
                 ))}
             </tbody>
@@ -474,7 +564,7 @@ function Footnotes({ money }: { money: Spending }) {
     const c = money.currency;
     return (
         <p className="muted expenses-foot">
-            The budget covers sights, meals and getting around; flights and lodging are outside it.
+            The budget covers sights, getting around, shopping and the rest. Meals, flights and lodging are outside it; lodging is shown but not counted.
             {money.undated > 0 && ` ${fmt(money.undated, c)} was spent on no trip day.`}
             {money.otherCurrency.length > 0 && ` ${money.otherCurrency.length} expense${money.otherCurrency.length > 1 ? "s" : ""} in another currency ${money.otherCurrency.length > 1 ? "are" : "is"} listed but not added up.`}
         </p>

@@ -1,9 +1,10 @@
-import type { Draft, Evaluation, Intake, Registry, TripState } from "./types";
+import type { Draft, Evaluation, Intake, Issue, Registry, TripState } from "./types";
 
 // what a trip costs: what was spent (the traveler's expenses), what the plan expects, and how to bring the rest
-// of the trip back within the budget. no network and no model: everything here is arithmetic on the saved plan
+// of the trip back within the budget. no network and no model: everything here is arithmetic on the saved plan.
+// food is not tracked: meal prices are only the planner's guesses, so meals count neither as planned nor as spent
 
-export const CATEGORIES = ["food", "transport", "activity", "lodging", "shopping", "other"] as const;
+export const CATEGORIES = ["transport", "activity", "lodging", "shopping", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface Expense {
@@ -17,13 +18,15 @@ export interface Expense {
     day: string | null;
     placeId: string | null;
     spentAt: string;
+    // how many of the travelers share it; 1 when one person paid only for themselves
+    split: number;
     // a short-lived link to the receipt photo, when there is one
     receiptUrl: string | null;
 }
 
-// the plan's budget covers what the planner prices: sights, meals, local transport and a rented car. lodging and
-// flights are booked outside it, so lodging expenses are shown but not held against it
-export const BUDGET_CATEGORIES: Category[] = ["food", "transport", "activity", "shopping", "other"];
+// the budget here covers sights, local transport, a rented car, shopping and the rest. lodging and flights are
+// booked outside it, so lodging expenses are shown but not held against it
+export const BUDGET_CATEGORIES: Category[] = ["transport", "activity", "shopping", "other"];
 
 export type Phase = "before" | "during" | "after";
 
@@ -53,6 +56,8 @@ export interface Spending {
     otherCurrency: Expense[];
     // spent before the trip, or on no day in particular
     undated: number;
+    // one traveler's part of what was spent (each expense divided by the people sharing it), lodging included
+    share: number;
 }
 
 // the date in the trip's own time zone, YYYY-MM-DD
@@ -64,13 +69,13 @@ export function tripToday(timezone: string, now = new Date()): string {
     }
 }
 
-const zero = (): Record<Category, number> => ({ food: 0, transport: 0, activity: 0, lodging: 0, shopping: 0, other: 0 });
+const zero = (): Record<Category, number> => ({ transport: 0, activity: 0, lodging: 0, shopping: 0, other: 0 });
 const round = (n: number) => Math.round(n * 100) / 100;
 
-// what the plan expects to spend on one day: sights and meals at their stops, rides on the legs, and the car
+// what the plan expects to spend on one day: sights at their stops (meals left out), rides on the legs, the car
 function plannedDay(intake: Intake, day: Evaluation["days"][number]): Record<Category, number> {
     const out = zero();
-    for (const s of day.stops) out[s.meal ? "food" : "activity"] += s.cost;
+    for (const s of day.stops) if (!s.meal) out.activity += s.cost;
     for (const l of day.legs) out.transport += l.cost;
     if (intake.getAround === "car") out.transport += intake.carDailyRate;
     return out;
@@ -96,13 +101,17 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
     const spent = zero();
     const otherCurrency: Expense[] = [];
     let undated = 0;
+    let share = 0;
     for (const e of expenses) {
         if (e.currency.trim().toUpperCase() !== currency) {
             otherCurrency.push(e);
             continue;
         }
-        spent[e.category] += e.amount;
-        if (e.category === "lodging") continue;
+        // an old expense from before food was dropped counts as other
+        const category: Category = CATEGORIES.includes(e.category) ? e.category : "other";
+        spent[category] += e.amount;
+        share += e.amount / Math.max(1, e.split || 1);
+        if (category === "lodging") continue;
         const day = e.day ? days.find((d) => d.date === e.day) : undefined;
         if (day) day.spent += e.amount;
         else undated += e.amount;
@@ -134,7 +143,20 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
         over: budget > 0 ? round(Math.max(0, projected - budget)) : 0,
         otherCurrency,
         undated: round(undated),
+        share: round(share),
     };
+}
+
+// the plan with a new budget, without planning again: the budget, the totals' copy of it and the over-budget
+// note (worded as lib/checker.ts words it) change; nothing else does
+export function withBudget<P extends { intake: Intake; evaluation: Evaluation }>(plan: P, budget: number): P {
+    const { intake, evaluation } = plan;
+    const total = evaluation.totals.total;
+    const issues: Issue[] = evaluation.issues.filter((i) => i.code !== "over_budget");
+    if (total > budget) {
+        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (lodging and flights not included)` });
+    }
+    return { ...plan, intake: { ...intake, budget }, evaluation: { ...evaluation, issues, totals: { ...evaluation.totals, budget } } };
 }
 
 function roundAll(r: Record<Category, number>): Record<Category, number> {
@@ -164,13 +186,11 @@ export interface BudgetFit {
     saves: number;
     // still over by this much after the suggestion
     short: number;
-    // the meals still ahead and what the plan expects them to cost: the plan's estimates, not real prices
-    meals: { count: number; cost: number };
 }
 
 // what could be left out of the rest of the trip so it ends within the budget. it suggests optional sights that
 // cost money, costliest first, until the projection is under; must-see places are offered but left to the
-// traveler, and meals and days already lived are never touched. null when there is nothing to fit (no budget,
+// traveler, and restaurants and days already lived are never touched. null when there is nothing to fit (no budget,
 // not over, or the trip is over)
 export function fitBudget(draft: Draft, evaluation: Evaluation, registry: Registry, money: Spending): BudgetFit | null {
     if (money.over <= 0 || money.phase === "after") return null;
@@ -182,16 +202,10 @@ export function fitBudget(draft: Draft, evaluation: Evaluation, registry: Regist
     const must = new Set(draft.state?.list.items.filter((i) => i.priority === "must" && !i.meal).map((i) => i.place_id) ?? []);
     const seen = new Set<string>();
     const options: Drop[] = [];
-    const meals = { count: 0, cost: 0 };
     for (const day of evaluation.days) {
         if (day.date < from) continue;
         for (const s of day.stops) {
-            if (s.meal) {
-                meals.count++;
-                meals.cost += s.cost;
-                continue;
-            }
-            if (s.cost <= 0 || s.placeId === draft.hotel_place_id || seen.has(s.placeId)) continue;
+            if (s.meal || s.cost <= 0 || s.placeId === draft.hotel_place_id || seen.has(s.placeId)) continue;
             seen.add(s.placeId);
             options.push({ placeId: s.placeId, name: registry[s.placeId]?.name ?? s.name, date: day.date, cost: s.cost, must: must.has(s.placeId) });
         }
@@ -205,7 +219,7 @@ export function fitBudget(draft: Draft, evaluation: Evaluation, registry: Regist
         suggested.push(o.placeId);
         saves += o.cost;
     }
-    return { from, options, suggested, saves: round(saves), short: round(Math.max(0, money.over - saves)), meals: { count: meals.count, cost: round(meals.cost) } };
+    return { from, options, suggested, saves: round(saves), short: round(Math.max(0, money.over - saves)) };
 }
 
 // the plan without the chosen places from `from` on, to build again: a new state for lib/trip.ts buildTrip (via
