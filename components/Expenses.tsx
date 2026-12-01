@@ -6,6 +6,7 @@ import BudgetEditor from "@/components/BudgetEditor";
 import CategoryPie from "@/components/CategoryPie";
 import Unfold from "@/components/Unfold";
 import { listPeople } from "@/components/shareClient";
+import { remember, remembered } from "@/components/tabCache";
 import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useAccount } from "@/components/useAccount";
@@ -34,12 +35,20 @@ type FormAt = { at: "top" } | { at: "day"; day: string } | { at: "edit"; expense
 
 const NO_DAY = "";
 
+interface Shown {
+    plan: Plan;
+    expenses: Expense[];
+    people: Person[] | null;
+    role: Role;
+}
+
 export default function Expenses({ id }: { id: string }) {
-    const saved = useSavedTrips();
+    const saved = useSavedTrips({ list: false });
     const { open } = saved;
     const [account] = useAccount();
-    const [plan, setPlan] = useState<Plan | null>(null);
-    const [expenses, setExpenses] = useState<Expense[] | null>(null);
+    const [last] = useState(() => remembered<Shown>(`expenses:${id}`));
+    const [plan, setPlan] = useState<Plan | null>(last?.plan ?? null);
+    const [expenses, setExpenses] = useState<Expense[] | null>(last?.expenses ?? null);
     const [error, setError] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
     // what is running, shown where it was started; empty when nothing is
@@ -51,8 +60,8 @@ export default function Expenses({ id }: { id: string }) {
     const [picked, setPicked] = useState<Set<string> | null>(null);
     const [fitOpen, setFitOpen] = useState(false);
     // the people on the trip (null until loaded, or before migration 0004) and what the user may do here
-    const [people, setPeople] = useState<Person[] | null>(null);
-    const [role, setRole] = useState<Role>("owner");
+    const [people, setPeople] = useState<Person[] | null>(last?.people ?? null);
+    const [role, setRole] = useState<Role>(last?.role ?? "owner");
 
     useEffect(() => {
         if (!saved.available) return;
@@ -71,6 +80,11 @@ export default function Expenses({ id }: { id: string }) {
             live = false;
         };
     }, [id, open, saved.available]);
+
+    // what is shown, for coming back to this tab, including the changes made here
+    useEffect(() => {
+        if (plan && expenses) remember<Shown>(`expenses:${id}`, { plan, expenses, people, role });
+    }, [id, plan, expenses, people, role]);
 
     const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses) : null), [plan, expenses]);
     const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency) : null), [people, expenses, plan]);
@@ -130,9 +144,16 @@ export default function Expenses({ id }: { id: string }) {
         });
     }
 
+    // a save goes to the trip open() loaded: while the page still shows what it remembered from the last visit,
+    // there is none yet, and a save would make a new trip
+    const loading = () => {
+        if (saved.currentId !== id) throw new Error("the trip is still loading; try again in a moment");
+    };
+
     function saveBudget(budget: number) {
         if (!plan) return;
         void run(async () => {
+            loading();
             const next = withBudget(plan, budget);
             const result = await saved.save(next);
             if (!result) throw new Error(`the budget was not saved: ${statusText(saved.status)}`);
@@ -146,6 +167,7 @@ export default function Expenses({ id }: { id: string }) {
         if (!fit || !plan || !chosen.size) return;
         const names = fit.options.filter((o) => chosen.has(o.placeId)).map((o) => o.name);
         void run(async () => {
+            loading();
             const without = leaveOut(plan.draft, plan.evaluation, fit.from, [...chosen]);
             const next = "state" in without ? await revisePlan(plan, without.state) : { ...(await checkPlan(plan.intake, without.draft, plan.registry)), adjustments: [] };
             const { adjustments, ...built } = next;

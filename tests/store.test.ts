@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { ApiError, errorResponse, readJson, requireUser } = await import("@/lib/auth");
+const { ApiError, createUserCache, errorResponse, readJson, requireUser } = await import("@/lib/auth");
 const { createStore, TripInputSchema } = await import("@/lib/store");
 const { draft, intake, registry, MFA } = await import("./fixtures");
 
@@ -74,17 +74,18 @@ describe("trip store", () => {
         // the owner
         const own = fakeDb([{ data: { user_id: USER }, error: null }, { data: row, error: null }]);
         expect((await createStore(own.db).get(USER, TRIP)).role).toBe("owner");
-        // a member of someone else's trip
-        const shared = fakeDb([{ data: { user_id: OTHER }, error: null }, { data: { role: "viewer" }, error: null }, { data: row, error: null }]);
+        // a member of someone else's trip. the trip is read while membership is checked: owner, plan, member row
+        const shared = fakeDb([{ data: { user_id: OTHER }, error: null }, { data: row, error: null }, { data: { role: "viewer" }, error: null }]);
         expect((await createStore(shared.db).get(USER, TRIP)).role).toBe("viewer");
-        expect(filters(shared.queries[1])).toEqual([
+        expect(shared.queries[2].table).toBe("trip_members");
+        expect(filters(shared.queries[2])).toEqual([
             ["trip_id", TRIP],
             ["user_id", USER],
         ]);
-        // anyone else
-        const theirs = fakeDb([{ data: { user_id: OTHER }, error: null }, { data: null, error: null }]);
+        // anyone else: the plan may have been read alongside, but it never comes back
+        const theirs = fakeDb([{ data: { user_id: OTHER }, error: null }, { data: row, error: null }, { data: null, error: null }]);
         await rejectsWith(createStore(theirs.db).get(USER, TRIP), 404);
-        expect(theirs.queries).toHaveLength(2);
+        await rejectsWith(createStore(fakeDb([{ data: null, error: null }, { data: row, error: null }]).db).get(USER, TRIP), 404);
         const none = fakeDb();
         await rejectsWith(createStore(none.db).get(USER, "not-a-uuid"), 404);
         // a malformed id never reaches the database
@@ -185,6 +186,43 @@ describe("requireUser", () => {
         expect(await requireUser(req("Bearer good"), () => db)).toEqual({ id: USER, email: null, anonymous: false, name: null });
         getUser.mockResolvedValue({ data: { user: { id: USER, email: "a@b.c", is_anonymous: false, user_metadata: { name: " Ana " } } }, error: null });
         expect(await requireUser(req("Bearer good"), () => db)).toEqual({ id: USER, email: "a@b.c", anonymous: false, name: "Ana" });
+    });
+});
+
+describe("the checked sign-in cache", () => {
+    const jwt = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+    const ana = { id: USER, email: null, anonymous: false, name: null };
+
+    it("remembers a token for at most its time to live", () => {
+        let t = 1_000_000;
+        const cache = createUserCache(60_000, 10, () => t);
+        const token = jwt(t / 1000 + 3600);
+        cache.set(token, ana);
+        expect(cache.get(token)).toEqual(ana);
+        expect(cache.get(jwt(1))).toBeNull();
+        t += 60_001;
+        expect(cache.get(token)).toBeNull();
+    });
+
+    it("never past the token's own expiry, and not at all once expired", () => {
+        let t = 1_000_000;
+        const cache = createUserCache(60_000, 10, () => t);
+        const soon = jwt(t / 1000 + 5);
+        cache.set(soon, ana);
+        t += 6_000;
+        expect(cache.get(soon)).toBeNull();
+        const gone = jwt(t / 1000 - 1);
+        cache.set(gone, ana);
+        expect(cache.get(gone)).toBeNull();
+    });
+
+    it("drops the oldest entry when full", () => {
+        const cache = createUserCache(60_000, 2, () => 0);
+        cache.set("a", ana);
+        cache.set("b", ana);
+        cache.set("c", ana);
+        expect(cache.get("a")).toBeNull();
+        expect(cache.get("c")).toEqual(ana);
     });
 });
 

@@ -103,11 +103,65 @@ describe("joining a shared trip", () => {
     });
 });
 
+describe("reads that run alongside the access check", () => {
+    const OTHER = "33333333-3333-4333-8333-333333333333";
+    const rows = { data: [{ id: "x", user_id: USER, name: "n", role: "viewer", created_at: "now", title: "t", version: 1, updated_at: "now" }], error: null };
+    const reads = (store: ReturnType<typeof createStore>) => [
+        ["head", () => store.head(USER, TRIP)],
+        ["version", () => store.version(USER, TRIP)],
+        ["listExpenses", () => store.listExpenses(USER, TRIP)],
+        ["listActivity", () => store.listActivity(USER, TRIP)],
+        ["listPeople", () => store.listPeople({ id: USER }, TRIP)],
+        ["listMembers", () => store.listMembers(USER, TRIP)],
+    ] as const;
+
+    it("answer 404 to someone who is neither the owner nor a member, whatever was read", async () => {
+        for (const i of [0, 1, 2, 3, 4, 5]) {
+            // the trip belongs to someone else, the read finds rows, and there is no member row for this user
+            const { db } = fakeDb([{ data: { user_id: OTHER }, error: null }, rows, { data: null, error: null }]);
+            const [name, read] = reads(createStore(db))[i];
+            const e = await read().catch((err: unknown) => err);
+            expect(e, name).toBeInstanceOf(ApiError);
+            expect((e as InstanceType<typeof ApiError>).status, name).toBe(404);
+        }
+    });
+
+    it("answer 404 for a trip that does not exist, and never query for a malformed id", async () => {
+        for (const i of [0, 1, 2, 3, 4, 5]) {
+            const { db } = fakeDb([{ data: null, error: null }, rows]);
+            await rejectsWith(reads(createStore(db))[i][1](), 404);
+            const none = fakeDb();
+            const store = createStore(none.db);
+            const bad = [() => store.head(USER, "nope"), () => store.version(USER, "nope"), () => store.listExpenses(USER, "nope"), () => store.listActivity(USER, "nope"), () => store.listPeople({ id: USER }, "nope"), () => store.listMembers(USER, "nope")];
+            await rejectsWith(bad[i](), 404);
+            expect(none.queries).toHaveLength(0);
+        }
+    });
+
+    it("keep invite links from members and outsiders, and give them to the owner", async () => {
+        const OTHER = "33333333-3333-4333-8333-333333333333";
+        const links = { data: [{ id: "i", created_at: "now", expires_at: "later" }], error: null };
+        const member = fakeDb([{ data: { user_id: OTHER }, error: null }, links, { data: { role: "viewer" }, error: null }]);
+        await rejectsWith(createStore(member.db).listInvites(USER, TRIP), 404);
+        const outsider = fakeDb([{ data: { user_id: OTHER }, error: null }, links, { data: null, error: null }]);
+        await rejectsWith(createStore(outsider.db).listInvites(USER, TRIP), 404);
+        const owner = fakeDb([{ data: { user_id: USER }, error: null }, links]);
+        expect(await createStore(owner.db).listInvites(USER, TRIP)).toEqual([{ id: "i", createdAt: "now", expiresAt: "later" }]);
+    });
+
+    it("give the owner the trip's head without its plan", async () => {
+        const { db, queries } = fakeDb([{ data: { user_id: USER }, error: null }, { data: { id: TRIP, title: "t", version: 3, updated_at: "now" }, error: null }]);
+        expect(await createStore(db).head(USER, TRIP)).toEqual({ role: "owner", id: TRIP, title: "t", version: 3, updatedAt: "now" });
+        expect(String(queries[1].calls.find((c) => c[0] === "select")?.[1])).not.toMatch(/draft|registry|evaluation/);
+    });
+});
+
 describe("what a viewer may do", () => {
     it("reads the trip's expenses", async () => {
-        const { db, queries } = fakeDb([{ data: { user_id: OWNER }, error: null }, { data: { role: "viewer" }, error: null }, { data: [], error: null }]);
+        // the expenses are read while membership is checked: owner, expenses, member row
+        const { db, queries } = fakeDb([{ data: { user_id: OWNER }, error: null }, { data: [], error: null }, { data: { role: "viewer" }, error: null }]);
         expect(await createStore(db).listExpenses(USER, TRIP)).toEqual([]);
-        expect(queries[1].table).toBe("trip_members");
+        expect(queries[2].table).toBe("trip_members");
     });
 
     it("adds an expense, kept with the owner's trip and logged under the member's name", async () => {

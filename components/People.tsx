@@ -2,27 +2,35 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { addPerson, createInvite, inviteLink, listInvites, listMembers, listPeople, removeMember, removePerson, renamePerson, revokeInvite } from "@/components/shareClient";
+import { addPerson, createInvite, inviteLink, listInvites, listMembers, listPeople, removeMember, removePerson, renamePerson, revokeInvite, tripHead } from "@/components/shareClient";
 import { failureText } from "@/components/planClient";
+import { remember, remembered } from "@/components/tabCache";
 import Unfold from "@/components/Unfold";
 import { useAccount } from "@/components/useAccount";
-import { useSavedTrips } from "@/components/useSavedTrips";
 import type { Person } from "@/lib/settle";
 import type { Invite, Member, Role } from "@/lib/store";
+import { savingAvailable } from "@/lib/supabase/browser";
 
 // who is on a trip: the people expenses are split between (anyone, with or without an account), the links that
 // let someone with an account view the trip, and who has joined through one. the owner changes all of it; a
 // member sees it and can leave
 
+interface Shown {
+    role: Role;
+    title: string;
+    people: Person[];
+    members: Member[];
+    invites: Invite[];
+}
+
 export default function People({ id }: { id: string }) {
-    const saved = useSavedTrips();
-    const { open } = saved;
     const [account] = useAccount();
-    const [role, setRole] = useState<Role | null>(null);
-    const [title, setTitle] = useState("");
-    const [people, setPeople] = useState<Person[] | null>(null);
-    const [members, setMembers] = useState<Member[]>([]);
-    const [invites, setInvites] = useState<Invite[]>([]);
+    const [last] = useState(() => remembered<Shown>(`people:${id}`));
+    const [role, setRole] = useState<Role | null>(last?.role ?? null);
+    const [title, setTitle] = useState(last?.title ?? "");
+    const [people, setPeople] = useState<Person[] | null>(last?.people ?? null);
+    const [members, setMembers] = useState<Member[]>(last?.members ?? []);
+    const [invites, setInvites] = useState<Invite[]>(last?.invites ?? []);
     // the link just made: its secret is only shown now
     const [fresh, setFresh] = useState<{ id: string; link: string } | null>(null);
     const [copied, setCopied] = useState(false);
@@ -33,24 +41,31 @@ export default function People({ id }: { id: string }) {
     const [left, setLeft] = useState(false);
 
     useEffect(() => {
-        if (!saved.available) return;
+        if (!savingAvailable) return;
         let live = true;
-        open(id)
-            .then(async (trip) => {
-                const owner = trip.role !== "viewer";
-                const [folks, joined, links] = await Promise.all([listPeople(id), listMembers(id), owner ? listInvites(id) : Promise.resolve([])]);
+        // all at once. invite links are the owner's only: a member's request for them is refused, and only an
+        // owner's failure counts
+        const links = listInvites(id).catch((e: unknown) => e as Error);
+        Promise.all([tripHead(id), listPeople(id), listMembers(id), links])
+            .then(([trip, folks, joined, invited]) => {
+                if (trip.role === "owner" && invited instanceof Error) throw invited;
                 if (!live) return;
-                setRole(trip.role ?? "owner");
+                setRole(trip.role);
                 setTitle(trip.title);
                 setPeople(folks);
                 setMembers(joined);
-                setInvites(links);
+                setInvites(Array.isArray(invited) ? invited : []);
             })
             .catch((e: unknown) => live && setError(failureText(e)));
         return () => {
             live = false;
         };
-    }, [id, open, saved.available]);
+    }, [id]);
+
+    // what is shown, for coming back to this tab, including the changes made here
+    useEffect(() => {
+        if (people && role) remember<Shown>(`people:${id}`, { role, title, people, members, invites });
+    }, [id, role, title, people, members, invites]);
 
     async function run(what: () => Promise<void>) {
         setBusy(true);
@@ -64,7 +79,7 @@ export default function People({ id }: { id: string }) {
         }
     }
 
-    if (!saved.available) return <p>Sharing needs Supabase, which is not configured on this server.</p>;
+    if (!savingAvailable) return <p>Sharing needs Supabase, which is not configured on this server.</p>;
     if (left)
         return (
             <p>

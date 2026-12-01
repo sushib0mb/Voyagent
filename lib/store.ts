@@ -112,6 +112,9 @@ export interface Trip {
     registry: Registry;
 }
 
+// a trip without its plan, for pages that only show its title and need the user's role
+export type TripHead = Pick<Trip, "role" | "id" | "title" | "version" | "updatedAt">;
+
 // what a write returns: enough for the client to send the next update
 export interface SavedVersion {
     id: string;
@@ -253,6 +256,18 @@ export function createStore(db: SupabaseClient) {
         return (await membership(userId, tripId)).role;
     }
 
+    // a read of a trip's rows started together with the access check, so the two cost one wait instead of two.
+    // what it read is only returned once the check passed. never for writes: they wait for the check
+    async function readAs<T>(userId: string, tripId: string, read: () => PromiseLike<T>): Promise<{ role: Role; data: T }> {
+        if (!UUID.test(tripId)) throw notFound();
+        const checking = membership(userId, tripId);
+        const reading = Promise.resolve(read());
+        // a failed read must not surface as an unhandled rejection when the check fails first
+        reading.catch(() => undefined);
+        const { role } = await checking;
+        return { role, data: await reading };
+    }
+
     // one line in the trip's history: who did what. a failure (e.g. before migration 0005) is only logged, so it
     // never blocks the change itself
     async function record(tripId: string, actor: Actor, action: Action, summary: string, details: Record<string, unknown> = {}) {
@@ -312,8 +327,7 @@ export function createStore(db: SupabaseClient) {
 
 
         async get(userId: string, id: string): Promise<Trip> {
-            const role = await access(userId, id);
-            const { data, error } = await trips().select("id, title, version, updated_at, intake, draft, evaluation, registry").eq("id", id).maybeSingle();
+            const { role, data: { data, error } } = await readAs(userId, id, () => trips().select("id, title, version, updated_at, intake, draft, evaluation, registry").eq("id", id).maybeSingle());
             if (error) throw dbError(error);
             if (!data) throw notFound();
             const r = data as TripRow;
@@ -322,11 +336,20 @@ export function createStore(db: SupabaseClient) {
 
         // just the version and time of the last save, for an open page checking whether the trip changed elsewhere
         async version(userId: string, id: string): Promise<SavedVersion> {
-            await access(userId, id);
-            const { data, error } = await trips().select("id, version, updated_at").eq("id", id).maybeSingle();
+            const { data: { data, error } } = await readAs(userId, id, () => trips().select("id, version, updated_at").eq("id", id).maybeSingle());
             if (error) throw dbError(error);
             if (!data) throw notFound();
             return saved(data as { id: string; version: number; updated_at: string });
+        },
+
+        // what a page shows above its own content: the trip's title, the user's role and the version, without the
+        // plan itself (which can be hundreds of kilobytes)
+        async head(userId: string, id: string): Promise<TripHead> {
+            const { role, data: { data, error } } = await readAs(userId, id, () => trips().select("id, title, version, updated_at").eq("id", id).maybeSingle());
+            if (error) throw dbError(error);
+            if (!data) throw notFound();
+            const r = data as { id: string; title: string; version: number; updated_at: string };
+            return { role, id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at };
         },
 
         async create(userId: string, input: TripInput): Promise<SavedVersion> {
@@ -385,8 +408,7 @@ export function createStore(db: SupabaseClient) {
 
         // the owner's and every viewer's view of the trip's spending; only the owner adds to it
         async listExpenses(userId: string, tripId: string): Promise<Expense[]> {
-            await access(userId, tripId);
-            const { data, error } = await expenses().select(EXPENSE_FIELDS).eq("trip_id", tripId).order("spent_at", { ascending: true }).limit(MAX_EXPENSES_PER_TRIP);
+            const { data: { data, error } } = await readAs(userId, tripId, () => expenses().select(EXPENSE_FIELDS).eq("trip_id", tripId).order("spent_at", { ascending: true }).limit(MAX_EXPENSES_PER_TRIP));
             if (error) throw dbError(error);
             return withLinks(data as ExpenseRow[]);
         },
@@ -468,8 +490,7 @@ export function createStore(db: SupabaseClient) {
 
         // the trip's history, newest first: who added, changed or deleted what
         async listActivity(userId: string, tripId: string): Promise<ActivityEntry[]> {
-            await access(userId, tripId);
-            const { data, error } = await activity().select("id, actor, actor_name, action, summary, created_at").eq("trip_id", tripId).order("created_at", { ascending: false }).limit(MAX_ACTIVITY);
+            const { data: { data, error } } = await readAs(userId, tripId, () => activity().select("id, actor, actor_name, action, summary, created_at").eq("trip_id", tripId).order("created_at", { ascending: false }).limit(MAX_ACTIVITY));
             if (error) throw dbError(error);
             return (data as { id: string; actor: string | null; actor_name: string; action: Action; summary: string; created_at: string }[]).map((r) => ({
                 id: r.id,
@@ -485,13 +506,12 @@ export function createStore(db: SupabaseClient) {
 
         // everyone on the trip, oldest first. the owner is always one of them: added the first time the list is read
         async listPeople(user: { id: string; name?: string | null; email?: string | null }, tripId: string): Promise<Person[]> {
-            const role = await access(user.id, tripId);
             const read = async () => {
                 const { data, error } = await people().select("id, name, user_id").eq("trip_id", tripId).order("created_at", { ascending: true });
                 if (error) throw dbError(error);
                 return (data as { id: string; name: string; user_id: string | null }[]).map((r) => ({ id: r.id, name: r.name, userId: r.user_id }));
             };
-            const list = await read();
+            const { role, data: list } = await readAs(user.id, tripId, read);
             if (role !== "owner" || list.some((p) => p.userId === user.id)) return list;
             const { error } = await people().upsert({ trip_id: tripId, user_id: user.id, name: personName(user) }, { onConflict: "trip_id,user_id", ignoreDuplicates: true });
             if (error) throw dbError(error);
@@ -549,8 +569,9 @@ export function createStore(db: SupabaseClient) {
         },
 
         async listInvites(userId: string, tripId: string): Promise<Invite[]> {
-            await ownTrip(userId, tripId);
-            const { data, error } = await invites().select(INVITE_FIELDS).eq("trip_id", tripId).is("revoked_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false });
+            const { role, data: { data, error } } = await readAs(userId, tripId, () => invites().select(INVITE_FIELDS).eq("trip_id", tripId).is("revoked_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }));
+            // the owner's only: a member gets the same 404 as anyone else
+            if (role !== "owner") throw notFound();
             if (error) throw dbError(error);
             return (data as InviteRow[]).map(inviteOut);
         },
@@ -597,8 +618,7 @@ export function createStore(db: SupabaseClient) {
 
         // the trip's members with their email, for its owner and its members
         async listMembers(userId: string, tripId: string): Promise<Member[]> {
-            await access(userId, tripId);
-            const { data, error } = await members().select("user_id, role, created_at").eq("trip_id", tripId).order("created_at", { ascending: true });
+            const { data: { data, error } } = await readAs(userId, tripId, () => members().select("user_id, role, created_at").eq("trip_id", tripId).order("created_at", { ascending: true }));
             if (error) throw dbError(error);
             const rows = data as { user_id: string; role: "viewer"; created_at: string }[];
             const users = await Promise.all(rows.map((r) => db.auth.admin.getUserById(r.user_id).then(({ data: u }) => u.user)));

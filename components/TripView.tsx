@@ -37,7 +37,7 @@ export default function TripView({ id, initial }: Props) {
     const [focus, setFocus] = useState<Focus | null>(null);
     // the replan in progress, so it can be stopped before it spends more tokens
     const [running, setRunning] = useState<AbortController | null>(null);
-    const saved = useSavedTrips();
+    const saved = useSavedTrips({ list: false });
     const { open, isNewer } = saved;
     // set when the trip was changed somewhere else, e.g. by the user's agent, and reloaded here
     const [liveNote, setLiveNote] = useState<string | null>(null);

@@ -229,6 +229,7 @@ export async function sendPasswordReset(email: string) {
 export async function setPassword(password: string) {
     const { error } = await supabaseBrowser().auth.updateUser({ password });
     check(error);
+    await freshToken();
     recovering = false;
     recoveryListeners.forEach((f) => f(false));
 }
@@ -237,6 +238,15 @@ export async function setPassword(password: string) {
 export async function setName(name: string) {
     const { error } = await supabaseBrowser().auth.updateUser({ data: { name } });
     check(error);
+    await freshToken();
+}
+
+// a new access token after the account changed: the server remembers a checked token for a minute (lib/auth.ts),
+// so the next request must not carry the old one. a failed refresh only means the change shows a minute late
+async function freshToken() {
+    await supabaseBrowser()
+        .auth.refreshSession()
+        .catch(() => undefined);
 }
 
 // a new email for the signed-in user. supabase sends a confirmation link (to the new address, and to the old one

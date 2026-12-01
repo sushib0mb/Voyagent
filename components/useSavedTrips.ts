@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authedFetch, savingAvailable } from "@/lib/supabase/browser";
+import { authedFetch, ensureSession, savingAvailable } from "@/lib/supabase/browser";
 import type { SavedVersion, Trip, TripSummary } from "@/lib/store";
 import type { Draft, Evaluation, Intake, Registry } from "@/lib/types";
 
@@ -38,7 +38,8 @@ async function readJson<T>(res: Response): Promise<T> {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function useSavedTrips() {
+// list: whether this page shows the list of saved trips. only then is it loaded, and reloaded after each save
+export function useSavedTrips({ list = true }: { list?: boolean } = {}) {
     const [trips, setTrips] = useState<TripSummary[]>([]);
     // trips other people shared with this user (view only)
     const [shared, setShared] = useState<TripSummary[]>([]);
@@ -50,15 +51,24 @@ export function useSavedTrips() {
     const queue = useRef<Promise<void>>(Promise.resolve());
 
     const refresh = useCallback(async () => {
+        if (!list) return;
         const { trips, shared } = await readJson<{ trips: TripSummary[]; shared?: TripSummary[] }>(await authedFetch("/api/trips"));
         setTrips(trips);
         setShared(shared ?? []);
-    }, []);
+    }, [list]);
 
     // sign in (anonymously the first time) and load the list once
     useEffect(() => {
         if (!savingAvailable) return;
         let live = true;
+        if (!list) {
+            ensureSession()
+                .catch((e: unknown) => live && setStatus({ kind: "error", message: message(e) }))
+                .finally(() => live && setLoaded(true));
+            return () => {
+                live = false;
+            };
+        }
         authedFetch("/api/trips")
             .then((res) => readJson<{ trips: TripSummary[]; shared?: TripSummary[] }>(res))
             .then(({ trips, shared }) => {
@@ -71,7 +81,7 @@ export function useSavedTrips() {
         return () => {
             live = false;
         };
-    }, []);
+    }, [list]);
 
     // saves the plan as the current trip: the first save creates it, later ones update it. resolves to the saved
     // version, or null when saving is off or failed (the status says why)

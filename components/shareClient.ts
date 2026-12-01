@@ -1,4 +1,4 @@
-import type { Invite, Member } from "@/lib/store";
+import type { Invite, Member, TripHead } from "@/lib/store";
 import type { Person } from "@/lib/settle";
 import { authedFetch } from "@/lib/supabase/browser";
 import { readJson } from "./planClient";
@@ -11,6 +11,9 @@ const send = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 async function done(res: Response) {
     if (!res.ok) await readJson(res);
 }
+
+// the trip's title and the user's role on it, without the plan
+export const tripHead = async (tripId: string) => readJson<TripHead>(await authedFetch(`${trip(tripId)}?only=head`));
 
 export const listPeople = async (tripId: string) => readJson<Person[]>(await authedFetch(`${trip(tripId)}/people`));
 export const addPerson = async (tripId: string, name: string) => readJson<Person>(await authedFetch(`${trip(tripId)}/people`, send("POST", { name })));

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Limiter } from "./limits";
@@ -27,16 +28,63 @@ export interface User {
     name?: string | null;
 }
 
+// tokens supabase accepted recently, so a page's burst of requests asks supabase once instead of every time.
+// an entry lasts at most CHECKED_MS and never past the token's own expiry, so a signed-out session keeps working
+// for at most a minute. the browser gets a new token after changing its name or password, so those never go stale.
+// kept per server process, like the rate limits
+export const CHECKED_MS = 60_000;
+
+export function createUserCache(ttlMs = CHECKED_MS, max = 5000, now = () => Date.now()) {
+    const entries = new Map<string, { user: User; until: number }>();
+    const key = (token: string) => createHash("sha256").update(token).digest("hex");
+    return {
+        get(token: string): User | null {
+            const k = key(token);
+            const hit = entries.get(k);
+            if (!hit) return null;
+            if (hit.until > now()) return hit.user;
+            entries.delete(k);
+            return null;
+        },
+        set(token: string, user: User) {
+            const until = Math.min(now() + ttlMs, expiryOf(token) ?? Infinity);
+            if (until <= now()) return;
+            // oldest first: a map keeps insertion order
+            if (entries.size >= max) entries.delete(entries.keys().next().value as string);
+            entries.set(key(token), { user, until });
+        },
+    };
+}
+
+// when a jwt says it expires, read without checking its signature: only used for a token supabase already accepted
+function expiryOf(token: string): number | null {
+    try {
+        const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const { exp } = JSON.parse(Buffer.from(part, "base64").toString("utf8")) as { exp?: unknown };
+        return typeof exp === "number" ? exp * 1000 : null;
+    } catch {
+        return null;
+    }
+}
+
+const checked = createUserCache();
+
 // the signed-in user behind a request's bearer token, checked with supabase; anything else is a 401
 export async function requireUser(req: Request, db: () => SupabaseClient = supabaseAdmin): Promise<User> {
     const match = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i);
     if (!match) throw new ApiError(401, "sign in first");
     // without supabase there is no way to tell who is asking, so nothing is allowed through
     if (db === supabaseAdmin && !supabaseConfigured()) throw new ApiError(503, "accounts are not set up on this server (Supabase is not configured)");
+    // only the real supabase client is cached: tests pass their own
+    const cache = db === supabaseAdmin ? checked : null;
+    const known = cache?.get(match[1]);
+    if (known) return known;
     const { data, error } = await db().auth.getUser(match[1]);
     if (error || !data.user) throw new ApiError(401, "your session expired or is not valid; reload the page");
     const name = data.user.user_metadata?.name ?? data.user.user_metadata?.full_name;
-    return { id: data.user.id, email: data.user.email ?? null, anonymous: !!data.user.is_anonymous, name: typeof name === "string" && name.trim() ? name.trim() : null };
+    const user = { id: data.user.id, email: data.user.email ?? null, anonymous: !!data.user.is_anonymous, name: typeof name === "string" && name.trim() ? name.trim() : null };
+    cache?.set(match[1], user);
+    return user;
 }
 
 // a signed-in user holding one of the limiter's slots, counted per user, so people behind one address do not

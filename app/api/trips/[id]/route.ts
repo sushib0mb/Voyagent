@@ -3,7 +3,7 @@ import { tripLimiter } from "@/lib/limits";
 import { MAX_TRIP_BYTES, TripUpdateSchema, tripStore } from "@/lib/store";
 
 // one saved trip of the signed-in user: GET loads it (?only=version: just its version, for a page checking for
-// changes made elsewhere), PUT saves over the version the client last saw (409 if
+// changes made elsewhere; ?only=head: its title and the user's role, without the plan), PUT saves over the version the client last saw (409 if
 // it changed since), DELETE removes it. someone else's trip answers 404, the same as a missing one
 
 export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
@@ -11,7 +11,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
         return await withUser(tripLimiter, req, async (user) => {
             const { id } = await ctx.params;
             const store = tripStore();
-            if (new URL(req.url).searchParams.get("only") === "version") return Response.json(await store.version(user.id, id));
+            const only = new URL(req.url).searchParams.get("only");
+            if (only === "version") return Response.json(await store.version(user.id, id));
+            if (only === "head") return Response.json(await store.head(user.id, id));
             return Response.json(await store.get(user.id, id));
         });
     } catch (e) {

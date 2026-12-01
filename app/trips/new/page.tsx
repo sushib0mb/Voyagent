@@ -14,7 +14,7 @@ import type { Intake } from "@/lib/types";
 // when saving is off on this server, the plan is shown here instead, unsaved
 export default function NewTripPage() {
     const router = useRouter();
-    const saved = useSavedTrips();
+    const saved = useSavedTrips({ list: false });
     const [intake, setIntake] = useState<Intake>(DEFAULT_INTAKE);
     const [log, setLog] = useState<string[]>([]);
     const [running, setRunning] = useState<AbortController | null>(null);

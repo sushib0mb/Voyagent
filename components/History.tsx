@@ -6,6 +6,7 @@ import { useAccount } from "@/components/useAccount";
 import type { Action, ActivityEntry } from "@/lib/store";
 import { authedFetch, savingAvailable } from "@/lib/supabase/browser";
 import { readJson } from "./planClient";
+import { remember, remembered } from "./tabCache";
 
 // the trip's history, newest first, grouped by day: who added, changed or deleted expenses, and who joined, left or
 // was added. everyone on the trip sees the same list
@@ -30,7 +31,7 @@ const timeOf = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-di
 
 export default function History({ id }: { id: string }) {
     const [account] = useAccount();
-    const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
+    const [entries, setEntries] = useState<ActivityEntry[] | null>(() => remembered<ActivityEntry[]>(`history:${id}`) ?? null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -38,7 +39,10 @@ export default function History({ id }: { id: string }) {
         let live = true;
         authedFetch(`/api/trips/${encodeURIComponent(id)}/history`)
             .then((res) => readJson<ActivityEntry[]>(res))
-            .then((list) => live && setEntries(list))
+            .then((list) => {
+                remember(`history:${id}`, list);
+                if (live) setEntries(list);
+            })
             .catch((e: unknown) => live && setError(failureText(e).replace(/^error: /, "")));
         return () => {
             live = false;
