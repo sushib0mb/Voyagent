@@ -18,8 +18,8 @@ export function NavBar({ path }: { path: string }) {
             </nav>
         );
     const links = [
-        { href: "/trips", label: "My trips", on: path === "/trips" || (path.startsWith("/trips/") && path !== "/trips/new") },
-        { href: "/trips/new", label: "New trip", on: path === "/trips/new" },
+        // a new trip is started from My trips (or the landing), so the form counts as part of it
+        { href: "/trips", label: "My trips", on: path === "/trips" || path.startsWith("/trips/") },
         ...(process.env.NODE_ENV === "development" ? [{ href: "/dev", label: "Dev", on: path === "/dev" }] : []),
     ];
     return (

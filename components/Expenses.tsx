@@ -324,138 +324,145 @@ export default function Expenses({ id }: { id: string }) {
         <div className="expenses">
             {money.phase === "after" && <Recap money={money} expenses={expenses} />}
 
-            <div className="expenses-top">
-                <div className="expenses-figures">
-                    <Figure label="Spent" value={fmt(money.spentBudget, currency)} />
-                    <div className="figure">
-                        <span className="figure-label">Budget</span>
-                        <span className="figure-value">
-                            {owner ? <BudgetEditor value={money.budget} currency={currency} disabled={!!busy} onSave={saveBudget} /> : fmt(money.budget, currency)}
-                        </span>
-                    </div>
-                    {money.phase !== "after" && <Figure label={money.phase === "before" ? "Plan comes to" : "Heading for"} value={fmt(money.projected, currency)} bad={money.over > 0} />}
-                    {!people?.length && travelers > 1 && <Figure label="One person's share" value={fmt(money.share, currency)} />}
-                </div>
-                <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
-                    {form?.at === "top" ? "Close" : "+ Add expense"}
-                </button>
-            </div>
-
-            <Unfold open={form?.at === "top"}>
-                <section className="expenses-add" aria-label="add an expense">
-                    <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
-                </section>
-            </Unfold>
-
-            {busy && <p className="muted expenses-status">{busy}</p>}
-            {error && <p className="alert expenses-status">{error}</p>}
-            {note && (
-                <p role="status" className="expenses-note">
-                    {note}
-                </p>
-            )}
-
-            {fit && owner && (
-                <section className={`expenses-fit${fitOpen ? " is-open" : ""}`} aria-label="stay within the budget">
-                    <button type="button" className="expenses-fit-head" aria-expanded={fitOpen} onClick={() => setFitOpen((o) => !o)}>
-                        <span className="day-chevron" aria-hidden>
-                            ▸
-                        </span>
-                        <b>Heading {fmt(money.over, currency)} over budget.</b>
-                        <span className="muted">{fit.options.length ? (fitOpen ? "Hide" : "See what to leave out") : "No paid sights left to cut"}</span>
-                    </button>
-                    {fit.options.length > 0 && (
-                        <Unfold open={fitOpen}>
-                            <div className="expenses-fit-body">
-                                <p>
-                                    {fit.suggested.length
-                                        ? `From ${dayLabel(fit.from)} on. The optional sights that cover it are ticked; must-sees are yours to decide.`
-                                        : `Every paid sight from ${dayLabel(fit.from)} on is a must-see; tick any you can do without.`}
-                                </p>
-                                <ul className="expenses-options">
-                                    {fit.options.map((o) => (
-                                        <li key={o.placeId}>
-                                            <label>
-                                                <input type="checkbox" checked={chosen.has(o.placeId)} onChange={() => togglePick(o.placeId)} disabled={!!busy} /> {o.name}{" "}
-                                                <span className="muted">
-                                                    {dayLabel(o.date)}, {fmt(o.cost, currency)}
-                                                    {o.must ? ", must-see" : ""}
-                                                </span>
-                                            </label>
-                                        </li>
-                                    ))}
-                                </ul>
-                                <div className="expenses-fit-foot">
-                                    <button type="button" className="btn-primary" disabled={!!busy || chosen.size === 0} onClick={replan}>
-                                        Re-plan the rest of the trip
-                                    </button>
-                                    <span>
-                                        Saves <b>{fmt(chosenSaves, currency)}</b>
-                                        {chosenSaves >= money.over ? ", enough." : `; still ${fmt(money.over - chosenSaves, currency)} over.`}
-                                    </span>
-                                </div>
-                                <p className="muted">Free: the days are arranged again with real transit times, no AI. Days already past stay as they are. Or change the budget above.</p>
+            {/* the working side on the left: what was spent, adding to it, the days; the summaries on the right */}
+            <div className="trip-columns">
+                <div className="trip-col-main">
+                    <div className="expenses-top">
+                        <div className="expenses-figures">
+                            <Figure label="Spent" value={fmt(money.spentBudget, currency)} />
+                            <div className="figure">
+                                <span className="figure-label">Budget</span>
+                                <span className="figure-value">
+                                    {owner ? <BudgetEditor value={money.budget} currency={currency} disabled={!!busy} onSave={saveBudget} /> : fmt(money.budget, currency)}
+                                </span>
                             </div>
-                        </Unfold>
-                    )}
-                </section>
-            )}
+                            {money.phase !== "after" && <Figure label={money.phase === "before" ? "Plan comes to" : "Heading for"} value={fmt(money.projected, currency)} bad={money.over > 0} />}
+                            {!people?.length && travelers > 1 && <Figure label="One person's share" value={fmt(money.share, currency)} />}
+                        </div>
+                        <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
+                            {form?.at === "top" ? "Close" : "+ Add expense"}
+                        </button>
+                    </div>
 
-            <section aria-label="spending by day">
-                <h2>By day</h2>
-                <table className="expenses-table expenses-days">
-                    <thead>
-                        <tr>
-                            <th>Day</th>
-                            <th className="num">Planned</th>
-                            <th className="num">Spent</th>
-                            <th className="num">
-                                <span className="visually-hidden">expenses</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    {money.days.map((d) =>
-                        dayRow(
-                            d.date,
-                            dayLabel(d.date),
-                            d.planned,
-                            d.spent + byDay(d.date).filter((e) => e.category === "lodging" && e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
-                            byDay(d.date).length,
-                            // lodging is shown in the day's spending but only the budgeted part is held to the plan
-                            d.spent > d.planned,
-                        ),
-                    )}
-                    {(undated.length > 0 || openDays.has(NO_DAY)) &&
-                        dayRow(
-                            NO_DAY,
-                            "No day",
-                            null,
-                            undated.filter((e) => e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
-                            undated.length,
-                            false,
-                        )}
-                </table>
-            </section>
+                    <Unfold open={form?.at === "top"}>
+                        <section className="expenses-add" aria-label="add an expense">
+                            <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
+                        </section>
+                    </Unfold>
 
-            {settlement && <SettleUp settlement={settlement} people={people!} currency={currency} final={money.phase === "after"} />}
-            {people && people.length === 1 && owner && (
-                <p className="muted">
-                    Travelling with others? Add them on the <Link href={`/trips/${id}/people`}>People</Link> tab to split expenses and see who owes whom.
-                </p>
-            )}
-
-            <section aria-label="spending by category">
-                <h2>By category</h2>
-                <div className="expenses-categories">
-                    {money.spentBudget + money.spent.lodging > 0 ? (
-                        <CategoryPie values={money.spent} currency={currency} labels={LABELS} title="Spent so far" />
-                    ) : (
-                        <CategoryPie values={money.planned} currency={currency} labels={LABELS} title="Planned (nothing spent yet)" />
+                    {busy && <p className="muted expenses-status">{busy}</p>}
+                    {error && <p className="alert expenses-status">{error}</p>}
+                    {note && (
+                        <p role="status" className="expenses-note">
+                            {note}
+                        </p>
                     )}
-                    <CategoryTable money={money} />
+
+                    {fit && owner && (
+                        <section className={`expenses-fit${fitOpen ? " is-open" : ""}`} aria-label="stay within the budget">
+                            <button type="button" className="expenses-fit-head" aria-expanded={fitOpen} onClick={() => setFitOpen((o) => !o)}>
+                                <span className="day-chevron" aria-hidden>
+                                    ▸
+                                </span>
+                                <b>Heading {fmt(money.over, currency)} over budget.</b>
+                                <span className="muted">{fit.options.length ? (fitOpen ? "Hide" : "See what to leave out") : "No paid sights left to cut"}</span>
+                            </button>
+                            {fit.options.length > 0 && (
+                                <Unfold open={fitOpen}>
+                                    <div className="expenses-fit-body">
+                                        <p>
+                                            {fit.suggested.length
+                                                ? `From ${dayLabel(fit.from)} on. The optional sights that cover it are ticked; must-sees are yours to decide.`
+                                                : `Every paid sight from ${dayLabel(fit.from)} on is a must-see; tick any you can do without.`}
+                                        </p>
+                                        <ul className="expenses-options">
+                                            {fit.options.map((o) => (
+                                                <li key={o.placeId}>
+                                                    <label>
+                                                        <input type="checkbox" checked={chosen.has(o.placeId)} onChange={() => togglePick(o.placeId)} disabled={!!busy} /> {o.name}{" "}
+                                                        <span className="muted">
+                                                            {dayLabel(o.date)}, {fmt(o.cost, currency)}
+                                                            {o.must ? ", must-see" : ""}
+                                                        </span>
+                                                    </label>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <div className="expenses-fit-foot">
+                                            <button type="button" className="btn-primary" disabled={!!busy || chosen.size === 0} onClick={replan}>
+                                                Re-plan the rest of the trip
+                                            </button>
+                                            <span>
+                                                Saves <b>{fmt(chosenSaves, currency)}</b>
+                                                {chosenSaves >= money.over ? ", enough." : `; still ${fmt(money.over - chosenSaves, currency)} over.`}
+                                            </span>
+                                        </div>
+                                        <p className="muted">Free: the days are arranged again with real transit times, no AI. Days already past stay as they are. Or change the budget above.</p>
+                                    </div>
+                                </Unfold>
+                            )}
+                        </section>
+                    )}
+
+                    <section aria-label="spending by day">
+                        <h2>By day</h2>
+                        <table className="expenses-table expenses-days">
+                            <thead>
+                                <tr>
+                                    <th>Day</th>
+                                    <th className="num">Planned</th>
+                                    <th className="num">Spent</th>
+                                    <th className="num">
+                                        <span className="visually-hidden">expenses</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            {money.days.map((d) =>
+                                dayRow(
+                                    d.date,
+                                    dayLabel(d.date),
+                                    d.planned,
+                                    d.spent + byDay(d.date).filter((e) => e.category === "lodging" && e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
+                                    byDay(d.date).length,
+                                    // lodging is shown in the day's spending but only the budgeted part is held to the plan
+                                    d.spent > d.planned,
+                                ),
+                            )}
+                            {(undated.length > 0 || openDays.has(NO_DAY)) &&
+                                dayRow(
+                                    NO_DAY,
+                                    "No day",
+                                    null,
+                                    undated.filter((e) => e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
+                                    undated.length,
+                                    false,
+                                )}
+                        </table>
+                    </section>
+
+                    {people && people.length === 1 && owner && (
+                        <p className="muted">
+                            Travelling with others? Add them on the <Link href={`/trips/${id}/people`}>People</Link> tab to split expenses and see who owes whom.
+                        </p>
+                    )}
                 </div>
-                <Footnotes money={money} />
-            </section>
+                <div className="trip-col-side">
+                    {settlement && <SettleUp settlement={settlement} people={people!} currency={currency} final={money.phase === "after"} />}
+
+                    <section aria-label="spending by category">
+                        <h2>By category</h2>
+                        <div className="expenses-categories">
+                            {money.spentBudget + money.spent.lodging > 0 ? (
+                                <CategoryPie values={money.spent} currency={currency} labels={LABELS} title="Spent so far" />
+                            ) : (
+                                <CategoryPie values={money.planned} currency={currency} labels={LABELS} title="Planned (nothing spent yet)" />
+                            )}
+                            <CategoryTable money={money} />
+                        </div>
+                        <Footnotes money={money} />
+                    </section>
+                </div>
+            </div>
         </div>
     );
 }

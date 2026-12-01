@@ -2888,10 +2888,11 @@ a.btn-primary {
     display: grid;
     gap: 22px;
     margin-top: 16px;
-    max-width: 920px;
 }
 
-.expenses > section {
+.expenses > section,
+.expenses .trip-col-main > section,
+.expenses .trip-col-side > section {
     display: grid;
     gap: 10px;
 }
@@ -3546,7 +3547,6 @@ button.link:not(:disabled):active,
     display: grid;
     gap: 8px;
     margin-top: 16px;
-    max-width: 760px;
 }
 
 .people-section {
@@ -3779,11 +3779,12 @@ button.link:not(:disabled):active,
 }
 
 /* ---- a trip's history ---- */
+/* one timeline reads best as one column, a little wider than a paragraph */
 .history {
     display: grid;
     gap: 18px;
     margin-top: 16px;
-    max-width: 760px;
+    max-width: 900px;
 }
 
 .history-day h2 {
@@ -3981,4 +3982,40 @@ button.link:not(:disabled):active,
 .trip-missing {
     max-width: 52ch;
     padding: 48px 0;
+}
+
+/* ---- a trip tab in two columns: the work on the left, what sums it up on the right, like the plan's days and map.
+   below 900px the right column goes under the left ---- */
+.trip-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+    gap: 22px 48px;
+    align-items: start;
+}
+
+.trip-col-main,
+.trip-col-side {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+}
+
+.expenses .trip-col-main,
+.expenses .trip-col-side {
+    gap: 22px;
+}
+
+/* the chart over its table in the narrower column */
+.trip-col-side .expenses-categories {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.trip-col-side .category-pie {
+    max-width: 300px;
+}
+
+@media (max-width: 900px) {
+    .trip-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

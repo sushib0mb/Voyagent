@@ -141,157 +141,163 @@ export default function People({ id }: { id: string }) {
 
     return (
         <div className="people">
-            <section className="people-section" aria-label="people on this trip">
-                <div className="people-head">
-                    <h2>People on this trip</h2>
-                    <p className="muted">Expenses are paid by and shared between these people. Anyone can be on the list; they don&apos;t need an account.</p>
-                </div>
-                <ul className="people-list">
-                    {people.map((p) => (
-                        <li key={p.id} className="people-row">
-                            {renaming?.id === p.id ? (
-                                <form className="people-rename" onSubmit={saveName}>
-                                    <input className="input" value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ id: p.id, name: e.target.value })} aria-label="name" autoFocus />
-                                    <button type="submit" className="link" disabled={busy}>
-                                        save
-                                    </button>
-                                    <button type="button" className="link" onClick={() => setRenaming(null)}>
-                                        cancel
-                                    </button>
-                                </form>
-                            ) : (
-                                <span className="people-name">
-                                    <span className="people-avatar" aria-hidden>
-                                        {p.name.slice(0, 1).toUpperCase()}
-                                    </span>
-                                    {p.name}
-                                    {p.userId && p.userId === me && <span className="muted"> (you)</span>}
-                                    {p.userId && <span className="people-tag">{members.some((m) => m.userId === p.userId) ? "member" : "owner"}</span>}
-                                </span>
-                            )}
-                            {owner && renaming?.id !== p.id && (
-                                <span className="people-actions">
-                                    <button type="button" className="link" disabled={busy} onClick={() => setRenaming({ id: p.id, name: p.name })}>
-                                        rename
-                                    </button>
-                                    {!p.userId && (
-                                        <button
-                                            type="button"
-                                            className="remove"
-                                            disabled={busy}
-                                            onClick={() =>
-                                                run(async () => {
-                                                    await removePerson(id, p.id);
-                                                    setPeople((list) => (list ?? []).filter((x) => x.id !== p.id));
-                                                })
-                                            }
-                                        >
-                                            remove
-                                        </button>
-                                    )}
-                                </span>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-                {owner && (
-                    <form className="people-add" onSubmit={add}>
-                        <input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Add someone by name, e.g. Sam" aria-label="name of someone on the trip" />
-                        <button type="submit" className="btn-primary" disabled={busy || !name.trim()}>
-                            Add
-                        </button>
-                    </form>
-                )}
-            </section>
-
-            {owner && (
-                <section className="people-section" aria-label="share this trip">
-                    <div className="people-head">
-                        <h2>Share {title ? `"${title}"` : "this trip"}</h2>
-                        <p className="muted">Anyone with an account who opens a link joins the trip: they see the plan and who owes whom, and can add, change and delete expenses (the History tab shows who did what). Only you change the plan. Links work for 14 days.</p>
-                    </div>
-                    {isGuest && <p className="alert">You are a guest. Save your account on the Profile page first, so the trip stays yours when others join.</p>}
-                    <div>
-                        <button type="button" className="btn-primary" disabled={busy} onClick={makeLink}>
-                            Create an invite link
-                        </button>
-                    </div>
-                    <Unfold open={!!fresh}>
-                        {fresh && (
-                            <div className="invite-fresh">
-                                <input className="input" readOnly value={fresh.link} aria-label="invite link" onFocus={(e) => e.target.select()} />
-                                <button type="button" className="btn-primary" onClick={() => copy(fresh.link)}>
-                                    {copied ? "Copied" : "Copy"}
-                                </button>
-                                <p className="muted">This is the only time the link is shown. Send it to the people you&apos;re travelling with.</p>
-                            </div>
-                        )}
-                    </Unfold>
-                    {invites.length > 0 && (
+            {/* who is on the trip on the left; sharing it and who joined on the right */}
+            <div className="trip-columns">
+                <div className="trip-col-main">
+                    <section className="people-section" aria-label="people on this trip">
+                        <div className="people-head">
+                            <h2>People on this trip</h2>
+                            <p className="muted">Expenses are paid by and shared between these people. Anyone can be on the list; they don&apos;t need an account.</p>
+                        </div>
                         <ul className="people-list">
-                            {invites.map((inv) => (
-                                <li key={inv.id} className="people-row">
-                                    <span>
-                                        Link made {new Date(inv.createdAt).toLocaleDateString()} <span className="muted">· works until {new Date(inv.expiresAt).toLocaleDateString()}</span>
-                                    </span>
-                                    <button
-                                        type="button"
-                                        className="remove"
-                                        disabled={busy}
-                                        onClick={() =>
-                                            run(async () => {
-                                                await revokeInvite(id, inv.id);
-                                                setInvites((list) => list.filter((x) => x.id !== inv.id));
-                                                if (fresh?.id === inv.id) setFresh(null);
-                                            })
-                                        }
-                                    >
-                                        turn off
-                                    </button>
+                            {people.map((p) => (
+                                <li key={p.id} className="people-row">
+                                    {renaming?.id === p.id ? (
+                                        <form className="people-rename" onSubmit={saveName}>
+                                            <input className="input" value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ id: p.id, name: e.target.value })} aria-label="name" autoFocus />
+                                            <button type="submit" className="link" disabled={busy}>
+                                                save
+                                            </button>
+                                            <button type="button" className="link" onClick={() => setRenaming(null)}>
+                                                cancel
+                                            </button>
+                                        </form>
+                                    ) : (
+                                        <span className="people-name">
+                                            <span className="people-avatar" aria-hidden>
+                                                {p.name.slice(0, 1).toUpperCase()}
+                                            </span>
+                                            {p.name}
+                                            {p.userId && p.userId === me && <span className="muted"> (you)</span>}
+                                            {p.userId && <span className="people-tag">{members.some((m) => m.userId === p.userId) ? "member" : "owner"}</span>}
+                                        </span>
+                                    )}
+                                    {owner && renaming?.id !== p.id && (
+                                        <span className="people-actions">
+                                            <button type="button" className="link" disabled={busy} onClick={() => setRenaming({ id: p.id, name: p.name })}>
+                                                rename
+                                            </button>
+                                            {!p.userId && (
+                                                <button
+                                                    type="button"
+                                                    className="remove"
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        run(async () => {
+                                                            await removePerson(id, p.id);
+                                                            setPeople((list) => (list ?? []).filter((x) => x.id !== p.id));
+                                                        })
+                                                    }
+                                                >
+                                                    remove
+                                                </button>
+                                            )}
+                                        </span>
+                                    )}
                                 </li>
                             ))}
                         </ul>
-                    )}
-                </section>
-            )}
-
-            <section className="people-section" aria-label="shared with">
-                <div className="people-head">
-                    <h2>Shared with</h2>
-                    {members.length === 0 && <p className="muted">{owner ? "Nobody yet. Create an invite link above." : "Only you."}</p>}
+                        {owner && (
+                            <form className="people-add" onSubmit={add}>
+                                <input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Add someone by name, e.g. Sam" aria-label="name of someone on the trip" />
+                                <button type="submit" className="btn-primary" disabled={busy || !name.trim()}>
+                                    Add
+                                </button>
+                            </form>
+                        )}
+                    </section>
                 </div>
-                {members.length > 0 && (
-                    <ul className="people-list">
-                        {members.map((m) => (
-                            <li key={m.userId} className="people-row">
-                                <span className="people-name">
-                                    {m.name ?? m.email ?? "someone"}
-                                    {m.email && m.name && <span className="muted"> · {m.email}</span>}
-                                    {m.userId === me && <span className="muted"> (you)</span>}
-                                </span>
-                                {(owner || m.userId === me) && (
-                                    <button
-                                        type="button"
-                                        className="remove"
-                                        disabled={busy}
-                                        onClick={() => {
-                                            if (m.userId === me && !window.confirm("Leave this trip? You will need a new invite link to see it again.")) return;
-                                            void run(async () => {
-                                                await removeMember(id, m.userId);
-                                                setMembers((list) => list.filter((x) => x.userId !== m.userId));
-                                                setPeople((list) => (list ?? []).map((p) => (p.userId === m.userId ? { ...p, userId: null } : p)));
-                                                if (m.userId === me) setLeft(true);
-                                            });
-                                        }}
-                                    >
-                                        {m.userId === me ? "leave this trip" : "remove"}
-                                    </button>
+                <div className="trip-col-side">
+                    {owner && (
+                        <section className="people-section" aria-label="share this trip">
+                            <div className="people-head">
+                                <h2>Share {title ? `"${title}"` : "this trip"}</h2>
+                                <p className="muted">Anyone with an account who opens a link joins the trip: they see the plan and who owes whom, and can add, change and delete expenses (the History tab shows who did what). Only you change the plan. Links work for 14 days.</p>
+                            </div>
+                            {isGuest && <p className="alert">You are a guest. Save your account on the Profile page first, so the trip stays yours when others join.</p>}
+                            <div>
+                                <button type="button" className="btn-primary" disabled={busy} onClick={makeLink}>
+                                    Create an invite link
+                                </button>
+                            </div>
+                            <Unfold open={!!fresh}>
+                                {fresh && (
+                                    <div className="invite-fresh">
+                                        <input className="input" readOnly value={fresh.link} aria-label="invite link" onFocus={(e) => e.target.select()} />
+                                        <button type="button" className="btn-primary" onClick={() => copy(fresh.link)}>
+                                            {copied ? "Copied" : "Copy"}
+                                        </button>
+                                        <p className="muted">This is the only time the link is shown. Send it to the people you&apos;re travelling with.</p>
+                                    </div>
                                 )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </section>
+                            </Unfold>
+                            {invites.length > 0 && (
+                                <ul className="people-list">
+                                    {invites.map((inv) => (
+                                        <li key={inv.id} className="people-row">
+                                            <span>
+                                                Link made {new Date(inv.createdAt).toLocaleDateString()} <span className="muted">· works until {new Date(inv.expiresAt).toLocaleDateString()}</span>
+                                            </span>
+                                            <button
+                                                type="button"
+                                                className="remove"
+                                                disabled={busy}
+                                                onClick={() =>
+                                                    run(async () => {
+                                                        await revokeInvite(id, inv.id);
+                                                        setInvites((list) => list.filter((x) => x.id !== inv.id));
+                                                        if (fresh?.id === inv.id) setFresh(null);
+                                                    })
+                                                }
+                                            >
+                                                turn off
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    )}
+
+                    <section className="people-section" aria-label="shared with">
+                        <div className="people-head">
+                            <h2>Shared with</h2>
+                            {members.length === 0 && <p className="muted">{owner ? "Nobody yet. Create an invite link above." : "Only you."}</p>}
+                        </div>
+                        {members.length > 0 && (
+                            <ul className="people-list">
+                                {members.map((m) => (
+                                    <li key={m.userId} className="people-row">
+                                        <span className="people-name">
+                                            {m.name ?? m.email ?? "someone"}
+                                            {m.email && m.name && <span className="muted"> · {m.email}</span>}
+                                            {m.userId === me && <span className="muted"> (you)</span>}
+                                        </span>
+                                        {(owner || m.userId === me) && (
+                                            <button
+                                                type="button"
+                                                className="remove"
+                                                disabled={busy}
+                                                onClick={() => {
+                                                    if (m.userId === me && !window.confirm("Leave this trip? You will need a new invite link to see it again.")) return;
+                                                    void run(async () => {
+                                                        await removeMember(id, m.userId);
+                                                        setMembers((list) => list.filter((x) => x.userId !== m.userId));
+                                                        setPeople((list) => (list ?? []).map((p) => (p.userId === m.userId ? { ...p, userId: null } : p)));
+                                                        if (m.userId === me) setLeft(true);
+                                                    });
+                                                }}
+                                            >
+                                                {m.userId === me ? "leave this trip" : "remove"}
+                                            </button>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                </div>
+            </div>
             {error && <p className="alert">{error}</p>}
         </div>
     );
