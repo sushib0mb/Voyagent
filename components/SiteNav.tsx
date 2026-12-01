@@ -11,12 +11,11 @@ export function NavBar({ path }: { path: string }) {
     const links = [
         { href: "/trips", label: "My trips", on: path === "/trips" || (path.startsWith("/trips/") && path !== "/trips/new") },
         { href: "/trips/new", label: "New trip", on: path === "/trips/new" },
-        { href: "/try", label: "Try a sample", on: path === "/try" },
-        { href: "/connect", label: "Connect agent", on: path === "/connect" },
         ...(process.env.NODE_ENV === "development" ? [{ href: "/dev", label: "Dev", on: path === "/dev" }] : []),
     ];
     return (
-        <nav className="site-nav" aria-label="main">
+        // on the landing the bar floats over the photo instead of sitting above it
+        <nav className={`site-nav${path === "/" ? " site-nav--over" : ""}`} aria-label="main">
             {/* the mark alone; the name itself is set on the landing page */}
             <Link href="/" className="wordmark" aria-label="Voyagent home">
                 <Logo className="wordmark-mark" />

@@ -87,15 +87,31 @@ export default function TripsPage() {
             ) : (
                 <>
                     {(saved.status.kind === "error" || error) && <p className="alert">{error ?? statusText(saved.status)}</p>}
-                    {saved.trips.length === 0 ? (
+                    {!saved.loaded ? (
+                        // placeholder postcards in the shape of the real ones, shimmering until the list arrives
+                        <div role="status" aria-live="polite">
+                            <span className="visually-hidden">Loading your trips…</span>
+                            <ul className="trip-cards" aria-hidden="true">
+                                {[0, 1, 2].map((i) => (
+                                    <li key={i} className="trip-card trip-card--loading">
+                                        <div className="trip-card-photo" />
+                                        <div className="trip-card-body">
+                                            <span className="skeleton skeleton--title" />
+                                            <span className="skeleton skeleton--line" />
+                                            <span className="skeleton skeleton--short" />
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : saved.trips.length === 0 ? (
                         <div className="my-trips-empty">
                             <h2>No trips yet.</h2>
-                            <p>Plan one from your dates and flights, or open a sample that has already been checked.</p>
+                            <p>Plan one from a city and your dates. It takes a few minutes, and every leg is checked before you see it.</p>
                             <p className="my-trips-empty-actions">
                                 <Link href="/trips/new" className="btn-primary">
                                     Start a trip
                                 </Link>
-                                <Link href="/try">Try a sample trip</Link>
                             </p>
                         </div>
                     ) : (

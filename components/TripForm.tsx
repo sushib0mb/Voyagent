@@ -80,6 +80,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
         intake.arrivalAirport || intake.departureAirport
             ? [intake.arrivalAirport && `land ${intake.arrivalAirport} ${intake.arrivalTime}`, intake.departureAirport && `leave ${intake.departureAirport} ${intake.departureTime}`].filter(Boolean).join("  ·  ")
             : null;
+    const hasFlights = !!(intake.arrivalAirport || intake.arrivalTime || intake.departureAirport || intake.departureTime);
 
     return (
         <form
@@ -121,7 +122,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             <details className="form-group form-fold">
                 <summary>
                     <span className="form-fold-title">Flights</span>
-                    <span className="form-fold-note">{flights ?? "Optional. Add them and the first and last day are planned around them."}</span>
+                    <span className="form-fold-note">{flights ?? "None. Optional: add them and the first and last day are planned around them."}</span>
                     <svg className="form-fold-chevron" viewBox="0 0 12 12" aria-hidden="true">
                         <path d="M2.5 4.5L6 8l3.5-3.5" />
                     </svg>
@@ -140,6 +141,14 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                         <Field label="takeoff">
                             <input className="input" type="time" value={intake.departureTime} onChange={(e) => set("departureTime", e.target.value)} />
                         </Field>
+                    </div>
+                    <div className="form-fold-foot">
+                        <span className="field-hint">Leave these empty if you are not flying, or fill in just one way. An airport needs its time to be planned around.</span>
+                        {hasFlights && (
+                            <button type="button" onClick={() => onChange({ ...intake, arrivalAirport: "", arrivalTime: "", departureAirport: "", departureTime: "" })}>
+                                Remove flights
+                            </button>
+                        )}
                     </div>
                 </div>
             </details>

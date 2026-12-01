@@ -42,6 +42,8 @@ export function useSavedTrips() {
     const [trips, setTrips] = useState<TripSummary[]>([]);
     const [currentId, setCurrentId] = useState<string | null>(null);
     const [status, setStatus] = useState<SaveStatus>(savingAvailable ? { kind: "idle" } : { kind: "off" });
+    // false until the first list has come back (or failed), so pages can show that it is loading
+    const [loaded, setLoaded] = useState(false);
     const slot = useRef<Slot>({ id: null, version: 0 });
     const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -57,7 +59,8 @@ export function useSavedTrips() {
         authedFetch("/api/trips")
             .then((res) => readJson<{ trips: TripSummary[] }>(res))
             .then(({ trips }) => live && setTrips(trips))
-            .catch((e: unknown) => live && setStatus({ kind: "error", message: message(e) }));
+            .catch((e: unknown) => live && setStatus({ kind: "error", message: message(e) }))
+            .finally(() => live && setLoaded(true));
         return () => {
             live = false;
         };
@@ -132,5 +135,5 @@ export function useSavedTrips() {
         [refresh, startNew],
     );
 
-    return { available: savingAvailable, trips, currentId, status, save, startNew, open, remove, isNewer };
+    return { available: savingAvailable, loaded, trips, currentId, status, save, startNew, open, remove, isNewer };
 }

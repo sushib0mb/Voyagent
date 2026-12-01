@@ -26,9 +26,8 @@ export default function ApiKeySettings() {
 
     return (
         <>
-            <h2>Your Anthropic API key</h2>
             <p>
-                Optional. When set, your plans run on your own key and your own bill. It is stored only in this browser, sent to this site with
+                Optional: an Anthropic API key. When set, your plans run on your own key and your own bill. It is stored only in this browser, sent to this site with
                 each plan request, used for that run, and never saved or logged on the server. Signing out removes it.
             </p>
             {ending && (
@@ -46,15 +45,16 @@ export default function ApiKeySettings() {
                 </p>
             )}
             <form
+                className="inline-form"
                 onSubmit={(e) => {
                     e.preventDefault();
                     if (value.trim()) save();
                 }}
             >
                 <label>
-                    {ending ? "replace with" : "API key"}{" "}
-                    <input type="password" autoComplete="off" size={48} placeholder="sk-ant-..." value={value} onChange={(e) => setValue(e.target.value)} />
-                </label>{" "}
+                    {ending ? "replace with" : "API key"}
+                    <input type="password" autoComplete="off" placeholder="sk-ant-..." value={value} onChange={(e) => setValue(e.target.value)} />
+                </label>
                 <button type="submit">save key</button>
             </form>
             {error && (

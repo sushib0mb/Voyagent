@@ -74,22 +74,27 @@ export default function AgentTokens() {
     const url = `${origin}/api/mcp`;
     return (
         <>
-            <h2>Agent tokens</h2>
             <p>A token lets an agent read and change your trips. Give each agent its own, and revoke any you no longer use.</p>
             <form
+                className="inline-form"
                 onSubmit={(e) => {
                     e.preventDefault();
                     if (name.trim()) void create();
                 }}
             >
                 <label>
-                    name <input value={name} maxLength={60} placeholder="e.g. Claude Desktop on my laptop" size={36} onChange={(e) => setName(e.target.value)} />
-                </label>{" "}
+                    new token name
+                    <input value={name} maxLength={60} placeholder="e.g. Claude Desktop on my laptop" onChange={(e) => setName(e.target.value)} />
+                </label>
                 <button type="submit" disabled={busy || !name.trim()}>
                     create token
                 </button>
             </form>
-            {error && <p role="alert">{error}</p>}
+            {error && (
+                <p role="alert" className="alert">
+                    {error}
+                </p>
+            )}
 
             {created && (
                 <div className="token-created">
@@ -136,7 +141,7 @@ export default function AgentTokens() {
             ) : tokens.length === 0 ? (
                 <p>No tokens yet.</p>
             ) : (
-                <table>
+                <table className="token-table">
                     <thead>
                         <tr>
                             <th>name</th>

@@ -36,8 +36,8 @@ The planning pipeline, in order:
 
 ## Pages (`app/`)
 
-`/` landing, `/try` free sample trips, `/account` sign-in and API key, `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
-`/connect` agent tokens and setup for the MCP server, `/dev` development-only tools (404 in production).
+`/` landing, `/account` the profile (sign-in, agent tokens and MCP setup, API key), `/trips` saved trips, `/trips/new` form, `/trips/[id]` the trip (`/expenses` is a placeholder),
+`/connect` forwards to `/account#connect`, `/dev` development-only sample trips and tools (404 in production).
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
 `TripView.tsx`, `TripMap.tsx`, `Itinerary.tsx`. Styling is deliberately minimal.

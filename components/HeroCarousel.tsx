@@ -98,9 +98,9 @@ export default function HeroCarousel() {
                         <Link href="/trips/new" className="hero-btn hero-btn--solid">
                             Start a trip
                         </Link>
-                        <Link href="/try" className="hero-btn">
-                            Try a sample
-                        </Link>
+                        <a href="#how" className="hero-btn">
+                            How it works
+                        </a>
                     </div>
                 </div>
             </div>

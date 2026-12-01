@@ -1211,15 +1211,24 @@ button.link {
 }
 
 /* on the landing the masthead floats over the photo, see-through, so the photo fills the whole first screen */
-body:has(.landing) .site-nav {
+/* two ways to know the landing is open: the bar's own class once the path is known, and, before that, a landing
+   on the page that is not hidden (Next keeps a page you left in the document, hidden with display: none, so a
+   plain :has(.landing) would stay true on every page after it) */
+.site-nav--over,
+body:has(.landing:not([style*="display: none"])) .site-nav {
     position: absolute;
     inset: 0 0 auto;
     z-index: 10;
-    background: transparent;
+    /* a smoked, blurred band: the photo shows through, and the links still read over white sky */
+    background: rgb(12 12 12 / 0.6);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid rgb(255 255 255 / 0.14);
 }
 
 /* pulling past the top shows ink, not a white gap above the photo */
-html:has(.landing) {
+html:has(.site-nav--over),
+html:has(.landing:not([style*="display: none"])) {
     background: var(--ink);
 }
 
@@ -1863,6 +1872,14 @@ html:has(.landing) {
     margin-top: 22px;
 }
 
+.form-fold-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+}
+
 /* the button bar sticks to the bottom of the screen while the form scrolls under it */
 .new-trip .form-foot {
     position: sticky;
@@ -2291,6 +2308,68 @@ a.btn-primary {
     color: var(--red);
 }
 
+/* loading: grey postcards with a light sweep across them, in place of the real ones */
+.trip-card--loading {
+    border-color: var(--rule);
+}
+
+.trip-card--loading:hover {
+    box-shadow: none;
+}
+
+.trip-card--loading .trip-card-photo {
+    background: var(--band);
+    border-bottom-color: var(--rule);
+}
+
+.trip-card--loading .trip-card-body {
+    gap: 12px;
+    padding-bottom: 20px;
+}
+
+.skeleton {
+    display: block;
+    height: 14px;
+    background: var(--band);
+}
+
+.skeleton--title {
+    width: 55%;
+    height: 26px;
+}
+
+.skeleton--line {
+    width: 80%;
+}
+
+.skeleton--short {
+    width: 40%;
+}
+
+.trip-card--loading .trip-card-photo,
+.skeleton {
+    background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.75) 50%, transparent 70%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+    from {
+        background-position: 150% 0;
+    }
+    to {
+        background-position: -50% 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trip-card--loading .trip-card-photo,
+    .skeleton {
+        animation: none;
+    }
+}
+
 .my-trips-empty {
     padding: 48px 0 24px;
 }
@@ -2331,5 +2410,309 @@ a.btn-primary {
 
     .trip-card:hover .trip-card-photo img {
         transform: none;
+    }
+}
+
+/* ---- profile (/account) ----------------------------------------------------------------------------------- */
+/* titled sections like the trip form: the title in a left column, the content beside it, hairlines between */
+.page > section.profile {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding-top: 20px;
+}
+
+.profile-head {
+    padding-bottom: 14px;
+    border-bottom: 3px solid var(--ink);
+}
+
+.profile-head h1 {
+    font-size: clamp(44px, 6vw, 72px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+}
+
+.profile-section {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 16px 28px;
+    padding: 32px 0;
+    border-top: 1px solid var(--rule);
+    scroll-margin-top: 16px;
+}
+
+.profile-head + .profile-section {
+    border-top: none;
+}
+
+.profile-section > h2 {
+    font-size: 26px;
+    line-height: 1.05;
+}
+
+.profile-body {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    min-width: 0;
+}
+
+.profile-body p {
+    margin: 0;
+    max-width: 68ch;
+}
+
+.profile-body h3 {
+    margin-top: 8px;
+    font-size: 20px;
+}
+
+/* text fields: the same ruled boxes as the trip form, with their label above */
+.profile input:not([type="radio"], [type="checkbox"]),
+.profile select {
+    width: 100%;
+    max-width: 420px;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+}
+
+.profile input:focus,
+.profile select:focus {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+}
+
+.profile input::placeholder {
+    color: var(--ink-2);
+}
+
+.profile .auth-form,
+.profile .inline-form {
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+    margin: 0;
+}
+
+.profile .auth-form label,
+.profile .inline-form label {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    max-width: 420px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.profile .auth-form label input,
+.profile .inline-form label input {
+    font-size: 15px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+/* one field and its button on a line when there is room */
+.profile .inline-form {
+    grid-template-columns: minmax(0, 420px) auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.profile .auth-form button[type="submit"],
+.profile .inline-form button[type="submit"] {
+    min-height: 42px;
+    padding: 0 22px;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 700;
+}
+
+.profile .auth-form button[type="submit"]:hover:not(:disabled),
+.profile .inline-form button[type="submit"]:hover:not(:disabled) {
+    background: #2e2e2c;
+}
+
+.profile .auth-form button[type="submit"]:disabled,
+.profile .inline-form button[type="submit"]:disabled {
+    background: #8c8c88;
+    border-color: #8c8c88;
+    color: var(--paper);
+}
+
+.google-btn {
+    min-height: 44px;
+    min-width: 260px;
+    padding: 0 22px;
+    font-weight: 700;
+}
+
+/* "or with email" between the Google button and the email forms, on a hairline */
+.profile .auth-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 420px;
+    font-size: 13px;
+    color: var(--ink-2);
+}
+
+.profile .auth-or::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+}
+
+/* sign in / create account as a two-way switch, boxed like the trip form's choices */
+.profile .auth-tabs {
+    display: inline-flex;
+    justify-self: start;
+    border: 1px solid var(--ink);
+}
+
+.profile .auth-tabs .tab {
+    padding: 8px 16px;
+    border: none;
+    border-right: 1px solid var(--ink);
+    text-decoration: none;
+}
+
+.profile .auth-tabs .tab:last-child {
+    border-right: none;
+}
+
+.profile .auth-tabs .tab[aria-selected="true"] {
+    background: var(--ink);
+    color: var(--paper);
+    text-decoration: none;
+}
+
+.profile details summary {
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.profile details[open] summary {
+    margin-bottom: 14px;
+}
+
+/* agent tokens */
+.token-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.token-table th {
+    padding: 8px 10px 8px 0;
+    border-bottom: 2px solid var(--ink);
+    text-align: left;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.token-table td {
+    padding: 10px 10px 10px 0;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: middle;
+}
+
+.token-table td:last-child {
+    text-align: right;
+    padding-right: 0;
+}
+
+.profile .token-created {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--ink);
+    background: var(--band);
+}
+
+.profile .token-created pre {
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--paper);
+    overflow-x: auto;
+}
+
+/* dev tools: the sample trips as rows */
+.dev-samples {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0 20px;
+    padding: 0;
+    list-style: none;
+}
+
+.dev-samples li {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 14px;
+}
+
+.dev-samples button {
+    font-weight: 700;
+}
+
+.dev-samples span {
+    color: var(--ink-2);
+}
+
+@media (max-width: 760px) {
+    .profile-section {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 26px 0;
+    }
+
+    .profile .inline-form {
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch;
+    }
+
+    .profile .inline-form button[type="submit"],
+    .profile .auth-form button[type="submit"],
+    .google-btn {
+        width: 100%;
+        max-width: 420px;
+    }
+
+    /* the token table becomes stacked rows on a phone */
+    .token-table thead {
+        display: none;
+    }
+
+    .token-table tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--rule);
+    }
+
+    .token-table td {
+        padding: 0;
+        border: none;
+    }
+
+    .token-table td:first-child {
+        font-weight: 700;
+    }
+
+    .token-table td:last-child {
+        grid-column: 2;
+        grid-row: 1 / span 4;
+        align-self: center;
     }
 }

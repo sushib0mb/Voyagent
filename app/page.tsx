@@ -10,10 +10,9 @@ const STEPS = [
 
 const PAGES = [
     { href: "/trips/new", label: "Start a trip", note: "Plan from your dates, flights and hotel" },
-    { href: "/try", label: "Try a sample", note: "Tokyo, Bangkok and Boston, already checked" },
     { href: "/trips", label: "My trips", note: "Every plan you have made, saved as you go" },
-    { href: "/connect", label: "Connect your agent", note: "Plan from Claude or any MCP client" },
-    { href: "/account", label: "Account", note: "Sign in and add your own API key" },
+    { href: "/account#connect", label: "Connect your agent", note: "Plan from Claude or any MCP client" },
+    { href: "/account", label: "Profile", note: "Sign in, agent tokens and your own API key" },
 ] as const;
 
 // landing: a photo opening with the pitch, the three steps, and the way into each part of the app
@@ -22,7 +21,7 @@ export default function Home() {
         <section className="landing">
             <HeroCarousel />
 
-            <div className="landing-steps">
+            <div className="landing-steps" id="how">
                 <h2>Not a chatbot&rsquo;s guess. A plan that has been checked.</h2>
                 <ol>
                     {STEPS.map((s) => (

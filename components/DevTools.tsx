@@ -5,10 +5,12 @@ import { useState } from "react";
 import TripView from "@/components/TripView";
 import { checkPlan, failureText, readJson, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { upcoming } from "@/lib/sampleDates";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Registry } from "@/lib/types";
 
-// development tools, none of which call claude: sample plans saved as new trips, and
+// development tools, none of which call claude: the sample trips (moved to upcoming dates, saved as new trips and
+// opened; this was /try), and
 // rescheduling or keeping a saved trip as a sample file. with saving off, they work on the sample shown here
 export default function DevTools() {
     const router = useRouter();
@@ -46,8 +48,10 @@ export default function DevTools() {
         else addLog("not saved; see the status above");
     }
 
-    const loadSample = ({ name, intake, draft, registry }: Sample) =>
+    const loadSample = (sample: Sample) =>
         act(async () => {
+            // a sample whose dates have passed moves forward by whole weeks, so timetables and hours still apply
+            const { name, intake, draft, registry } = upcoming(sample, new Date().toISOString().slice(0, 10));
             setUnsaved(null);
             setLog([`checking the ${name} sample plan, no claude call`]);
             // without saving, the check runs on the dev-only route, which needs no sign-in
@@ -96,13 +100,21 @@ export default function DevTools() {
             <h1>Dev tools</h1>
             <p>Development only. Nothing here calls Claude. {statusText(saved.status)}</p>
 
-            <h2>Samples</h2>
-            <p>Checks a fixed plan against real transit and hours, saves it as a new trip and opens it.</p>
-            {SAMPLES.map((s) => (
-                <button key={s.name} type="button" disabled={busy} onClick={() => loadSample(s)}>
-                    {s.name} sample
-                </button>
-            ))}
+            <h2>Sample trips</h2>
+            <p>A ready-made plan, moved to upcoming dates, checked against real transit and opening hours, saved as a new trip and opened.</p>
+            <ul className="dev-samples">
+                {SAMPLES.map((s) => (
+                    <li key={s.name}>
+                        <button type="button" disabled={busy} onClick={() => loadSample(s)}>
+                            Load {s.intake.destination}
+                        </button>
+                        <span>
+                            {s.intake.nights + 1} days, {s.intake.pace} pace: {s.intake.interests}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            {busy && <p role="status">Working: checking against transit timetables and opening hours can take a minute.</p>}
 
             <h2>Trip tools</h2>
             {saved.available && (

@@ -122,7 +122,7 @@ export default function AccountPanel() {
                 <>
                     {recovering && (
                         <>
-                            <h2>Choose a new password</h2>
+                            <h3>Choose a new password</h3>
                             <PasswordForm key="recover" button="save new password" busy={busy} onSubmit={(_, p) => newPassword(p)} noEmail />
                         </>
                     )}
@@ -148,12 +148,14 @@ export default function AccountPanel() {
                     </p>
 
                     <p>
-                        <button type="button" disabled={busy} onClick={google}>
-                            continue with Google
+                        <button type="button" className="google-btn" disabled={busy} onClick={google}>
+                            Continue with Google
                         </button>
                     </p>
 
-                    <p role="tablist" aria-label="how to sign in">
+                    <p className="auth-or">or with email</p>
+
+                    <p role="tablist" aria-label="how to sign in" className="auth-tabs">
                         <ModeTab mode="signin" current={mode} onPick={setMode}>
                             sign in
                         </ModeTab>{" "}
@@ -175,7 +177,7 @@ export default function AccountPanel() {
                     {mode === "signup" && <PasswordForm key="signup" button="create account" busy={busy} onSubmit={signUp} />}
                     {mode === "reset" && (
                         <>
-                            <h2>Reset your password</h2>
+                            <h3>Reset your password</h3>
                             <p>We will email you a link that signs you in to choose a new password. It also works for accounts made with an emailed code.</p>
                             <EmailOnlyForm busy={busy} onSubmit={reset} />
                             <p>
