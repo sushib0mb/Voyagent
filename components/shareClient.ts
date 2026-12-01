@@ -15,6 +15,9 @@ async function done(res: Response) {
 // the trip's title and the user's role on it, without the plan
 export const tripHead = async (tripId: string) => readJson<TripHead>(await authedFetch(`${trip(tripId)}?only=head`));
 
+// the owner's new name for the trip
+export const renameTrip = async (tripId: string, title: string) => done(await authedFetch(trip(tripId), send("PATCH", { title })));
+
 export const listPeople = async (tripId: string) => readJson<Person[]>(await authedFetch(`${trip(tripId)}/people`));
 export const addPerson = async (tripId: string, name: string) => readJson<Person>(await authedFetch(`${trip(tripId)}/people`, send("POST", { name })));
 export const renamePerson = async (tripId: string, personId: string, name: string) => done(await authedFetch(`${trip(tripId)}/people/${personId}`, send("PUT", { name })));

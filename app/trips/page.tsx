@@ -7,9 +7,8 @@ import { photoFor, unsplash } from "@/components/cityPhotos";
 import { statusText } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { addDays } from "@/lib/time";
+import { tripDates, tripName } from "@/lib/tripName";
 import type { TripSummary } from "@/lib/store";
-
-const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
 // today as yyyy-mm-dd in the browser's own time zone, to split trips still to come from those already over
 function today() {
@@ -30,11 +29,11 @@ function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete?: () => void
             <div className="trip-card-body">
                 <h2>
                     <Link href={`/trips/${trip.id}`} className="trip-card-link">
-                        {trip.title}
+                        {tripName(trip.title)}
                     </Link>
                 </h2>
                 <p className="trip-card-dates">
-                    {trip.startDate ? `${day(trip.startDate)} → ${day(addDays(trip.startDate, trip.nights))}` : "no dates yet"}
+                    {tripDates(trip.startDate, trip.nights) || "no dates yet"}
                     <span>
                         {days} day{days === 1 ? "" : "s"}
                     </span>
@@ -73,7 +72,7 @@ export default function TripsPage() {
     const grid = (trips: TripSummary[]) => (
         <ul className="trip-cards">
             {trips.map((t) => (
-                <TripCard key={t.id} trip={t} onDelete={() => deleteTrip(t.id, t.title)} />
+                <TripCard key={t.id} trip={t} onDelete={() => deleteTrip(t.id, tripName(t.title))} />
             ))}
         </ul>
     );

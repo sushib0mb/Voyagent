@@ -46,7 +46,8 @@ export interface PlanRequest {
 // a failed request's own message, e.g. the rate limit, instead of a json parse error
 export async function readJson<T>(res: Response): Promise<T> {
     const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-    if (!res.ok || !body) throw new Error(body?.error ?? `the server answered ${res.status}`);
+    // the status comes along, so a page can tell a missing trip (404) from a failure
+    if (!res.ok || !body) throw Object.assign(new Error(body?.error ?? `the server answered ${res.status}`), { status: res.status });
     return body;
 }
 

@@ -3,7 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Itinerary from "@/components/Itinerary";
+import TripMissing, { isMissing, MISSING } from "@/components/TripMissing";
+import { announceDates, useHeadActions } from "@/components/TripPageHead";
 import BudgetEditor from "@/components/BudgetEditor";
 import ChangePlan from "@/components/ChangePlan";
 import type { Focus } from "@/components/TripMap";
@@ -47,6 +50,7 @@ export default function TripView({ id, initial }: Props) {
     // the days and the map fill the rest of the screen: the days scroll, the map stays put
     const body = useRef<HTMLDivElement>(null);
     useFitToScreen(body);
+    const actions = useHeadActions();
 
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
     const fail = (e: unknown) => addLog(failureText(e));
@@ -60,7 +64,7 @@ export default function TripView({ id, initial }: Props) {
                 setViewer(trip.role === "viewer");
                 setLoadError(null);
             })
-            .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
+            .catch((e: unknown) => setLoadError(isMissing(e) ? MISSING : e instanceof Error ? e.message : String(e)))
             .finally(() => setBusy(false));
     }
 
@@ -73,7 +77,7 @@ export default function TripView({ id, initial }: Props) {
                 setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
                 setViewer(trip.role === "viewer");
             })
-            .catch((e: unknown) => live && setLoadError(e instanceof Error ? e.message : String(e)))
+            .catch((e: unknown) => live && setLoadError(isMissing(e) ? MISSING : e instanceof Error ? e.message : String(e)))
             .finally(() => live && setBusy(false));
         return () => {
             live = false;
@@ -104,6 +108,13 @@ export default function TripView({ id, initial }: Props) {
             stop();
         };
     }, [id, open, isNewer, saved.available]);
+
+    // the shared head shows the dates: a re-plan or an edit from elsewhere can move them
+    const startDate = plan?.intake.startDate;
+    const nights = plan?.intake.nights;
+    useEffect(() => {
+        if (id && startDate && nights !== undefined) announceDates(id, startDate, nights);
+    }, [id, startDate, nights]);
 
     // shows a changed plan with the whole trip in view, and saves it over this trip
     function setPlan(next: Plan) {
@@ -165,6 +176,7 @@ export default function TripView({ id, initial }: Props) {
     }
 
     if (id && !saved.available) return <p>Saved trips need Supabase, which is not configured on this server.</p>;
+    if (loadError === MISSING) return <TripMissing />;
     if (loadError)
         return (
             <p>
@@ -188,36 +200,39 @@ export default function TripView({ id, initial }: Props) {
     const quiet = saved.status.kind === "saved" || saved.status.kind === "idle";
     // while something runs, the planner's latest line is the head's status; the full log is in the change panel
     const activity = busy && log.length ? log[log.length - 1] : "";
+    // the plan's own actions sit on the right of the shared head (TripPageHead), beside the trip's name: what is
+    // saving, the budget, and the change button. without the head (it is still loading) they stay above the days
+    const bar = (
+        <div className="trip-bar">
+            {/* saving is quiet when it works: only an unsaved plan, a save in progress or a problem is shown */}
+            <span role="status" className={`trip-status${bad ? " is-bad" : ""}`}>
+                {!id ? "not saved: saving is off on this server" : !quiet ? statusText(saved.status) : activity}{" "}
+                {saved.status.kind === "conflict" && id && (
+                    <button type="button" onClick={() => load(id)}>
+                        reload latest
+                    </button>
+                )}
+            </span>
+            {plan.draft.days.length > 0 && (
+                <span className={`trip-budget${over ? " is-bad" : ""}`}>
+                    <b>{Math.round(total)}</b> of{" "}
+                    {viewer ? (
+                        `${t.budget} ${plan.intake.currency}`
+                    ) : (
+                        <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
+                    )}
+                    {budgetMarks.length > 0 && <sup className="mark">{budgetMarks.join(" ")}</sup>}
+                </span>
+            )}
+            {viewer && <span className="people-tag">shared with you</span>}
+            {plan.draft.days.length > 0 && !viewer && (
+                <ChangePlan open={asking} onOpen={setAsking} instruction={instruction} onInstruction={setInstruction} onSubmit={() => replan(plan)} running={running} busy={busy} log={log} />
+            )}
+        </div>
+    );
     return (
         <section className="trip trip--plan">
-            {/* the trip's name and its pages on one line; the days below are this page's own navigation */}
-            <header className="trip-head">
-                <h1>{plan.intake.destination}</h1>
-                {plan.draft.days.length > 0 && (
-                    <span className={`trip-budget${over ? " is-bad" : ""}`}>
-                        <b>{Math.round(total)}</b> of{" "}
-                        {viewer ? (
-                            `${t.budget} ${plan.intake.currency}`
-                        ) : (
-                            <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
-                        )}
-                        {budgetMarks.length > 0 && <sup className="mark">{budgetMarks.join(" ")}</sup>}
-                    </span>
-                )}
-                {/* saving is quiet when it works: only an unsaved plan, a save in progress or a problem is shown */}
-                <span role="status" className={`trip-status${bad ? " is-bad" : ""}`}>
-                    {!id ? "not saved: saving is off on this server" : !quiet ? statusText(saved.status) : activity}{" "}
-                    {saved.status.kind === "conflict" && id && (
-                        <button type="button" onClick={() => load(id)}>
-                            reload latest
-                        </button>
-                    )}
-                </span>
-                {viewer && <span className="people-tag">shared with you</span>}
-                {plan.draft.days.length > 0 && !viewer && (
-                    <ChangePlan open={asking} onOpen={setAsking} instruction={instruction} onInstruction={setInstruction} onSubmit={() => replan(plan)} running={running} busy={busy} log={log} />
-                )}
-            </header>
+            {actions ? createPortal(bar, actions) : bar}
             {tripNotes.length > 0 && (
                 <ol className="notes trip-notes" aria-label="notes for the whole trip">
                     {tripNotes.map((n) => (
@@ -272,12 +287,15 @@ function useFitToScreen(ref: React.RefObject<HTMLElement | null>) {
             el.style.setProperty("--fit-height", `${Math.max(0, window.innerHeight - top - 16)}px`);
         };
         fit();
+        // the page growing, or the shared head above changing height once the trip's name arrives
         const watch = new ResizeObserver(fit);
         watch.observe(document.body);
+        const head = document.querySelector(".trip-header");
+        if (head) watch.observe(head);
         window.addEventListener("resize", fit);
         return () => {
             watch.disconnect();
             window.removeEventListener("resize", fit);
         };
-    });
+    }, [ref]);
 }

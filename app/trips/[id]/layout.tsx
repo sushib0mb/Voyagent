@@ -1,15 +1,13 @@
 import { Suspense } from "react";
-import TripTabs from "@/components/TripTabs";
+import TripPageHead from "@/components/TripPageHead";
 
-// the trip's pages share one row of tabs above their own heads, so switching between Plan and Expenses never moves
-// the tabs, whatever each page shows next to its name
+// every page of a trip shares one head: the trip's name and dates over its tabs, so switching between Plan and
+// Expenses never moves them
 export default function TripLayout({ children, params }: LayoutProps<"/trips/[id]">) {
     return (
         <>
-            <div className="trip-tabs-row">
-                {/* the trip's id is only known at request time */}
-                <Suspense fallback={<span className="trip-tabs-placeholder" />}>{params.then(({ id }) => <TripTabs id={id} />)}</Suspense>
-            </div>
+            {/* the trip's id is only known at request time */}
+            <Suspense fallback={<div className="trip-header trip-header--waiting" />}>{params.then(({ id }) => <TripPageHead id={id} />)}</Suspense>
             {children}
         </>
     );

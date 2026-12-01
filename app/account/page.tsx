@@ -3,7 +3,7 @@ import AccountPanel from "@/components/AccountPanel";
 import AgentTokens from "@/components/AgentTokens";
 import ApiKeySettings from "@/components/ApiKeySettings";
 
-export const metadata: Metadata = { title: "Profile · Voyagent" };
+export const metadata: Metadata = { title: "Profile" };
 
 // the profile: who you are signed in as, the agents you have connected over MCP, and your own API key. each part
 // is a titled section with the title in a left column, set like the trip form

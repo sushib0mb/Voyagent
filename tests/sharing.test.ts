@@ -149,9 +149,25 @@ describe("reads that run alongside the access check", () => {
         expect(await createStore(owner.db).listInvites(USER, TRIP)).toEqual([{ id: "i", createdAt: "now", expiresAt: "later" }]);
     });
 
+    it("rename only the user's own trip, and only its title", async () => {
+        const mine = fakeDb([{ data: [{ id: TRIP }], error: null }]);
+        await createStore(mine.db).rename(USER, TRIP, "Winter in Boston");
+        const update = mine.queries[0].calls.find((c) => c[0] === "update");
+        expect(update?.[1]).toEqual({ title: "Winter in Boston" });
+        expect(mine.queries[0].calls.filter((c) => c[0] === "eq").map((c) => [c[1], c[2]])).toEqual([
+            ["user_id", USER],
+            ["id", TRIP],
+        ]);
+        // someone else's trip, a member's view of it, or none at all: nothing matched
+        await rejectsWith(createStore(fakeDb([{ data: [], error: null }]).db).rename(USER, TRIP, "x"), 404);
+        const none = fakeDb();
+        await rejectsWith(createStore(none.db).rename(USER, "nope", "x"), 404);
+        expect(none.queries).toHaveLength(0);
+    });
+
     it("give the owner the trip's head without its plan", async () => {
-        const { db, queries } = fakeDb([{ data: { user_id: USER }, error: null }, { data: { id: TRIP, title: "t", version: 3, updated_at: "now" }, error: null }]);
-        expect(await createStore(db).head(USER, TRIP)).toEqual({ role: "owner", id: TRIP, title: "t", version: 3, updatedAt: "now" });
+        const { db, queries } = fakeDb([{ data: { user_id: USER }, error: null }, { data: { id: TRIP, title: "t", version: 3, updated_at: "now", intake: { startDate: "2027-01-15", nights: 5 } }, error: null }]);
+        expect(await createStore(db).head(USER, TRIP)).toEqual({ role: "owner", id: TRIP, title: "t", version: 3, updatedAt: "now", startDate: "2027-01-15", nights: 5 });
         expect(String(queries[1].calls.find((c) => c[0] === "select")?.[1])).not.toMatch(/draft|registry|evaluation/);
     });
 });

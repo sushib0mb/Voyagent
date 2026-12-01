@@ -55,7 +55,7 @@ export default function ApiKeySettings() {
                     {ending ? "replace with" : "API key"}
                     <input type="password" autoComplete="off" placeholder="sk-ant-..." value={value} onChange={(e) => setValue(e.target.value)} />
                 </label>
-                <button type="submit">save key</button>
+                <button type="submit">Save key</button>
             </form>
             {error && (
                 <p role="alert" className="alert">

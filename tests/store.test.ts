@@ -92,12 +92,12 @@ describe("trip store", () => {
         expect(none.queries).toHaveLength(0);
     });
 
-    it("creates a trip owned by the user, titled after the destination and date", async () => {
+    it("creates a trip owned by the user, titled after the destination", async () => {
         const { db, queries } = fakeDb([{ data: { id: TRIP, version: 1, updated_at: "now" }, error: null }]);
         const result = await createStore(db).create(USER, input());
         const row = queries[0].calls.find((c) => c[0] === "insert")![1] as Record<string, unknown>;
         expect(row.user_id).toBe(USER);
-        expect(row.title).toBe("Boston, 2027-01-15");
+        expect(row.title).toBe("Boston");
         expect(row.version).toBe(1);
         expect(result).toEqual({ id: TRIP, version: 1, updatedAt: "now" });
     });

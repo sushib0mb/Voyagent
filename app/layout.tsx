@@ -12,7 +12,8 @@ import "./globals.css";
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
 
 export const metadata: Metadata = {
-    title: "Voyagent",
+    // each page names itself; the site name follows
+    title: { template: "%s · Voyagent", default: "Voyagent" },
     description: "an agentic travel companion that plans trips with real places, transit and opening hours",
 };
 

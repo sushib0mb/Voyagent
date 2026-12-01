@@ -7,6 +7,7 @@ import type { Action, ActivityEntry } from "@/lib/store";
 import { authedFetch, savingAvailable } from "@/lib/supabase/browser";
 import { readJson } from "./planClient";
 import { remember, remembered } from "./tabCache";
+import TripMissing, { isMissing, MISSING } from "./TripMissing";
 
 // the trip's history, newest first, grouped by day: who added, changed or deleted expenses, and who joined, left or
 // was added. everyone on the trip sees the same list
@@ -43,12 +44,13 @@ export default function History({ id }: { id: string }) {
                 remember(`history:${id}`, list);
                 if (live) setEntries(list);
             })
-            .catch((e: unknown) => live && setError(failureText(e).replace(/^error: /, "")));
+            .catch((e: unknown) => live && setError(isMissing(e) ? MISSING : failureText(e).replace(/^error: /, "")));
         return () => {
             live = false;
         };
     }, [id]);
 
+    if (error === MISSING) return <TripMissing />;
     if (error) return <p className="alert">Could not load the history: {error}</p>;
     if (!entries) return <p className="muted">Loading history...</p>;
     if (!entries.length) return <p className="muted history-empty">Nothing yet. Adding, changing or deleting an expense shows up here, with who did it.</p>;

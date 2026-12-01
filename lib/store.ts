@@ -57,6 +57,9 @@ export const TripInputSchema = z.object({
 
 export const TripUpdateSchema = TripInputSchema.extend({ version: z.number().int().min(1) });
 
+// a new name for a trip, from the pencil beside it
+export const TripRenameSchema = z.object({ title: z.string().trim().min(1).max(80) });
+
 export const ExpenseInputSchema = z.object({
     amount: z.number().min(0).max(1_000_000_000),
     currency: z.string().trim().regex(/^[A-Za-z]{3}$/, "a 3-letter currency code, e.g. EUR").transform((c) => c.toUpperCase()),
@@ -112,8 +115,8 @@ export interface Trip {
     registry: Registry;
 }
 
-// a trip without its plan, for pages that only show its title and need the user's role
-export type TripHead = Pick<Trip, "role" | "id" | "title" | "version" | "updatedAt">;
+// a trip without its plan, for the header every tab of the trip shows and pages that need the user's role
+export type TripHead = Pick<Trip, "role" | "id" | "title" | "version" | "updatedAt"> & { startDate: string; nights: number };
 
 // what a write returns: enough for the client to send the next update
 export interface SavedVersion {
@@ -135,7 +138,8 @@ interface TripRow {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const defaultTitle = (intake: Intake) => `${intake.destination.trim() || "Trip"}, ${intake.startDate}`;
+// the dates are shown beside the name (lib/tripName.ts), so they are not part of it
+const defaultTitle = (intake: Intake) => intake.destination.trim() || "Trip";
 
 // a database failure as an ApiError; the details go to the server log, not to the visitor
 function dbError(error: PostgrestError): ApiError {
@@ -345,11 +349,12 @@ export function createStore(db: SupabaseClient) {
         // what a page shows above its own content: the trip's title, the user's role and the version, without the
         // plan itself (which can be hundreds of kilobytes)
         async head(userId: string, id: string): Promise<TripHead> {
-            const { role, data: { data, error } } = await readAs(userId, id, () => trips().select("id, title, version, updated_at").eq("id", id).maybeSingle());
+            // the request (intake) is small; the plan's draft, evaluation and registry are what is left out
+            const { role, data: { data, error } } = await readAs(userId, id, () => trips().select("id, title, version, updated_at, intake").eq("id", id).maybeSingle());
             if (error) throw dbError(error);
             if (!data) throw notFound();
-            const r = data as { id: string; title: string; version: number; updated_at: string };
-            return { role, id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at };
+            const r = data as { id: string; title: string; version: number; updated_at: string; intake: Intake | null };
+            return { role, id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at, startDate: r.intake?.startDate ?? "", nights: r.intake?.nights ?? 0 };
         },
 
         async create(userId: string, input: TripInput): Promise<SavedVersion> {
@@ -381,6 +386,15 @@ export function createStore(db: SupabaseClient) {
             if (lookup) throw dbError(lookup);
             if (!current) throw notFound();
             throw new ApiError(409, "this trip was changed somewhere else since you opened it; reload it to see the latest version", { version: current.version });
+        },
+
+        // the owner renames the trip. only the title changes and the version stays, so a plan page open
+        // elsewhere keeps saving without a conflict
+        async rename(userId: string, id: string, title: string): Promise<void> {
+            if (!UUID.test(id)) throw notFound();
+            const { data, error } = await trips().update({ title }).eq("user_id", userId).eq("id", id).select("id");
+            if (error) throw dbError(error);
+            if (!data?.length) throw notFound();
         },
 
         async remove(userId: string, id: string): Promise<void> {

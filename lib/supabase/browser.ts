@@ -208,13 +208,21 @@ export async function signInWithPassword(email: string, password: string) {
     check(error);
 }
 
+// whether the supabase project has google sign-in turned on, asked once per page load. null when it could not
+// be told, so the button stays and a click explains
+let googleAsked: Promise<boolean | null> | undefined;
+export function googleEnabled(): Promise<boolean | null> {
+    googleAsked ??= fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey ?? "" } })
+        .then((r) => (r.ok ? (r.json() as Promise<{ external?: { google?: boolean } }>) : null))
+        .then((settings) => (settings ? !!settings.external?.google : null))
+        .catch(() => null);
+    return googleAsked;
+}
+
 // leaves for google's sign-in page; it comes back to /account signed in
 export async function signInWithGoogle(back?: string) {
     // asked first: with google turned off, supabase would show the visitor a bare error page instead
-    const settings = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey ?? "" } })
-        .then((r) => (r.ok ? (r.json() as Promise<{ external?: { google?: boolean } }>) : null))
-        .catch(() => null);
-    if (settings && !settings.external?.google) throw new Error(authMessage({ message: "provider is not enabled" }));
+    if ((await googleEnabled()) === false) throw new Error(authMessage({ message: "provider is not enabled" }));
     const { error } = await supabaseBrowser().auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnTo(back) } });
     check(error);
 }

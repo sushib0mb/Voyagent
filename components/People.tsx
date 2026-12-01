@@ -5,11 +5,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { addPerson, createInvite, inviteLink, listInvites, listMembers, listPeople, removeMember, removePerson, renamePerson, revokeInvite, tripHead } from "@/components/shareClient";
 import { failureText } from "@/components/planClient";
 import { remember, remembered } from "@/components/tabCache";
+import TripMissing, { isMissing, MISSING } from "@/components/TripMissing";
 import Unfold from "@/components/Unfold";
 import { useAccount } from "@/components/useAccount";
 import type { Person } from "@/lib/settle";
 import type { Invite, Member, Role } from "@/lib/store";
 import { savingAvailable } from "@/lib/supabase/browser";
+import { tripName } from "@/lib/tripName";
 
 // who is on a trip: the people expenses are split between (anyone, with or without an account), the links that
 // let someone with an account view the trip, and who has joined through one. the owner changes all of it; a
@@ -51,12 +53,12 @@ export default function People({ id }: { id: string }) {
                 if (trip.role === "owner" && invited instanceof Error) throw invited;
                 if (!live) return;
                 setRole(trip.role);
-                setTitle(trip.title);
+                setTitle(tripName(trip.title));
                 setPeople(folks);
                 setMembers(joined);
                 setInvites(Array.isArray(invited) ? invited : []);
             })
-            .catch((e: unknown) => live && setError(failureText(e)));
+            .catch((e: unknown) => live && setError(isMissing(e) ? MISSING : failureText(e)));
         return () => {
             live = false;
         };
@@ -86,6 +88,7 @@ export default function People({ id }: { id: string }) {
                 You left this trip. <Link href="/trips">Back to my trips</Link>
             </p>
         );
+    if (error === MISSING) return <TripMissing />;
     if (error && !people)
         return (
             <p className="alert">

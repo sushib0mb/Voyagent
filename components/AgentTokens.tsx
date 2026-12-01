@@ -87,7 +87,7 @@ export default function AgentTokens() {
                     <input value={name} maxLength={60} placeholder="e.g. Claude Desktop on my laptop" onChange={(e) => setName(e.target.value)} />
                 </label>
                 <button type="submit" disabled={busy || !name.trim()}>
-                    create token
+                    Create token
                 </button>
             </form>
             {error && (

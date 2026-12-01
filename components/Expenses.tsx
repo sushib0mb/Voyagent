@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import BudgetEditor from "@/components/BudgetEditor";
 import CategoryPie from "@/components/CategoryPie";
+import TripMissing, { isMissing, MISSING } from "@/components/TripMissing";
 import Unfold from "@/components/Unfold";
 import { listPeople } from "@/components/shareClient";
 import { remember, remembered } from "@/components/tabCache";
@@ -75,7 +76,7 @@ export default function Expenses({ id }: { id: string }) {
                 setExpenses(list);
                 setPeople(folks);
             })
-            .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)));
+            .catch((e: unknown) => live && setError(isMissing(e) ? MISSING : e instanceof Error ? e.message : String(e)));
         return () => {
             live = false;
         };
@@ -91,6 +92,7 @@ export default function Expenses({ id }: { id: string }) {
     const fit = useMemo(() => (plan && money ? fitBudget(plan.draft, plan.evaluation, plan.registry, money) : null), [plan, money]);
 
     if (!saved.available) return <p>Expenses need Supabase, which is not configured on this server.</p>;
+    if (error === MISSING) return <TripMissing />;
     if (error && !plan)
         return (
             <p className="alert">

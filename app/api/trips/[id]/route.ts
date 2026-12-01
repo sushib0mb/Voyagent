@@ -1,6 +1,6 @@
 import { errorResponse, readJson, withUser } from "@/lib/auth";
 import { tripLimiter } from "@/lib/limits";
-import { MAX_TRIP_BYTES, TripUpdateSchema, tripStore } from "@/lib/store";
+import { MAX_TRIP_BYTES, TripRenameSchema, TripUpdateSchema, tripStore } from "@/lib/store";
 
 // one saved trip of the signed-in user: GET loads it (?only=version: just its version, for a page checking for
 // changes made elsewhere; ?only=head: its title and the user's role, without the plan), PUT saves over the version the client last saw (409 if
@@ -27,6 +27,20 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
             const { id } = await ctx.params;
             const { version, ...input } = TripUpdateSchema.parse(await readJson(req, MAX_TRIP_BYTES));
             return Response.json(await tripStore().update(user.id, id, version, input));
+        });
+    } catch (e) {
+        return errorResponse(e);
+    }
+}
+
+// PATCH renames the trip (its owner only); nothing else about it changes
+export async function PATCH(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
+    try {
+        return await withUser(tripLimiter, req, async (user) => {
+            const { id } = await ctx.params;
+            const { title } = TripRenameSchema.parse(await readJson(req, 10_000));
+            await tripStore().rename(user.id, id, title);
+            return new Response(null, { status: 204 });
         });
     } catch (e) {
         return errorResponse(e);

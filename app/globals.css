@@ -32,7 +32,7 @@ th,
 .wordmark,
 .tt-time,
 .day-index button,
-.trip-nav a {
+.trip-tabs a {
     font-stretch: 75%;
     font-variation-settings: "wdth" 75;
 }
@@ -205,11 +205,121 @@ code {
     margin-top: 10px;
 }
 
-/* the trip's own pages as boxed tabs, in a row of their own above each page's head, so they never move */
-.trip-tabs-row {
+/* the head every page of a trip shares: the name and dates, then the pages as tabs on its rule. the open page
+   thickens the rule under its name; the boxes stay the day index's own */
+.trip-header {
+    margin-bottom: 12px;
+}
+
+.trip-header--waiting {
+    min-height: 108px;
+}
+
+/* the name on the left, the open page's actions on the right, both resting on the tabs */
+.trip-header-top {
     display: flex;
-    min-height: 30px;
-    margin-bottom: 10px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px 28px;
+}
+
+.trip-header-name {
+    min-width: 0;
+}
+
+.trip-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+}
+
+.trip-actions {
+    display: flex;
+    align-items: center;
+    padding-bottom: 6px;
+}
+
+.trip-actions:empty {
+    display: none;
+}
+
+.trip-actions .trip-bar {
+    margin: 0;
+}
+
+.trip-title h1 {
+    font-size: 44px;
+}
+
+.trip-rename-btn {
+    display: inline-flex;
+    padding: 6px;
+    border: none;
+    background: none;
+    color: var(--ink-2);
+    cursor: pointer;
+}
+
+.trip-rename-btn:hover {
+    color: var(--ink);
+}
+
+.trip-rename-btn svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.trip-rename {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+}
+
+.trip-rename .input {
+    font-size: 20px;
+    width: min(32ch, 100%);
+}
+
+.trip-tabs {
+    display: flex;
+    gap: 26px;
+    margin-top: 10px;
+    border-bottom: 3px solid var(--ink);
+}
+
+.trip-tabs a {
+    padding: 0 0 7px;
+    color: var(--ink-2);
+    font-size: 17px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.trip-tabs a:hover {
+    color: var(--ink);
+}
+
+.trip-tabs a.is-on {
+    color: var(--ink);
+    font-weight: 700;
+    box-shadow: inset 0 -4px 0 var(--ink);
+}
+
+/* the plan's own actions, on the right of the head: what is saving, the budget, the change button */
+.trip-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 18px;
 }
 
 .alert {
@@ -232,20 +342,6 @@ code {
 }
 
 /* ---- the trip ------------------------------------------------------------------------------------------ */
-
-.trip-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 18px;
-    padding-bottom: 8px;
-    border-bottom: 3px solid var(--ink);
-}
-
-/* the trip's name is the page's largest type; a day's heading sits a step below it */
-.trip-head h1 {
-    font-size: 44px;
-}
 
 .trip-status {
     margin-left: auto;
@@ -362,10 +458,20 @@ code {
     margin: 0;
 }
 
+/* the trip's dates, set as a label over its name */
+.trip-dates {
+    margin: 0 0 2px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
 .trip-budget {
     font-size: 17px;
     white-space: nowrap;
-    margin-left: 6px;
 }
 
 .trip-budget.is-bad {
@@ -378,7 +484,6 @@ code {
 
 /* boxed tabs, like the thumb index of a timetable book: the trip's pages and its days. the chosen cell is
    inked; every cell has the same weight */
-.trip-nav,
 .day-index {
     display: flex;
     flex-wrap: wrap;
@@ -388,7 +493,6 @@ code {
 }
 
 
-.trip-nav a,
 .day-index button {
     display: flex;
     align-items: baseline;
@@ -406,7 +510,6 @@ code {
     cursor: pointer;
 }
 
-.trip-nav a:first-child,
 .day-index button:first-child {
     border-left: none;
 }
@@ -417,12 +520,10 @@ code {
     color: var(--ink-2);
 }
 
-.trip-nav a:hover,
 .day-index button:hover {
     background: var(--band);
 }
 
-.trip-nav a.is-on,
 .day-index button.is-on {
     background: var(--ink);
     color: var(--paper);
@@ -1046,8 +1147,15 @@ textarea.input {
         font-size: 34px;
     }
 
-    .trip-head h1 {
+    .trip-title h1 {
         font-size: 34px;
+    }
+
+    /* on phones the tabs scroll sideways rather than wrap */
+    .trip-tabs {
+        gap: 20px;
+        overflow-x: auto;
+        scrollbar-width: none;
     }
 
     /* on phones the head's actions take their own row under the name: ask, then the tabs */
@@ -1056,9 +1164,15 @@ textarea.input {
         margin-left: 0;
     }
 
-    .ask,
-    .trip-head .trip-nav {
+    .ask {
         margin-left: 0;
+    }
+
+    /* on phones the plan's actions take their own line under the name, from the left */
+    .trip-actions,
+    .trip-bar {
+        width: 100%;
+        justify-content: flex-start;
     }
 
     /* on phones the panel opens from the left edge of the button, the width of the screen */
@@ -3282,7 +3396,7 @@ a.btn-primary {
    unfold instead of jumping; a page fades in. all of it is off for people who ask for reduced motion ---- */
 button,
 .btn-primary,
-.trip-nav a,
+.trip-tabs a,
 .day-index button,
 .input,
 a {
@@ -3296,8 +3410,7 @@ a {
 }
 
 button:not(:disabled):active,
-.btn-primary:not(:disabled):active,
-.trip-nav a:active {
+.btn-primary:not(:disabled):active {
     transform: translateY(1px) scale(0.985);
 }
 
@@ -3848,4 +3961,24 @@ button.link:not(:disabled):active,
     .join-body {
         grid-template-columns: minmax(0, 1fr);
     }
+}
+
+/* ---- page not found ------------------------------------------------------------------------------------ */
+
+.not-found {
+    max-width: 52ch;
+    padding: 48px 0;
+}
+
+.not-found-links {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 20px;
+}
+
+/* a trip that does not exist: the head hides itself (TripPageHead) and this message stands alone */
+.trip-missing {
+    max-width: 52ch;
+    padding: 48px 0;
 }

@@ -9,6 +9,7 @@ import { acceptInvite, previewInvite, type InvitePreview } from "@/components/sh
 import { failureText } from "@/components/planClient";
 import { startOver } from "@/components/useAccount";
 import { forgetInvite, pendingInvite, rememberInvite } from "@/lib/pendingInvite";
+import { tripName } from "@/lib/tripName";
 
 const JOIN_TIMEOUT_MS = 20_000;
 
@@ -87,7 +88,7 @@ export default function JoinTrip() {
                 </div>
                 <div className="join-trip-body">
                     <span className="join-kicker">Shared trip</span>
-                    <h2>{preview.title}</h2>
+                    <h2>{tripName(preview.title)}</h2>
                     <p className="muted">
                         {preview.destination}
                         {preview.startDate && ` · from ${day(preview.startDate)}`}

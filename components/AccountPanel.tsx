@@ -8,6 +8,7 @@ import { MAX_NAME, passwordProblem } from "@/lib/account";
 import { claimCarry, pendingCarry, prepareCarry } from "@/lib/guestCarry";
 import {
     changeEmail,
+    googleEnabled,
     savingAvailable,
     sendPasswordReset,
     setName,
@@ -37,6 +38,17 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
     const [busy, setBusy] = useState(false);
     // which of the signed-in user's details is being changed
     const [editing, setEditing] = useState<"name" | "email" | "password" | null>(null);
+    // the google button only shows once supabase says google sign-in is on (or could not say), never a dead one
+    const [google, setGoogle] = useState(false);
+
+    useEffect(() => {
+        if (!savingAvailable) return;
+        let live = true;
+        void googleEnabled().then((on) => live && setGoogle(on !== false));
+        return () => {
+            live = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (!savingAvailable) return;
@@ -92,7 +104,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
             startOver(back ?? "/trips");
         });
 
-    const google = () =>
+    const withGoogle = () =>
         act(async () => {
             await keepGuestTrips();
             await signInWithGoogle(back);
@@ -179,7 +191,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                     {recovering && (
                         <>
                             <h3>Choose a new password</h3>
-                            <PasswordForm key="recover" button="save new password" busy={busy} onSubmit={(_, p) => newPassword(p)} noEmail />
+                            <PasswordForm key="recover" button="Save new password" busy={busy} onSubmit={(_, p) => newPassword(p)} noEmail />
                         </>
                     )}
                     <p>
@@ -204,7 +216,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                             </button>
                         </div>
                         <Unfold open={editing === "email"}>
-                            <EmailOnlyForm busy={busy} onSubmit={saveEmail} label="new email" button="send confirmation link" />
+                            <EmailOnlyForm busy={busy} onSubmit={saveEmail} label="new email" button="Send confirmation link" />
                         </Unfold>
                         <div className="account-row">
                             <dt>Password</dt>
@@ -214,7 +226,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                             </button>
                         </div>
                         <Unfold open={editing === "password" && !recovering}>
-                            <PasswordForm key="change" button="save password" busy={busy} onSubmit={(_, p) => savePassword(p)} noEmail />
+                            <PasswordForm key="change" button="Save password" busy={busy} onSubmit={(_, p) => savePassword(p)} noEmail />
                         </Unfold>
                     </dl>
                 </>
@@ -228,26 +240,30 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                         </p>
                     )}
 
-                    <p>
-                        <button type="button" className="google-btn" disabled={busy} onClick={google}>
-                            Continue with Google
-                        </button>
-                    </p>
+                    {google && (
+                        <>
+                            <p>
+                                <button type="button" className="google-btn" disabled={busy} onClick={withGoogle}>
+                                    Continue with Google
+                                </button>
+                            </p>
 
-                    <p className="auth-or">or with email</p>
+                            <p className="auth-or">or with email</p>
+                        </>
+                    )}
 
                     <p role="tablist" aria-label="how to sign in" className="auth-tabs">
                         <ModeTab mode="signin" current={mode} onPick={setMode}>
-                            sign in
+                            Sign in
                         </ModeTab>{" "}
                         <ModeTab mode="signup" current={mode} onPick={setMode}>
-                            create account
+                            Create account
                         </ModeTab>
                     </p>
 
                     {mode === "signin" && (
                         <>
-                            <PasswordForm key="signin" button="sign in" busy={busy} onSubmit={signIn} existing />
+                            <PasswordForm key="signin" button="Sign in" busy={busy} onSubmit={signIn} existing />
                             <p>
                                 <button type="button" className="link" onClick={() => setMode("reset")}>
                                     forgot your password?
@@ -255,7 +271,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                             </p>
                         </>
                     )}
-                    {mode === "signup" && <PasswordForm key="signup" button="create account" busy={busy} onSubmit={signUp} withName />}
+                    {mode === "signup" && <PasswordForm key="signup" button="Create account" busy={busy} onSubmit={signUp} withName />}
                     {mode === "reset" && (
                         <>
                             <h3>Reset your password</h3>
@@ -354,7 +370,7 @@ function PasswordForm({
     );
 }
 
-function EmailOnlyForm({ busy, onSubmit, label = "email", button = "email me a reset link" }: { busy: boolean; onSubmit: (email: string) => void; label?: string; button?: string }) {
+function EmailOnlyForm({ busy, onSubmit, label = "email", button = "Email me a reset link" }: { busy: boolean; onSubmit: (email: string) => void; label?: string; button?: string }) {
     const [email, setEmail] = useState("");
     return (
         <form
@@ -388,7 +404,7 @@ function NameForm({ initial, busy, onSubmit }: { initial: string; busy: boolean;
                 name <input required autoComplete="name" maxLength={MAX_NAME} size={32} value={name} onChange={(e) => setNameValue(e.target.value)} />
             </label>
             <button type="submit" disabled={busy || !name.trim() || name.trim() === initial}>
-                save name
+                Save name
             </button>
         </form>
     );
