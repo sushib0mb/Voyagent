@@ -2,6 +2,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ApiError } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
+import { CATEGORIES, type Expense } from "./money";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
 // saved trips. this is the only module that talks to the database: it runs with the secret key, which
@@ -53,6 +54,25 @@ export const TripInputSchema = z.object({
 });
 
 export const TripUpdateSchema = TripInputSchema.extend({ version: z.number().int().min(1) });
+
+export const ExpenseInputSchema = z.object({
+    amount: z.number().min(0).max(1_000_000_000),
+    currency: z.string().trim().regex(/^[A-Za-z]{3}$/, "a 3-letter currency code, e.g. EUR").transform((c) => c.toUpperCase()),
+    category: z.enum(CATEGORIES),
+    note: z.string().trim().max(500).nullish().transform((n) => n || null),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((d) => d ?? null),
+    placeId: z.string().max(200).nullish().transform((p) => p ?? null),
+    spentAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type ExpenseInput = z.infer<typeof ExpenseInputSchema>;
+
+// receipt photos: the page shrinks them first, so this is generous
+export const MAX_RECEIPT_BYTES = 4_000_000;
+export const RECEIPT_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+const RECEIPTS = "receipts";
+// how long a receipt link handed to the browser works
+const RECEIPT_LINK_SECONDS = 60 * 60;
+export const MAX_EXPENSES_PER_TRIP = 1000;
 
 // a whole plan with its route shapes is a few hundred kB; this leaves room and still stops abuse
 export const MAX_TRIP_BYTES = 4_000_000;
@@ -115,12 +135,87 @@ function dbError(error: PostgrestError): ApiError {
 }
 
 const notFound = () => new ApiError(404, "no such trip");
+const noExpense = () => new ApiError(404, "no such expense");
+
+interface ExpenseRow {
+    id: string;
+    trip_id: string;
+    amount: number | string;
+    currency: string;
+    category: Expense["category"];
+    note: string | null;
+    day: string | null;
+    place_id: string | null;
+    spent_at: string;
+    receipt_path: string | null;
+}
+
+const EXPENSE_FIELDS = "id, trip_id, amount, currency, category, note, day, place_id, spent_at, receipt_path";
+
+const expenseOut = (r: ExpenseRow, receiptUrl: string | null): Expense => ({
+    id: r.id,
+    tripId: r.trip_id,
+    // numeric columns come back as strings
+    amount: Number(r.amount),
+    currency: r.currency,
+    category: r.category,
+    note: r.note,
+    day: r.day,
+    placeId: r.place_id,
+    spentAt: r.spent_at,
+    receiptUrl,
+});
+
+const expenseRow = (e: ExpenseInput) => ({
+    amount: e.amount,
+    currency: e.currency,
+    category: e.category,
+    note: e.note,
+    day: e.day,
+    place_id: e.placeId,
+    ...(e.spentAt ? { spent_at: e.spentAt } : {}),
+});
 
 const saved = (row: { id: string; version: number; updated_at: string }): SavedVersion => ({ id: row.id, version: row.version, updatedAt: row.updated_at });
 
 export function createStore(db: SupabaseClient) {
     const trips = () => db.from("trips");
     const tokens = () => db.from("agent_tokens");
+    const expenses = () => db.from("expenses");
+
+    // a photo that cannot be removed only wastes space: logged, never shown to the user as a failure
+    async function removeFiles(paths: string[]) {
+        if (!paths.length) return;
+        const { error } = await db.storage.from(RECEIPTS).remove(paths);
+        if (error) console.error("supabase storage:", error.message);
+    }
+
+    async function ownTrip(userId: string, tripId: string) {
+        if (!UUID.test(tripId)) throw notFound();
+        const { data, error } = await trips().select("id").eq("user_id", userId).eq("id", tripId).maybeSingle();
+        if (error) throw dbError(error);
+        if (!data) throw notFound();
+    }
+
+    async function expenseRowOf(userId: string, tripId: string, expenseId: string): Promise<ExpenseRow> {
+        if (!UUID.test(tripId) || !UUID.test(expenseId)) throw noExpense();
+        const { data, error } = await expenses().select(EXPENSE_FIELDS).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).maybeSingle();
+        if (error) throw dbError(error);
+        if (!data) throw noExpense();
+        return data as ExpenseRow;
+    }
+
+    // short-lived links to the photos, for the browser; a photo whose link fails shows as missing
+    async function withLinks(rows: ExpenseRow[]): Promise<Expense[]> {
+        const paths = rows.map((r) => r.receipt_path).filter((p): p is string => !!p);
+        const links = new Map<string, string>();
+        if (paths.length) {
+            const { data, error } = await db.storage.from(RECEIPTS).createSignedUrls(paths, RECEIPT_LINK_SECONDS);
+            if (error) console.error("supabase storage:", error.message);
+            for (const l of data ?? []) if (l.path && l.signedUrl) links.set(l.path, l.signedUrl);
+        }
+        return rows.map((r) => expenseOut(r, r.receipt_path ? (links.get(r.receipt_path) ?? null) : null));
+    }
 
     return {
         async list(userId: string): Promise<TripSummary[]> {
@@ -188,9 +283,12 @@ export function createStore(db: SupabaseClient) {
 
         async remove(userId: string, id: string): Promise<void> {
             if (!UUID.test(id)) throw notFound();
+            // the trip's expenses go with it (on delete cascade); their receipt photos are removed here
+            const { data: photos } = await expenses().select("receipt_path").eq("user_id", userId).eq("trip_id", id).not("receipt_path", "is", null);
             const { data, error } = await trips().delete().eq("user_id", userId).eq("id", id).select("id");
             if (error) throw dbError(error);
             if (!data?.length) throw notFound();
+            await removeFiles(((photos ?? []) as { receipt_path: string }[]).map((p) => p.receipt_path));
         },
 
         // a guest's trips, and what they spent, moved to the account they signed in to (lib/carry.ts checks
@@ -198,9 +296,77 @@ export function createStore(db: SupabaseClient) {
         async moveTrips(fromUserId: string, toUserId: string): Promise<number> {
             const { data, error } = await trips().update({ user_id: toUserId }).eq("user_id", fromUserId).select("id");
             if (error) throw dbError(error);
-            const { error: spent } = await db.from("expenses").update({ user_id: toUserId }).eq("user_id", fromUserId);
+            // receipt photos stay in the guest's folder: only the server reads them, by the path on the expense
+            const { error: spent } = await expenses().update({ user_id: toUserId }).eq("user_id", fromUserId);
             if (spent) throw dbError(spent);
             return data?.length ?? 0;
+        },
+
+        // ---- expenses: what was spent on a trip, with an optional receipt photo ----
+
+        async listExpenses(userId: string, tripId: string): Promise<Expense[]> {
+            await ownTrip(userId, tripId);
+            const { data, error } = await expenses().select(EXPENSE_FIELDS).eq("user_id", userId).eq("trip_id", tripId).order("spent_at", { ascending: true }).limit(MAX_EXPENSES_PER_TRIP);
+            if (error) throw dbError(error);
+            return withLinks(data as ExpenseRow[]);
+        },
+
+        async createExpense(userId: string, tripId: string, input: ExpenseInput): Promise<Expense> {
+            // the secret key skips the database's own check that the trip is the user's, so it is checked here
+            await ownTrip(userId, tripId);
+            const { count, error: counting } = await expenses().select("id", { count: "exact", head: true }).eq("user_id", userId).eq("trip_id", tripId);
+            if (counting) throw dbError(counting);
+            if ((count ?? 0) >= MAX_EXPENSES_PER_TRIP) throw new ApiError(409, `a trip can hold at most ${MAX_EXPENSES_PER_TRIP} expenses`);
+            const { data, error } = await expenses().insert({ ...expenseRow(input), trip_id: tripId, user_id: userId }).select(EXPENSE_FIELDS).single();
+            if (error) throw dbError(error);
+            return expenseOut(data as ExpenseRow, null);
+        },
+
+        async updateExpense(userId: string, tripId: string, expenseId: string, input: ExpenseInput): Promise<Expense> {
+            if (!UUID.test(tripId) || !UUID.test(expenseId)) throw noExpense();
+            const { data, error } = await expenses().update(expenseRow(input)).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
+            if (error) throw dbError(error);
+            if (!data) throw noExpense();
+            return (await withLinks([data as ExpenseRow]))[0];
+        },
+
+        async removeExpense(userId: string, tripId: string, expenseId: string): Promise<void> {
+            if (!UUID.test(tripId) || !UUID.test(expenseId)) throw noExpense();
+            const { data, error } = await expenses().delete().eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select("receipt_path");
+            if (error) throw dbError(error);
+            if (!data?.length) throw noExpense();
+            await removeFiles((data as { receipt_path: string | null }[]).map((r) => r.receipt_path).filter((p): p is string => !!p));
+        },
+
+        // stores the photo in the user's own folder and points the expense at it; a previous photo is removed
+        async setReceipt(userId: string, tripId: string, expenseId: string, bytes: Uint8Array, type: string): Promise<Expense> {
+            const ext = RECEIPT_TYPES[type];
+            if (!ext) throw new ApiError(400, "a receipt must be a JPEG, PNG or WebP image");
+            if (bytes.byteLength > MAX_RECEIPT_BYTES) throw new ApiError(413, "the receipt photo is too large");
+            const row = await expenseRowOf(userId, tripId, expenseId);
+            const path = `${userId}/${tripId}/${expenseId}-${crypto.randomUUID()}.${ext}`;
+            const { error: upload } = await db.storage.from(RECEIPTS).upload(path, bytes, { contentType: type, upsert: false });
+            if (upload) {
+                console.error("supabase storage:", upload.message);
+                throw new ApiError(503, "the receipt could not be stored; if the receipts bucket is missing, run supabase/migrations/0003_receipts.sql in the Supabase SQL Editor");
+            }
+            const { data, error } = await expenses().update({ receipt_path: path }).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
+            if (error || !data) {
+                await removeFiles([path]);
+                if (error) throw dbError(error);
+                throw noExpense();
+            }
+            if (row.receipt_path) await removeFiles([row.receipt_path]);
+            return (await withLinks([data as ExpenseRow]))[0];
+        },
+
+        async removeReceipt(userId: string, tripId: string, expenseId: string): Promise<Expense> {
+            const row = await expenseRowOf(userId, tripId, expenseId);
+            const { data, error } = await expenses().update({ receipt_path: null }).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
+            if (error) throw dbError(error);
+            if (!data) throw noExpense();
+            if (row.receipt_path) await removeFiles([row.receipt_path]);
+            return expenseOut(data as ExpenseRow, null);
         },
 
         // ---- an agent's planning work in progress, kept on the trip between tool calls ----

@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import Expenses from "@/components/Expenses";
 import TripTabs from "@/components/TripTabs";
 
-// placeholder: expense tracking against the plan's budget is a planned feature
+// a trip's money: expenses with receipt photos, spending against the plan, re-planning the rest of the trip to
+// stay within the budget, and a recap once the trip is over
 export default function ExpensesPage({ params }: PageProps<"/trips/[id]/expenses">) {
     return (
         <section className="trip">
@@ -10,7 +12,7 @@ export default function ExpensesPage({ params }: PageProps<"/trips/[id]/expenses
                 {/* the trip's id is only known at request time */}
                 <Suspense fallback={null}>{params.then(({ id }) => <TripTabs id={id} />)}</Suspense>
             </header>
-            <p>Coming soon: track spending against the plan, and re-plan the rest of the trip when you go over budget.</p>
+            <Suspense fallback={<p className="muted">Loading expenses...</p>}>{params.then(({ id }) => <Expenses id={id} />)}</Suspense>
         </section>
     );
 }

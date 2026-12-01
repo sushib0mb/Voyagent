@@ -1,3 +1,24 @@
+# Wave 3: money (branch `claude/money`)
+
+Cut from `claude/deploy`. **Before receipts work, run `supabase/migrations/0003_receipts.sql` in the Supabase SQL Editor** (it creates the private `receipts` bucket and its per-user policies; the `expenses` table already exists from 0001). Nothing here calls Claude.
+
+| Area | Change | Where |
+|---|---|---|
+| Expenses | The Expenses tab is real: add, edit and delete what was spent (amount, currency, category, day, the stop, a note). | `components/Expenses.tsx`, `components/moneyClient.ts` |
+| Receipts | A photo per expense. The browser shrinks it to 1600 px JPEG, the server checks the type and the first bytes, and stores it at `<user>/<trip>/<expense>-<random>.jpg` in a private bucket. The page gets 1-hour signed links. Replacing or deleting an expense, or deleting the trip, removes the photo. Only stored: no parsing. | `app/api/trips/[id]/expenses/**`, `lib/store.ts`, migration 0003 |
+| Spending vs. plan | Planned and spent per category and per day; a projection (spent so far + the plan for the days ahead; today counts at whichever is more). Lodging and other currencies are shown but not counted, since the budget covers sights, meals and transport only. "Today" is in the trip's time zone. | `lib/money.ts` (`spending`) |
+| Budget re-plan | When the projection is over, the page lists every paid sight still ahead: optional ones costliest first, ticked until the gap is covered; must-sees unticked for the traveler to decide. Meals and past days are never touched; the meals' planned cost is shown with how much less per meal would close the gap. "Re-plan the rest of the trip" rebuilds through `/api/revise` (real transit, no model), pinning places on past days to their dates and dropping paid spare sights so they are not put back, then saves. | `lib/money.ts` (`fitBudget`, `leaveOut`) |
+| Recap | After the last day: spent against the budget and the plan, per day, the costliest day, the biggest expenses, categories over plan, lodging, receipt count. | `lib/money.ts` (`recap`), `components/Expenses.tsx` |
+| Store | `listExpenses`, `createExpense` (checks the trip is the user's, since the secret key skips that policy; 1000 per trip), `updateExpense`, `removeExpense`, `setReceipt`, `removeReceipt`; every query filters by user. | `lib/store.ts` |
+
+**Checked:** 119 tests (`tests/money.test.ts`, `tests/expenses.test.ts`), `tsc`, `eslint`, `next build`. In the browser (dev server, guest, Boston sample with a 600 USD budget): the page, adding a 42.50 USD expense (projection 905 → 947), ticking Old State House and re-planning (took about two minutes of real transit lookups; saved as a new version, projection 919), a receipt upload refused with the "run 0003" message (the bucket does not exist yet) and a PNG-labelled JPEG refused.
+
+**Not checked:** a stored receipt and its signed link (needs migration 0003), the recap screen with a real past trip (unit tests only), a phone camera photo (HEIC on Safari is drawn by the browser; other browsers may refuse it with a message).
+
+**Limits:** receipt photos of a guest who brings trips into an account stay in the guest's folder (the server reads them by path, so they still show). Meal prices are the planner's estimates, so the re-plan does not swap restaurants.
+
+---
+
 # Deployment prep (branch `claude/deploy`)
 
 Cut from `claude/live-updates`. No database change. Nothing was created, linked or deployed.

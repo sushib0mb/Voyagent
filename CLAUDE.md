@@ -30,6 +30,8 @@ The planning pipeline, in order:
 - `lib/apiKey.ts`: whose Anthropic key a run uses (the user's own, or the server's unless `REQUIRE_USER_KEY`).
 - `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, password and Google sign-in, password reset, sign out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
+- `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
+- `lib/liveTrip.ts`: keeps an open trip page current (Realtime push plus a light version check).
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.

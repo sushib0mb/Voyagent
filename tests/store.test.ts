@@ -123,9 +123,13 @@ describe("trip store", () => {
             { data: null, error: null },
         ]);
         await rejectsWith(createStore(gone.db).update(USER, TRIP, 1, input()), 404);
-        const none = fakeDb([{ data: [], error: null }]);
+        // the first query looks up the trip's receipt photos, the second deletes it
+        const none = fakeDb([
+            { data: [], error: null },
+            { data: [], error: null },
+        ]);
         await rejectsWith(createStore(none.db).remove(USER, TRIP), 404);
-        expect(filters(none.queries[0])).toEqual([
+        expect(filters(none.queries[1])).toEqual([
             ["user_id", USER],
             ["id", TRIP],
         ]);
