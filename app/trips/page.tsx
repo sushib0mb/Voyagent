@@ -1,9 +1,54 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { photoFor, unsplash } from "@/components/cityPhotos";
 import { statusText } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { addDays } from "@/lib/time";
+import type { TripSummary } from "@/lib/store";
+
+const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+// today as yyyy-mm-dd in the browser's own time zone, to split trips still to come from those already over
+function today() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// one saved trip as a postcard: the destination's photo, the name, the dates. the whole card opens the trip; the
+// delete button sits above that link
+function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete: () => void }) {
+    const photo = photoFor(trip.destination || trip.title);
+    const days = trip.nights + 1;
+    return (
+        <li className="trip-card">
+            <div className="trip-card-photo">
+                <Image loader={unsplash} src={photo.photo} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1100px) 50vw, 33vw" style={{ objectFit: "cover", objectPosition: photo.focus }} />
+            </div>
+            <div className="trip-card-body">
+                <h2>
+                    <Link href={`/trips/${trip.id}`} className="trip-card-link">
+                        {trip.title}
+                    </Link>
+                </h2>
+                <p className="trip-card-dates">
+                    {trip.startDate ? `${day(trip.startDate)} → ${day(addDays(trip.startDate, trip.nights))}` : "no dates yet"}
+                    <span>
+                        {days} day{days === 1 ? "" : "s"}
+                    </span>
+                </p>
+                <p className="trip-card-foot">
+                    <span>Edited {new Date(trip.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+                    <button type="button" className="trip-card-delete" onClick={onDelete}>
+                        Delete
+                    </button>
+                </p>
+            </div>
+        </li>
+    );
+}
 
 // my saved trips: open, delete, or start a new one
 export default function TripsPage() {
@@ -15,33 +60,59 @@ export default function TripsPage() {
         saved.remove(id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     }
 
+    // trips still to come first, soonest at the front; then the ones that are over, latest first
+    // only read once trips have loaded in the browser, so the prerendered page never depends on the clock
+    const now = saved.trips.length > 0 ? today() : "";
+    const ends = (t: TripSummary) => (t.startDate ? addDays(t.startDate, t.nights) : "");
+    const ahead = saved.trips.filter((t) => !t.startDate || ends(t) >= now).sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const past = saved.trips.filter((t) => t.startDate && ends(t) < now).sort((a, b) => b.startDate.localeCompare(a.startDate));
+    const grid = (trips: TripSummary[]) => (
+        <ul className="trip-cards">
+            {trips.map((t) => (
+                <TripCard key={t.id} trip={t} onDelete={() => deleteTrip(t.id, t.title)} />
+            ))}
+        </ul>
+    );
+
     return (
-        <section>
-            <h1>My trips</h1>
-            <p>
-                <Link href="/trips/new">New trip</Link>
-            </p>
+        <section className="my-trips">
+            <header className="my-trips-head">
+                <h1>My trips</h1>
+                <Link href="/trips/new" className="btn-primary my-trips-new">
+                    New trip
+                </Link>
+            </header>
             {!saved.available ? (
-                <p>{statusText(saved.status)}</p>
+                <p className="muted">{statusText(saved.status)}</p>
             ) : (
                 <>
                     {(saved.status.kind === "error" || error) && <p className="alert">{error ?? statusText(saved.status)}</p>}
                     {saved.trips.length === 0 ? (
-                        <p>
-                            No saved trips yet. <Link href="/try">Try a sample trip</Link>.
-                        </p>
+                        <div className="my-trips-empty">
+                            <h2>No trips yet.</h2>
+                            <p>Plan one from your dates and flights, or open a sample that has already been checked.</p>
+                            <p className="my-trips-empty-actions">
+                                <Link href="/trips/new" className="btn-primary">
+                                    Start a trip
+                                </Link>
+                                <Link href="/try">Try a sample trip</Link>
+                            </p>
+                        </div>
                     ) : (
-                        <ul className="trip-list">
-                            {saved.trips.map((t) => (
-                                <li key={t.id}>
-                                    <Link href={`/trips/${t.id}`}>{t.title}</Link> ({t.nights + 1} days, from {t.startDate}, updated{" "}
-                                    {new Date(t.updatedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}){" "}
-                                    <button type="button" onClick={() => deleteTrip(t.id, t.title)}>
-                                        delete
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
+                        <>
+                            {ahead.length > 0 && (
+                                <>
+                                    {past.length > 0 && <h2 className="my-trips-group">Coming up</h2>}
+                                    {grid(ahead)}
+                                </>
+                            )}
+                            {past.length > 0 && (
+                                <>
+                                    <h2 className="my-trips-group">Past trips</h2>
+                                    {grid(past)}
+                                </>
+                            )}
+                        </>
                     )}
                 </>
             )}

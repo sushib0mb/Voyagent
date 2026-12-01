@@ -75,6 +75,11 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
     const end = intake.startDate ? addDays(intake.startDate, intake.nights) : "";
     const pace = PACE_DAY[intake.pace];
     const mode = MODES.find((m) => m.value === intake.getAround)!;
+    // what the folded flights section says while closed
+    const flights =
+        intake.arrivalAirport || intake.departureAirport
+            ? [intake.arrivalAirport && `land ${intake.arrivalAirport} ${intake.arrivalTime}`, intake.departureAirport && `leave ${intake.departureAirport} ${intake.departureTime}`].filter(Boolean).join("  ·  ")
+            : null;
 
     return (
         <form
@@ -84,79 +89,103 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                 onSubmit();
             }}
         >
-            <div className="form-row form-row--lead">
-                <Field label="where to" className="field--wide">
-                    <input className="input input--large" value={intake.destination} onChange={(e) => set("destination", e.target.value)} placeholder="a city, e.g. Lisbon" required />
-                </Field>
-                <Field label="first day" hint={intake.startDate ? `${day(intake.startDate)} → ${day(end)}` : undefined}>
-                    <input className="input" type="date" value={intake.startDate} onChange={(e) => set("startDate", e.target.value)} required />
-                </Field>
-                <Field label="nights">
-                    <Stepper label="nights" value={intake.nights} min={0} max={14} onChange={(n) => set("nights", n)} />
-                </Field>
-            </div>
-
-            <div className="form-row">
-                <Field label="adults">
-                    <Stepper label="adults" value={intake.adults} min={1} max={12} onChange={(n) => set("adults", n)} />
-                </Field>
-                <Field label="kids">
-                    <Stepper label="kids" value={intake.kids} min={0} max={12} onChange={(n) => set("kids", n)} />
-                </Field>
-                <Field label="staying near" hint="a hotel, station or area; leave empty to let the planner choose" className="field--wide">
-                    <input className="input" value={intake.hotel} onChange={(e) => set("hotel", e.target.value)} placeholder="e.g. Shinjuku Station" />
-                </Field>
-            </div>
-
             <fieldset className="form-group">
-                <legend>Flights</legend>
-                <span className="group-note">optional; the first and last day are planned around them</span>
-                <div className="form-row">
-                    <Field label="arrive at">
-                        <input className="input" value={intake.arrivalAirport} onChange={(e) => set("arrivalAirport", e.target.value)} placeholder="airport" />
-                    </Field>
-                    <Field label="landing">
-                        <input className="input" type="time" value={intake.arrivalTime} onChange={(e) => set("arrivalTime", e.target.value)} />
-                    </Field>
-                    <Field label="leave from">
-                        <input className="input" value={intake.departureAirport} onChange={(e) => set("departureAirport", e.target.value)} placeholder="airport" />
-                    </Field>
-                    <Field label="takeoff">
-                        <input className="input" type="time" value={intake.departureTime} onChange={(e) => set("departureTime", e.target.value)} />
-                    </Field>
+                <legend>The trip</legend>
+                <div className="form-group-body">
+                    <div className="form-row form-row--lead">
+                        <Field label="where to" className="field--wide">
+                            <input className="input input--large" value={intake.destination} onChange={(e) => set("destination", e.target.value)} placeholder="a city, e.g. Lisbon" required />
+                        </Field>
+                        <Field label="first day" hint={intake.startDate ? `${day(intake.startDate)} → ${day(end)}` : undefined}>
+                            <input className="input" type="date" value={intake.startDate} onChange={(e) => set("startDate", e.target.value)} required />
+                        </Field>
+                        <Field label="nights">
+                            <Stepper label="nights" value={intake.nights} min={0} max={14} onChange={(n) => set("nights", n)} />
+                        </Field>
+                    </div>
+                    <div className="form-row">
+                        <Field label="adults">
+                            <Stepper label="adults" value={intake.adults} min={1} max={12} onChange={(n) => set("adults", n)} />
+                        </Field>
+                        <Field label="kids">
+                            <Stepper label="kids" value={intake.kids} min={0} max={12} onChange={(n) => set("kids", n)} />
+                        </Field>
+                        <Field label="staying near" hint="a hotel, station or area; leave empty to let the planner choose" className="field--wide">
+                            <input className="input" value={intake.hotel} onChange={(e) => set("hotel", e.target.value)} placeholder="e.g. Shinjuku Station" />
+                        </Field>
+                    </div>
                 </div>
             </fieldset>
+
+            {/* optional, so folded away; the summary says what is set without opening it */}
+            <details className="form-group form-fold">
+                <summary>
+                    <span className="form-fold-title">Flights</span>
+                    <span className="form-fold-note">{flights ?? "Optional. Add them and the first and last day are planned around them."}</span>
+                    <svg className="form-fold-chevron" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M2.5 4.5L6 8l3.5-3.5" />
+                    </svg>
+                </summary>
+                <div className="form-group-body">
+                    <div className="form-row">
+                        <Field label="arrive at">
+                            <input className="input" value={intake.arrivalAirport} onChange={(e) => set("arrivalAirport", e.target.value)} placeholder="airport" />
+                        </Field>
+                        <Field label="landing">
+                            <input className="input" type="time" value={intake.arrivalTime} onChange={(e) => set("arrivalTime", e.target.value)} />
+                        </Field>
+                        <Field label="leave from">
+                            <input className="input" value={intake.departureAirport} onChange={(e) => set("departureAirport", e.target.value)} placeholder="airport" />
+                        </Field>
+                        <Field label="takeoff">
+                            <input className="input" type="time" value={intake.departureTime} onChange={(e) => set("departureTime", e.target.value)} />
+                        </Field>
+                    </div>
+                </div>
+            </details>
 
             <fieldset className="form-group">
                 <legend>How the days feel</legend>
-                <div className="form-row">
-                    <Field label="pace" className="field--wide" hint={`out ${minToHhmm(pace.start)}, back ${minToHhmm(pace.backFrom)}–${minToHhmm(pace.backBy)}`}>
-                        <Segmented name="pace" value={intake.pace} options={PACES} onChange={(v) => set("pace", v)} />
-                    </Field>
-                    <Field label="getting around" hint={mode.hint} className="field--wide">
-                        <Segmented name="getAround" value={intake.getAround} options={MODES} onChange={(v) => set("getAround", v)} />
-                    </Field>
-                    <Field label="longest walk" hint="minutes between stops">
-                        <input className="input input--short" type="number" min={5} max={60} value={intake.maxWalkMin} onChange={(e) => set("maxWalkMin", Number(e.target.value))} />
-                    </Field>
-                    {intake.getAround === "car" && (
-                        <Field label="car per day">
-                            <input className="input input--short" type="number" min={0} value={intake.carDailyRate} onChange={(e) => set("carDailyRate", Number(e.target.value))} />
+                <div className="form-group-body">
+                    <div className="form-row">
+                        <Field label="pace" className="field--wide" hint={`out ${minToHhmm(pace.start)}, back ${minToHhmm(pace.backFrom)}–${minToHhmm(pace.backBy)}`}>
+                            <Segmented name="pace" value={intake.pace} options={PACES} onChange={(v) => set("pace", v)} />
                         </Field>
-                    )}
+                        <Field label="getting around" hint={mode.hint} className="field--wide">
+                            <Segmented name="getAround" value={intake.getAround} options={MODES} onChange={(v) => set("getAround", v)} />
+                        </Field>
+                    </div>
+                    <div className="form-row">
+                        <Field label="longest walk" hint="minutes between stops">
+                            <input className="input input--short" type="number" min={5} max={60} value={intake.maxWalkMin} onChange={(e) => set("maxWalkMin", Number(e.target.value))} />
+                        </Field>
+                        {intake.getAround === "car" && (
+                            <Field label="car per day">
+                                <input className="input input--short" type="number" min={0} value={intake.carDailyRate} onChange={(e) => set("carDailyRate", Number(e.target.value))} />
+                            </Field>
+                        )}
+                    </div>
+                    <Field label="interests and must-sees" hint="the planner mixes these with the city's best-known sights">
+                        <textarea className="input" rows={3} value={intake.interests} onChange={(e) => set("interests", e.target.value)} placeholder="e.g. temples, ramen, a sunset view, the Ghibli Museum" />
+                    </Field>
                 </div>
-                <Field label="interests and must-sees" hint="the planner mixes these with the city's best-known sights">
-                    <textarea className="input" rows={2} value={intake.interests} onChange={(e) => set("interests", e.target.value)} placeholder="e.g. temples, ramen, a sunset view, the Ghibli Museum" />
-                </Field>
             </fieldset>
 
+            <fieldset className="form-group">
+                <legend>Budget</legend>
+                <div className="form-group-body">
+                    <Field label="for the whole trip" hint="activities, meals and local transport; not the hotel or flights">
+                        <div className="money">
+                            <input className="input input--short" type="number" min={0} step={10} value={intake.budget} onChange={(e) => set("budget", Number(e.target.value))} aria-label="budget" />
+                            <input className="input input--code" value={intake.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />
+                        </div>
+                    </Field>
+                </div>
+            </fieldset>
+
+            {/* stays at the bottom of the screen while the form scrolls, so the button is always in reach */}
             <div className="form-foot">
-                <Field label="budget" hint="activities, meals and local transport; not the hotel or flights">
-                    <div className="money">
-                        <input className="input input--short" type="number" min={0} step={10} value={intake.budget} onChange={(e) => set("budget", Number(e.target.value))} />
-                        <input className="input input--code" value={intake.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />
-                    </div>
-                </Field>
+                <span className="form-foot-note">{busy ? "Planning takes a few minutes." : "Takes a few minutes. Every leg is checked before you see it."}</span>
                 <button type="submit" className="btn-primary" disabled={busy || !intake.destination.trim()}>
                     {busy ? "Planning…" : "Plan trip"}
                 </button>

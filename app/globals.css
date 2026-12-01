@@ -1199,7 +1199,8 @@ button.link {
 }
 
 .wordmark-mark {
-    width: 26px;
+    display: block;
+    width: 30px;
     height: auto;
 }
 
@@ -1209,15 +1210,30 @@ button.link {
     margin: -16px calc(-1 * var(--gutter)) -48px;
 }
 
-/* the opening: photos fill the first screen under the masthead, the pitch sits low on the left */
+/* on the landing the masthead floats over the photo, see-through, so the photo fills the whole first screen */
+body:has(.landing) .site-nav {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 10;
+    background: transparent;
+}
+
+/* pulling past the top shows ink, not a white gap above the photo */
+html:has(.landing) {
+    background: var(--ink);
+}
+
+/* the opening: photos fill the screen exactly, the pitch sits low, the cities run along the foot */
 .hero {
     --hold: 6500ms;
     position: relative;
     isolation: isolate;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
-    height: clamp(560px, calc(100svh - 59px), 940px);
+    grid-template-rows: 1fr auto;
+    height: 100vh;
+    height: 100svh;
+    min-height: 520px;
     color: var(--paper);
     background: var(--ink);
     overflow: hidden;
@@ -1239,9 +1255,8 @@ button.link {
     position: absolute;
     inset: 0;
     background:
-        linear-gradient(to top, rgb(10 10 10 / 0.82) 0%, rgb(10 10 10 / 0.35) 45%, rgb(10 10 10 / 0) 70%),
-        linear-gradient(to right, rgb(10 10 10 / 0.45) 0%, rgb(10 10 10 / 0) 60%),
-        linear-gradient(to bottom, rgb(10 10 10 / 0.35) 0%, rgb(10 10 10 / 0) 22%);
+        linear-gradient(to top, rgb(10 10 10 / 0.8) 0%, rgb(10 10 10 / 0.3) 38%, rgb(10 10 10 / 0) 60%),
+        linear-gradient(to bottom, rgb(10 10 10 / 0.5) 0%, rgb(10 10 10 / 0) 16%);
 }
 
 /* the photos crossfade; the open one drifts slowly inward while it is up */
@@ -1261,17 +1276,21 @@ button.link {
         transform calc(var(--hold) + 1400ms) cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
-/* where the photo was taken, set small at the top like a plate caption */
+/* where the photo was taken, at the end of the departure board like a plate caption */
 .hero-place {
+    flex: none;
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 14px;
-    padding: 18px var(--gutter) 0;
-    font-size: 13px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 2px;
+    max-width: none;
+    margin: 0 0 0 16px;
+    font-size: 12px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: rgb(255 255 255 / 0.86);
+    white-space: nowrap;
+    color: rgb(255 255 255 / 0.78);
 }
 
 .hero-place-city {
@@ -1279,34 +1298,55 @@ button.link {
     color: var(--paper);
 }
 
-.hero-place-at {
-    margin-left: auto;
-    letter-spacing: 0.02em;
-}
-
+/* the pitch: the name over a big headline on the left, the line of copy and the buttons in a column on the
+   right, both sitting on the same baseline above the board */
 .hero-copy {
     align-self: end;
-    padding: 0 var(--gutter) 40px;
-    max-width: 980px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    grid-template-areas:
+        "brand brand"
+        "title side";
+    align-items: end;
+    gap: 0 56px;
+    padding: 0 var(--gutter) 44px;
+}
+
+.hero-brand {
+    grid-area: brand;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 22px;
+    font-size: 44px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
 }
 
 .hero-mark {
     display: block;
-    width: 64px;
+    width: 56px;
     height: auto;
-    margin-bottom: 22px;
 }
 
 .hero h1 {
-    font-size: clamp(48px, 8.4vw, 96px);
-    line-height: 0.92;
-    letter-spacing: -0.02em;
+    grid-area: title;
+    font-size: clamp(52px, 7.4vw, 96px);
+    line-height: 0.88;
+    letter-spacing: -0.025em;
 }
 
-.hero-copy p {
-    max-width: 46ch;
-    margin: 20px 0 0;
-    font-size: 18px;
+.hero-side {
+    grid-area: side;
+    padding-bottom: 4px;
+}
+
+.hero-side p {
+    margin: 0;
+    font-size: 17px;
     line-height: 1.45;
     color: rgb(255 255 255 / 0.9);
 }
@@ -1315,7 +1355,7 @@ button.link {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin-top: 28px;
+    margin-top: 22px;
 }
 
 .hero-btn {
@@ -1366,8 +1406,14 @@ button.link {
     margin: 0;
     padding: 0;
     list-style: none;
+    /* scrolls sideways on narrow screens, with no visible bar; the rule that fills on top stays inside */
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
+}
+
+.hero-cities::-webkit-scrollbar {
+    display: none;
 }
 
 .hero-cities li {
@@ -1446,6 +1492,26 @@ button.link {
 .hero-pause svg {
     width: 12px;
     height: 12px;
+}
+
+/* below a wide screen the copy column drops under the headline */
+@media (max-width: 960px) {
+    .hero-copy {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "brand"
+            "title"
+            "side";
+    }
+
+    .hero-side {
+        max-width: 520px;
+        padding-bottom: 0;
+    }
+
+    .hero-side p {
+        margin-top: 20px;
+    }
 }
 
 /* the three steps: a heavy rule over each, like the heads of a timetable */
@@ -1551,27 +1617,39 @@ button.link {
 
 @media (max-width: 640px) {
     .wordmark-mark {
-        width: 22px;
+        width: 26px;
     }
 
-    .hero {
-        height: clamp(540px, calc(100svh - 112px), 760px);
+    .site-nav .wordmark {
+        width: auto;
+        margin-right: 4px;
     }
 
-    .hero-place-at {
-        display: none;
+    /* the board has room for the cities only; the caption stays for screen readers */
+    .hero-place {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
 
     .hero-copy {
         padding-bottom: 28px;
     }
 
-    .hero-mark {
-        width: 48px;
-        margin-bottom: 16px;
+    .hero-brand {
+        gap: 10px;
+        margin-bottom: 18px;
+        font-size: 34px;
     }
 
-    .hero-copy p {
+    .hero-mark {
+        width: 42px;
+    }
+
+    .hero-side p {
+        margin-top: 18px;
         font-size: 16px;
     }
 
@@ -1627,5 +1705,631 @@ button.link {
     .hero-photo.is-shown {
         transform: none;
         transition: opacity 400ms linear;
+    }
+}
+
+/* ---- new trip (/trips/new) -------------------------------------------------------------------------------- */
+/* a photo band of the place being typed, edge to edge, then the form in a centered column under it */
+.page > section.new-trip {
+    max-width: none;
+    margin: -16px calc(-1 * var(--gutter)) 0;
+}
+
+.new-trip-body,
+.trip-hero-copy {
+    width: 100%;
+    max-width: calc(1040px + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+}
+
+.trip-hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    height: clamp(320px, 48vh, 500px);
+    color: var(--paper);
+    background: var(--ink);
+    overflow: hidden;
+}
+
+.trip-hero-photos,
+.trip-hero-photo {
+    position: absolute;
+    inset: 0;
+}
+
+.trip-hero-photos {
+    z-index: -1;
+}
+
+.trip-hero-photos::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgb(10 10 10 / 0.72) 0%, rgb(10 10 10 / 0.28) 26%, rgb(10 10 10 / 0) 45%);
+}
+
+.trip-hero-photo {
+    opacity: 0;
+    transition: opacity 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trip-hero-photo.is-shown {
+    opacity: 1;
+}
+
+.trip-hero-copy {
+    padding-bottom: 28px;
+}
+
+.trip-hero h1 {
+    font-size: clamp(40px, 5.6vw, 72px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+
+.trip-hero p {
+    margin: 12px 0 0;
+    font-size: 16px;
+    color: rgb(255 255 255 / 0.9);
+    white-space: pre-wrap;
+}
+
+/* the groups: a title in a left column, the fields beside it, hairlines between */
+.new-trip .trip-form {
+    max-width: none;
+    gap: 0;
+    margin: 8px 0 0;
+    padding: 0;
+    border-top: none;
+}
+
+.new-trip .form-group {
+    display: block;
+    padding: 30px 0;
+    border-top: 1px solid var(--rule);
+}
+
+.new-trip .form-group:first-child {
+    border-top: none;
+}
+
+.new-trip .form-group legend,
+.form-fold-title {
+    float: left;
+    width: 200px;
+    padding: 0;
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.05;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+}
+
+.new-trip .form-group-body {
+    display: grid;
+    gap: 22px;
+    margin-left: 228px;
+}
+
+.new-trip .form-row--lead {
+    padding-top: 0;
+}
+
+/* flights fold away; the closed row reads like the other group titles, with what is set beside it */
+.form-fold > summary {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr) 20px;
+    gap: 6px 28px;
+    align-items: baseline;
+    cursor: pointer;
+    list-style: none;
+}
+
+.form-fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.form-fold-title {
+    float: none;
+}
+
+.form-fold-note {
+    color: var(--ink-2);
+}
+
+.form-fold > summary:hover .form-fold-note {
+    color: var(--ink);
+}
+
+.form-fold-chevron {
+    align-self: center;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.form-fold[open] .form-fold-chevron {
+    transform: rotate(180deg);
+}
+
+.form-fold[open] > .form-group-body {
+    margin-top: 22px;
+}
+
+/* the button bar sticks to the bottom of the screen while the form scrolls under it */
+.new-trip .form-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 20px;
+    padding: 14px 0;
+    background: var(--paper);
+    box-shadow: 0 -10px 24px -18px rgb(17 17 17 / 0.35);
+}
+
+.form-foot-note {
+    color: var(--ink-2);
+}
+
+/* planning progress: the five steps as stops on a line, filled in as the planner reaches them */
+.plan-progress {
+    margin: 36px 0 56px;
+    padding-top: 16px;
+    border-top: 3px solid var(--ink);
+    scroll-margin-top: 16px;
+}
+
+.plan-progress-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 18px;
+}
+
+.plan-progress-head h2 {
+    font-size: 34px;
+}
+
+.plan-progress-clock {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ink-2);
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+}
+
+.plan-progress-stop {
+    margin-left: auto;
+}
+
+.plan-steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 26px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.plan-steps li {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    padding: 20px 14px 0 0;
+    border-top: 2px solid var(--rule);
+    color: var(--ink-2);
+}
+
+.plan-steps li.is-done,
+.plan-steps li.is-active,
+.plan-steps li.is-failed {
+    border-top-color: var(--ink);
+    color: var(--ink);
+}
+
+.plan-steps li.is-failed {
+    border-top-color: var(--red);
+}
+
+.plan-step-mark {
+    position: absolute;
+    top: -9px;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--rule);
+    background: var(--paper);
+}
+
+.is-done > .plan-step-mark {
+    border-color: var(--ink);
+    background: var(--ink);
+}
+
+.plan-step-mark svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 2;
+}
+
+.is-active > .plan-step-mark {
+    border-color: var(--ink);
+}
+
+/* the step being worked on breathes, so the page reads as alive during a long wait */
+.is-active > .plan-step-mark::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    background: var(--ink);
+    animation: plan-pulse 1.4s ease-in-out infinite;
+}
+
+.is-failed > .plan-step-mark {
+    border-color: var(--red);
+}
+
+@keyframes plan-pulse {
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.25;
+        transform: scale(0.6);
+    }
+}
+
+.plan-step-name {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.05;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+}
+
+.plan-step-note {
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--ink-2);
+}
+
+.plan-said {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 70ch;
+    margin: 26px 0 0;
+    font-size: 17px;
+}
+
+.plan-progress .alert {
+    margin: 20px 0 0;
+    font-weight: 700;
+}
+
+.plan-log {
+    margin-top: 22px;
+}
+
+.plan-log summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.plan-log .log {
+    max-height: 260px;
+}
+
+@media (max-width: 899px) {
+    /* still floated, so the title sits inside the group's padding instead of on its rule */
+    .new-trip .form-group legend {
+        width: 100%;
+        margin-bottom: 16px;
+    }
+
+    .new-trip .form-group-body {
+        clear: both;
+        margin-left: 0;
+    }
+
+    .form-fold > summary {
+        grid-template-columns: minmax(0, 1fr) 20px;
+    }
+
+    .form-fold-title {
+        width: auto;
+    }
+
+    .form-fold-note {
+        grid-row: 2;
+    }
+
+    .form-fold-chevron {
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    /* the steps stack, as stops down a line */
+    .plan-steps {
+        grid-template-columns: 1fr;
+    }
+
+    .plan-steps li {
+        padding: 0 0 18px 30px;
+        border-top: none;
+    }
+
+    .plan-steps li::before {
+        content: "";
+        position: absolute;
+        left: 7px;
+        top: 18px;
+        bottom: 0;
+        width: 2px;
+        background: var(--rule);
+    }
+
+    .plan-steps li:last-child::before {
+        display: none;
+    }
+
+    .plan-steps li.is-done::before {
+        background: var(--ink);
+    }
+
+    .plan-step-mark {
+        top: 2px;
+    }
+}
+
+@media (max-width: 640px) {
+    .trip-hero {
+        height: 260px;
+    }
+
+    .trip-hero-copy {
+        padding-bottom: 20px;
+    }
+
+    .trip-hero p {
+        font-size: 14px;
+    }
+
+    .new-trip .form-group {
+        padding: 24px 0;
+    }
+
+    .new-trip .form-foot {
+        padding: 12px 0;
+    }
+
+    .form-foot-note {
+        display: none;
+    }
+
+    .plan-progress-stop {
+        margin-left: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trip-hero-photo {
+        transition: opacity 300ms linear;
+    }
+
+    .is-active > .plan-step-mark::after {
+        animation: none;
+    }
+}
+
+/* ---- my trips (/trips) ------------------------------------------------------------------------------------ */
+.page > section.my-trips {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding-top: 20px;
+}
+
+.my-trips-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding-bottom: 14px;
+    border-bottom: 3px solid var(--ink);
+}
+
+.my-trips-head h1 {
+    font-size: clamp(44px, 6vw, 72px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+}
+
+/* a link that looks like the primary button */
+a.btn-primary {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.my-trips-group {
+    margin: 40px 0 0;
+    font-size: 26px;
+}
+
+/* postcards: the destination's photo over the name and dates, three across on a wide screen */
+.trip-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 28px 24px;
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.trip-card {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    transition: box-shadow 200ms ease-out;
+}
+
+.trip-card:hover {
+    box-shadow: 0 14px 30px -18px rgb(17 17 17 / 0.45);
+}
+
+.trip-card:has(.trip-card-link:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+}
+
+.trip-card-photo {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: var(--ink);
+    border-bottom: 1px solid var(--ink);
+}
+
+.trip-card-photo img {
+    transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trip-card:hover .trip-card-photo img {
+    transform: scale(1.04);
+}
+
+.trip-card-body {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 16px 16px 12px;
+}
+
+.trip-card h2 {
+    font-size: 28px;
+    line-height: 1;
+    overflow-wrap: anywhere;
+}
+
+/* the title link covers the whole card, so anywhere on it opens the trip */
+.trip-card-link {
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.trip-card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.trip-card-link:focus-visible {
+    outline: none;
+}
+
+.trip-card-dates {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin: 0;
+    font-weight: 700;
+}
+
+.trip-card-dates span {
+    font-weight: 400;
+    color: var(--ink-2);
+}
+
+.trip-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 6px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
+    font-size: 13px;
+    color: var(--ink-2);
+}
+
+/* above the card-wide link, quiet until pointed at */
+.trip-card-delete {
+    position: relative;
+    z-index: 1;
+    padding: 3px 10px;
+    border-color: var(--rule);
+    color: var(--ink-2);
+    font-size: 13px;
+}
+
+.trip-card-delete:hover:not(:disabled) {
+    border-color: var(--red);
+    background: var(--paper);
+    color: var(--red);
+}
+
+.my-trips-empty {
+    padding: 48px 0 24px;
+}
+
+.my-trips-empty h2 {
+    font-size: 36px;
+}
+
+.my-trips-empty p {
+    margin: 12px 0 0;
+    color: var(--ink-2);
+}
+
+.my-trips-empty .my-trips-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 24px;
+    margin-top: 24px;
+}
+
+@media (max-width: 640px) {
+    .my-trips-head .my-trips-new {
+        width: auto;
+        min-height: 42px;
+        padding: 0 18px;
+    }
+
+    .trip-cards {
+        gap: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trip-card-photo img {
+        transition: none;
+    }
+
+    .trip-card:hover .trip-card-photo img {
+        transform: none;
     }
 }

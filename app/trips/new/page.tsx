@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import PlanProgress from "@/components/PlanProgress";
 import TripForm from "@/components/TripForm";
+import TripHeader from "@/components/TripHeader";
 import TripView from "@/components/TripView";
 import { DEFAULT_INTAKE, failureText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
@@ -17,6 +19,7 @@ export default function NewTripPage() {
     const [log, setLog] = useState<string[]>([]);
     const [running, setRunning] = useState<AbortController | null>(null);
     const [unsaved, setUnsaved] = useState<Plan | null>(null);
+    const [startedAt, setStartedAt] = useState<number | null>(null);
     const addLog = (line: string) => setLog((l) => [...l, line]);
 
     async function arrived(plan: Plan) {
@@ -35,6 +38,7 @@ export default function NewTripPage() {
         setRunning(controller);
         setUnsaved(null);
         setLog([]);
+        setStartedAt(Date.now());
         // every plan made from the form is a new trip
         saved.startNew();
         streamPlan({ intake }, controller.signal, addLog, (p) => void arrived(p))
@@ -43,21 +47,13 @@ export default function NewTripPage() {
     }
 
     return (
-        <section>
-            <h1>New trip</h1>
-            {saved.status.kind === "error" && <p className="alert">{saved.status.message}</p>}
-            <TripForm intake={intake} busy={!!running} onChange={setIntake} onSubmit={plan} />
-            {running && (
-                <button type="button" onClick={() => running.abort()}>
-                    stop planning
-                </button>
-            )}
-            {log.length > 0 && (
-                // stays scrolled to the newest line
-                <pre className="log" ref={(el) => el?.scrollTo(0, el.scrollHeight)}>
-                    {log.join("\n")}
-                </pre>
-            )}
+        <section className="new-trip">
+            <TripHeader intake={intake} />
+            <div className="new-trip-body">
+                {saved.status.kind === "error" && <p className="alert">{saved.status.message}</p>}
+                <TripForm intake={intake} busy={!!running} onChange={setIntake} onSubmit={plan} />
+                {(running || log.length > 0) && <PlanProgress log={log} running={!!running} startedAt={startedAt} onStop={() => running?.abort()} />}
+            </div>
             {unsaved && <TripView initial={unsaved} />}
         </section>
     );

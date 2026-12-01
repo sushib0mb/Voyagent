@@ -17,9 +17,9 @@ export function NavBar({ path }: { path: string }) {
     ];
     return (
         <nav className="site-nav" aria-label="main">
-            <Link href="/" className="wordmark">
+            {/* the mark alone; the name itself is set on the landing page */}
+            <Link href="/" className="wordmark" aria-label="Voyagent home">
                 <Logo className="wordmark-mark" />
-                Voyagent
             </Link>
             {links.map((l) => (
                 <Link key={l.href} href={l.href} className={l.on ? "is-on" : undefined} aria-current={l.on ? "page" : undefined}>

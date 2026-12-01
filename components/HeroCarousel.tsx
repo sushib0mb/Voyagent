@@ -1,29 +1,17 @@
 "use client";
 
-import Image, { type ImageLoaderProps } from "next/image";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
+import { CAROUSEL, unsplash } from "@/components/cityPhotos";
 
 // the landing page's opening: city photos that crossfade on a timer, with the pitch set over them and the cities
-// listed along the bottom like a departure board. the photos come straight from Unsplash's image server, sized
-// there, so they skip Next's image optimizer
-const SLIDES = [
-    { city: "Kyoto", country: "Japan", at: "34.998° N  135.779° E", photo: "1493976040374-85c8e12f0c0e", focus: "50% 60%" },
-    { city: "Paris", country: "France", at: "48.858° N  2.294° E", photo: "1502602898657-3e91760cbb34", focus: "60% 50%" },
-    { city: "Lisbon", country: "Portugal", at: "38.711° N  9.139° W", photo: "1585208798174-6cedd86e019a", focus: "55% 55%" },
-    { city: "Bangkok", country: "Thailand", at: "13.750° N  100.491° E", photo: "1563492065599-3520f775eeed", focus: "50% 100%" },
-    { city: "Santorini", country: "Greece", at: "36.461° N  25.376° E", photo: "1570077188670-e3a8d69ac5ff", focus: "50% 55%" },
-    { city: "Venice", country: "Italy", at: "45.431° N  12.334° E", photo: "1514890547357-a9ee288728e0", focus: "50% 80%" },
-    { city: "Tokyo", country: "Japan", at: "35.694° N  139.703° E", photo: "1540959733332-eab4deabeeaf", focus: "50% 50%" },
-];
+// listed along the bottom like a departure board
+const SLIDES = CAROUSEL;
 
 // how long each city stays up; the strip under the open city fills over the same time
 const HOLD_MS = 6500;
-
-function unsplash({ src, width, quality }: ImageLoaderProps) {
-    return `https://images.unsplash.com/photo-${src}?auto=format&fit=crop&w=${width}&q=${quality ?? 72}`;
-}
 
 export default function HeroCarousel() {
     const [shown, setShown] = useState(0);
@@ -93,26 +81,27 @@ export default function HeroCarousel() {
                 ))}
             </div>
 
-            <div className="hero-place" aria-live="polite">
-                <span className="hero-place-city">{slide.city}</span>
-                <span>{slide.country}</span>
-                <span className="hero-place-at">{slide.at}</span>
-            </div>
-
             <div className="hero-copy">
-                <Logo className="hero-mark" />
+                {/* the name lives here, not in the masthead: the mark and the wordmark set together once */}
+                <div className="hero-brand">
+                    <Logo className="hero-mark" />
+                    Voyagent
+                </div>
                 <h1>
                     Trips that hold up
                     <br /> on the day.
                 </h1>
-                <p>Say where and when. An agent picks real places, then every leg is checked against live timetables and opening hours.</p>
-                <div className="hero-actions">
-                    <Link href="/trips/new" className="hero-btn hero-btn--solid">
-                        Start a trip
-                    </Link>
-                    <Link href="/try" className="hero-btn">
-                        Try a sample
-                    </Link>
+                {/* beside the headline on a wide screen, under it on a phone */}
+                <div className="hero-side">
+                    <p>Say where and when. An agent picks real places, then every leg is checked against live timetables and opening hours.</p>
+                    <div className="hero-actions">
+                        <Link href="/trips/new" className="hero-btn hero-btn--solid">
+                            Start a trip
+                        </Link>
+                        <Link href="/try" className="hero-btn">
+                            Try a sample
+                        </Link>
+                    </div>
                 </div>
             </div>
 
@@ -133,6 +122,13 @@ export default function HeroCarousel() {
                         </li>
                     ))}
                 </ol>
+                {/* where the photo was taken, at the end of the board */}
+                <p className="hero-place" aria-live="polite">
+                    <span className="hero-place-city">
+                        {slide.city}, {slide.country}
+                    </span>
+                    <span className="hero-place-at">{slide.at}</span>
+                </p>
                 <button type="button" className="hero-pause" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
                     {paused ? (
                         <svg viewBox="0 0 12 12" aria-hidden="true">
