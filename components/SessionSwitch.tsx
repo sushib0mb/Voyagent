@@ -10,7 +10,8 @@ import { clearLink, linkSession, linkSettled, savingAvailable, signedInUser, app
 export default function SessionSwitch() {
     const [ask, setAsk] = useState<{ link: LinkSession; current: string } | null>(null);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    // a link that could not be used, said once at the top of the page
+    const [failed, setFailed] = useState<string | null>(null);
 
     useEffect(() => {
         if (!savingAvailable) return;
@@ -25,7 +26,8 @@ export default function SessionSwitch() {
             .catch(() => linkSettled());
     }, []);
 
-    // uses the link; a new person means a fresh page, so nothing from before stays in memory
+    // uses the link; a new person means a fresh page, so nothing from before stays in memory. a link that cannot be
+    // used (expired, already used) leaves the browser signed in as before, says why, and lets the page go on
     async function adopt(link: LinkSession, reload: boolean) {
         setBusy(true);
         try {
@@ -33,7 +35,9 @@ export default function SessionSwitch() {
             if (reload) return startOver(window.location.pathname);
             linkSettled();
         } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            linkSettled();
+            setAsk(null);
+            setFailed(`That sign-in link could not be used (${e instanceof Error ? e.message : String(e)}). You are still signed in as before.`);
             setBusy(false);
         }
     }
@@ -43,6 +47,17 @@ export default function SessionSwitch() {
         linkSettled();
     }
 
+    if (failed)
+        return (
+            <div className="notice switch-failed" role="alert">
+                <p className="notice-text">{failed}</p>
+                <div className="notice-actions">
+                    <button type="button" className="link" onClick={() => setFailed(null)}>
+                        dismiss
+                    </button>
+                </div>
+            </div>
+        );
     if (!ask) return null;
     const who = ask.link.email ?? "another account";
     const confirmed = ask.link.type === "signup" || ask.link.type === "email_change";
@@ -54,7 +69,6 @@ export default function SessionSwitch() {
                     This browser is signed in as <strong>{ask.current}</strong>. The link you opened signs in as <strong>{who}</strong>.
                 </p>
                 {confirmed && <p className="muted">{who} is confirmed either way; you can sign in to it later.</p>}
-                {error && <p className="alert">{error}</p>}
                 <div className="switch-actions">
                     <button type="button" className="btn-primary" disabled={busy} onClick={stay} autoFocus>
                         Stay as {ask.current}

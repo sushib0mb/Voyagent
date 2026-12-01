@@ -33,7 +33,7 @@ export interface InvitePreview {
 }
 
 export const previewInvite = async (token: string) => readJson<InvitePreview>(await authedFetch("/api/join", send("POST", { token })));
-export const acceptInvite = async (token: string) => readJson<{ tripId: string }>(await authedFetch("/api/join", send("POST", { token, accept: true })));
+export const acceptInvite = async (token: string, signal?: AbortSignal) => readJson<{ tripId: string }>(await authedFetch("/api/join", { ...send("POST", { token, accept: true }), signal }));
 
 // the link to share: the token sits in the fragment, which browsers never send to a server or keep in its logs
 export const inviteLink = (token: string) => `${window.location.origin}/join#${token}`;

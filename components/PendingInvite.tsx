@@ -24,8 +24,8 @@ export default function PendingInvite() {
         <aside className="notice" role="status">
             <p className="notice-text">Someone shared a trip with you.</p>
             <div className="notice-actions">
-                <Link href={`/join#${token}`} className="btn-primary btn-small" onClick={() => setToken(null)}>
-                    Open the invite
+                <Link href="/join" className="btn-primary btn-small">
+                    Open the trip
                 </Link>
                 <button
                     type="button"

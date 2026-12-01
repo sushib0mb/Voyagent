@@ -2,13 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AccountPanel from "@/components/AccountPanel";
 import { photoFor, unsplash } from "@/components/cityPhotos";
 import { acceptInvite, previewInvite, type InvitePreview } from "@/components/shareClient";
 import { failureText } from "@/components/planClient";
+import { startOver } from "@/components/useAccount";
 import { forgetInvite, pendingInvite, rememberInvite } from "@/lib/pendingInvite";
+
+const JOIN_TIMEOUT_MS = 20_000;
 
 const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "");
 
@@ -16,7 +18,6 @@ const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(und
 // here, and once signed in (coming back from google or the confirmation email too) joins without another click; the
 // link is kept in this browser for that
 export default function JoinTrip() {
-    const router = useRouter();
     const [token, setToken] = useState<string | null>(null);
     const [preview, setPreview] = useState<InvitePreview | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -37,26 +38,29 @@ export default function JoinTrip() {
                 // signed in since opening the link: join straight away
                 if (!p.guest && !p.own && !fromLink.startsWith("inv_")) return join(t);
                 setPreview(p);
-                if (!p.guest) forgetInvite();
+                // remembered only for a guest who still has to sign in to join someone else's trip
+                if (!p.guest || p.own) forgetInvite();
             })
             .catch((e: unknown) => {
                 forgetInvite();
                 setError(failureText(e).replace(/^error: /, ""));
             });
-        // join is stable enough here: it only reads the router
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // joins, then opens the trip as a fresh page: the trip list, the tabs and live updates all start over as a
+    // member. a join that does not answer in time says so instead of spinning
     function join(token: string | null) {
         if (!token) return;
         setBusy(true);
-        acceptInvite(token)
+        setError(null);
+        acceptInvite(token, AbortSignal.timeout(JOIN_TIMEOUT_MS))
             .then(({ tripId }) => {
                 forgetInvite();
-                router.push(`/trips/${tripId}`);
+                startOver(`/trips/${tripId}`);
             })
             .catch((e: unknown) => {
-                setError(failureText(e).replace(/^error: /, ""));
+                const late = e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError");
+                setError(late ? "joining took too long; reload this page to try again" : failureText(e).replace(/^error: /, ""));
                 setBusy(false);
             });
     }

@@ -3718,6 +3718,10 @@ button.link:not(:disabled):active,
 }
 
 /* ---- asking before a link switches accounts ---- */
+.switch-failed {
+    margin: 12px var(--gutter) 0;
+}
+
 .switch-backdrop {
     position: fixed;
     inset: 0;
