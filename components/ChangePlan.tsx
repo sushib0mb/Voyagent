@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useLeaving } from "@/components/Unfold";
 
 interface Props {
     open: boolean;
@@ -35,6 +36,9 @@ export default function ChangePlan({ open, onOpen, instruction, onInstruction, o
         };
     }, [shown, running, onOpen]);
 
+    // the panel stays for its closing animation
+    const panel = useLeaving(shown);
+
     return (
         <div className="ask" ref={box}>
             <button type="button" className={`btn-ask${shown ? " is-on" : ""}`} aria-expanded={shown} aria-controls="ask-change" onClick={() => onOpen(!open)} disabled={!!running}>
@@ -43,8 +47,8 @@ export default function ChangePlan({ open, onOpen, instruction, onInstruction, o
                 </svg>
                 Change plan
             </button>
-            {shown && (
-                <div id="ask-change" className="ask-panel" role="dialog" aria-label="change the plan">
+            {panel.mounted && (
+                <div id="ask-change" className={`ask-panel${panel.leaving ? " is-leaving" : ""}`} role="dialog" aria-label="change the plan">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();

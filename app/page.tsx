@@ -1,5 +1,6 @@
 import Link from "next/link";
 import HeroCarousel from "@/components/HeroCarousel";
+import Reveal from "@/components/Reveal";
 
 // what the pipeline does, one line a step: the part a chatbot itinerary does not have
 const STEPS = [
@@ -21,11 +22,12 @@ export default function Home() {
         <section className="landing">
             <HeroCarousel />
 
+            <Reveal>
             <div className="landing-steps" id="how">
-                <h2>Not a chatbot&rsquo;s guess. A plan that has been checked.</h2>
+                <h2 data-reveal>Not a chatbot&rsquo;s guess. A plan that has been checked.</h2>
                 <ol>
-                    {STEPS.map((s) => (
-                        <li key={s.head}>
+                    {STEPS.map((s, i) => (
+                        <li key={s.head} data-reveal style={{ ["--i" as string]: i + 1 }}>
                             <h3>{s.head}</h3>
                             <p>{s.body}</p>
                         </li>
@@ -35,8 +37,8 @@ export default function Home() {
 
             <nav className="landing-index" aria-label="where to go">
                 <ul>
-                    {PAGES.map((p) => (
-                        <li key={p.href}>
+                    {PAGES.map((p, i) => (
+                        <li key={p.href} data-reveal style={{ ["--i" as string]: i }}>
                             <Link href={p.href}>
                                 <span className="landing-index-label">{p.label}</span>
                                 <span className="landing-index-note">{p.note}</span>
@@ -48,6 +50,8 @@ export default function Home() {
                     ))}
                 </ul>
             </nav>
+
+            </Reveal>
 
             <p className="landing-foot">
                 Voyagent, a CS598 final project. Photos from <a href="https://unsplash.com">Unsplash</a>. Map data ©{" "}

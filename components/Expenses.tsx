@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import BudgetEditor from "@/components/BudgetEditor";
 import CategoryPie from "@/components/CategoryPie";
+import Unfold from "@/components/Unfold";
 import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
@@ -265,15 +266,12 @@ export default function Expenses({ id }: { id: string }) {
                     <td className={`num${over ? " alert" : ""}`}>{fmt(spent, currency)}</td>
                     <td className="num muted">{count || ""}</td>
                 </tr>
-                {isOpen && (
-                    <tr className="day-open">
-                        <td colSpan={4}>
-                            <div className="unfold">
-                                <div>{dayExpenses(day)}</div>
-                            </div>
-                        </td>
-                    </tr>
-                )}
+                {/* always there, empty while closed, so the day's expenses can fold away as well as unfold */}
+                <tr className="day-open">
+                    <td colSpan={4}>
+                        <Unfold open={isOpen}>{dayExpenses(day)}</Unfold>
+                    </td>
+                </tr>
             </tbody>
         );
     };
@@ -299,15 +297,11 @@ export default function Expenses({ id }: { id: string }) {
                 </button>
             </div>
 
-            {form?.at === "top" && (
-                <div className="unfold">
-                    <div>
-                        <section className="expenses-add" aria-label="add an expense">
-                            <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
-                        </section>
-                    </div>
-                </div>
-            )}
+            <Unfold open={form?.at === "top"}>
+                <section className="expenses-add" aria-label="add an expense">
+                    <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
+                </section>
+            </Unfold>
 
             {busy && <p className="muted expenses-status">{busy}</p>}
             {error && <p className="alert expenses-status">{error}</p>}
@@ -326,8 +320,8 @@ export default function Expenses({ id }: { id: string }) {
                         <b>Heading {fmt(money.over, currency)} over budget.</b>
                         <span className="muted">{fit.options.length ? (fitOpen ? "Hide" : "See what to leave out") : "No paid sights left to cut"}</span>
                     </button>
-                    {fitOpen && fit.options.length > 0 && (
-                        <div className="unfold">
+                    {fit.options.length > 0 && (
+                        <Unfold open={fitOpen}>
                             <div className="expenses-fit-body">
                                 <p>
                                     {fit.suggested.length
@@ -358,7 +352,7 @@ export default function Expenses({ id }: { id: string }) {
                                 </div>
                                 <p className="muted">Free: the days are arranged again with real transit times, no AI. Days already past stay as they are. Or change the budget above.</p>
                             </div>
-                        </div>
+                        </Unfold>
                     )}
                 </section>
             )}
