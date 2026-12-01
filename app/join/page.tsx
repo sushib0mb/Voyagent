@@ -5,7 +5,9 @@ import JoinTrip from "@/components/JoinTrip";
 export default function JoinPage() {
     return (
         <section className="join">
-            <h1>A trip was shared with you</h1>
+            <header className="profile-head">
+                <h1>A trip was shared with you</h1>
+            </header>
             <JoinTrip />
         </section>
     );

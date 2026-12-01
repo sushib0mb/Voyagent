@@ -1,9 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AccountPanel from "@/components/AccountPanel";
+import { photoFor, unsplash } from "@/components/cityPhotos";
 import { acceptInvite, previewInvite, type InvitePreview } from "@/components/shareClient";
 import { failureText } from "@/components/planClient";
 import { forgetInvite, pendingInvite, rememberInvite } from "@/lib/pendingInvite";
@@ -61,45 +63,61 @@ export default function JoinTrip() {
 
     if (token === "")
         return (
-            <p className="alert">
+            <p className="alert join-message">
                 This page needs the invite link you were sent. If you just confirmed your email here, open the invite link again in this browser.
             </p>
         );
     if (error)
         return (
-            <p className="alert">
+            <p className="alert join-message">
                 {error} <Link href="/trips">Go to my trips</Link>
             </p>
         );
-    if (!preview) return <p className="muted">{busy ? "Opening the shared trip..." : "Opening the invite..."}</p>;
+    if (!preview) return <p className="muted join-message">{busy ? "Opening the shared trip..." : "Opening the invite..."}</p>;
+    const photo = photoFor(preview.destination || preview.title);
     return (
-        <div className="join-card">
-            <h2>{preview.title}</h2>
-            <p className="muted">
-                {preview.destination}
-                {preview.startDate && ` · from ${day(preview.startDate)}`}
-            </p>
-            {preview.own ? (
-                <p>
-                    This is your own trip. <Link href="/trips">Open it from My trips</Link>.
-                </p>
-            ) : preview.guest ? (
-                <>
-                    <p className="muted">To view a shared trip you need an account, so it stays with you on every device. It takes a minute.</p>
-                    <div className="join-auth">
-                        <AccountPanel back="/join" />
-                    </div>
-                </>
-            ) : (
-                <>
-                    <p>You&apos;ll see the plan and who owes whom, and can add and delete expenses. Only the trip&apos;s owner changes the plan.</p>
-                    <p>
-                        <button type="button" className="btn-primary" disabled={busy} onClick={() => join(token)}>
-                            {busy ? "Joining..." : "View this trip"}
-                        </button>
+        <div className="join-body">
+            <article className="join-trip">
+                <div className="join-trip-photo">
+                    <Image loader={unsplash} src={photo.photo} alt="" fill sizes="(max-width: 820px) 100vw, 380px" style={{ objectFit: "cover", objectPosition: photo.focus }} priority />
+                </div>
+                <div className="join-trip-body">
+                    <span className="join-kicker">Shared trip</span>
+                    <h2>{preview.title}</h2>
+                    <p className="muted">
+                        {preview.destination}
+                        {preview.startDate && ` · from ${day(preview.startDate)}`}
                     </p>
-                </>
-            )}
+                </div>
+            </article>
+            <div className="join-action">
+                {preview.own ? (
+                    <>
+                        <h2>This is your own trip</h2>
+                        <p>
+                            <Link href="/trips" className="btn-primary">
+                                Open My trips
+                            </Link>
+                        </p>
+                    </>
+                ) : preview.guest ? (
+                    <>
+                        <h2>Sign in to open it</h2>
+                        <p className="muted">You need an account to see a shared trip, so it stays with you on every device. It takes a minute.</p>
+                        <AccountPanel back="/join" />
+                    </>
+                ) : (
+                    <>
+                        <h2>Join this trip</h2>
+                        <p>You&apos;ll see the plan and who owes whom, and can add and delete expenses. Only the trip&apos;s owner changes the plan.</p>
+                        <p>
+                            <button type="button" className="btn-primary" disabled={busy} onClick={() => join(token)}>
+                                {busy ? "Joining..." : "View this trip"}
+                            </button>
+                        </p>
+                    </>
+                )}
+            </div>
         </div>
     );
 }

@@ -1214,10 +1214,6 @@ textarea.input {
     margin: 0;
 }
 
-.join-auth {
-    padding-top: 12px;
-    border-top: 1px solid var(--rule);
-}
 
 /* ---- sign in and create account (/account) --------------------------------------------------------------- */
 .auth-form {
@@ -2524,8 +2520,8 @@ a.btn-primary {
 }
 
 /* text fields: the same ruled boxes as the trip form, with their label above */
-.profile input:not([type="radio"], [type="checkbox"]),
-.profile select {
+:is(.profile, .join) input:not([type="radio"], [type="checkbox"]),
+:is(.profile, .join) select {
     width: 100%;
     max-width: 420px;
     min-height: 42px;
@@ -2537,26 +2533,26 @@ a.btn-primary {
     font: inherit;
 }
 
-.profile input:focus,
-.profile select:focus {
+:is(.profile, .join) input:focus,
+:is(.profile, .join) select:focus {
     outline: 2px solid var(--ink);
     outline-offset: -2px;
 }
 
-.profile input::placeholder {
+:is(.profile, .join) input::placeholder {
     color: var(--ink-2);
 }
 
-.profile .auth-form,
-.profile .inline-form {
+:is(.profile, .join) .auth-form,
+:is(.profile, .join) .inline-form {
     display: grid;
     gap: 14px;
     justify-items: start;
     margin: 0;
 }
 
-.profile .auth-form label,
-.profile .inline-form label {
+:is(.profile, .join) .auth-form label,
+:is(.profile, .join) .inline-form label {
     display: grid;
     gap: 6px;
     width: 100%;
@@ -2567,8 +2563,8 @@ a.btn-primary {
     text-transform: uppercase;
 }
 
-.profile .auth-form label input,
-.profile .inline-form label input {
+:is(.profile, .join) .auth-form label input,
+:is(.profile, .join) .inline-form label input {
     font-size: 15px;
     font-weight: 400;
     letter-spacing: normal;
@@ -2576,14 +2572,14 @@ a.btn-primary {
 }
 
 /* one field and its button on a line when there is room */
-.profile .inline-form {
+:is(.profile, .join) .inline-form {
     grid-template-columns: minmax(0, 420px) auto;
     align-items: end;
     gap: 12px;
 }
 
-.profile .auth-form button[type="submit"],
-.profile .inline-form button[type="submit"] {
+:is(.profile, .join) .auth-form button[type="submit"],
+:is(.profile, .join) .inline-form button[type="submit"] {
     min-height: 42px;
     padding: 0 22px;
     background: var(--ink);
@@ -2591,13 +2587,13 @@ a.btn-primary {
     font-weight: 700;
 }
 
-.profile .auth-form button[type="submit"]:hover:not(:disabled),
-.profile .inline-form button[type="submit"]:hover:not(:disabled) {
+:is(.profile, .join) .auth-form button[type="submit"]:hover:not(:disabled),
+:is(.profile, .join) .inline-form button[type="submit"]:hover:not(:disabled) {
     background: #2e2e2c;
 }
 
-.profile .auth-form button[type="submit"]:disabled,
-.profile .inline-form button[type="submit"]:disabled {
+:is(.profile, .join) .auth-form button[type="submit"]:disabled,
+:is(.profile, .join) .inline-form button[type="submit"]:disabled {
     background: #8c8c88;
     border-color: #8c8c88;
     color: var(--paper);
@@ -2611,7 +2607,7 @@ a.btn-primary {
 }
 
 /* "or with email" between the Google button and the email forms, on a hairline */
-.profile .auth-or {
+:is(.profile, .join) .auth-or {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -2620,7 +2616,7 @@ a.btn-primary {
     color: var(--ink-2);
 }
 
-.profile .auth-or::after {
+:is(.profile, .join) .auth-or::after {
     content: "";
     flex: 1;
     height: 1px;
@@ -2628,24 +2624,24 @@ a.btn-primary {
 }
 
 /* sign in / create account as a two-way switch, boxed like the trip form's choices */
-.profile .auth-tabs {
+:is(.profile, .join) .auth-tabs {
     display: inline-flex;
     justify-self: start;
     border: 1px solid var(--ink);
 }
 
-.profile .auth-tabs .tab {
+:is(.profile, .join) .auth-tabs .tab {
     padding: 8px 16px;
     border: none;
     border-right: 1px solid var(--ink);
     text-decoration: none;
 }
 
-.profile .auth-tabs .tab:last-child {
+:is(.profile, .join) .auth-tabs .tab:last-child {
     border-right: none;
 }
 
-.profile .auth-tabs .tab[aria-selected="true"] {
+:is(.profile, .join) .auth-tabs .tab[aria-selected="true"] {
     background: var(--ink);
     color: var(--paper);
     text-decoration: none;
@@ -3531,23 +3527,6 @@ button.link:not(:disabled):active,
     margin: 0;
 }
 
-.join {
-    max-width: 640px;
-}
-
-.join-card {
-    margin-top: 16px;
-    padding: 20px;
-    border: 2px solid var(--ink);
-    display: grid;
-    gap: 10px;
-}
-
-.join-card h2,
-.join-card p {
-    margin: 0;
-}
-
 .expense-sharers {
     grid-column: span 2;
     margin: 0;
@@ -3775,4 +3754,83 @@ button.link:not(:disabled):active,
     align-items: center;
     gap: 10px 18px;
     margin-top: 4px;
+}
+
+/* ---- the invite page: a ruled head like the profile's, the trip as a postcard on the left, what to do on the
+   right; stacked on narrow screens ---- */
+.page > section.join {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding-top: 20px;
+}
+
+.join-body {
+    display: grid;
+    grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+    gap: 28px 40px;
+    align-items: start;
+    padding-top: 28px;
+}
+
+.join-trip {
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    animation: rise-in 420ms var(--ease) both;
+}
+
+.join-trip-photo {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: var(--ink);
+    border-bottom: 1px solid var(--ink);
+}
+
+.join-trip-body {
+    display: grid;
+    gap: 6px;
+    padding: 16px 18px 18px;
+}
+
+.join-trip-body h2 {
+    font-size: 28px;
+}
+
+.join-trip-body p {
+    margin: 0;
+}
+
+.join-kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+}
+
+.join-action {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+    animation: rise-in 420ms var(--ease) 80ms both;
+}
+
+.join-action h2 {
+    font-size: 26px;
+}
+
+.join-action > p {
+    margin: 0;
+    max-width: 52ch;
+}
+
+.join-message {
+    max-width: 640px;
+    padding-top: 28px;
+}
+
+@media (max-width: 820px) {
+    .join-body {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

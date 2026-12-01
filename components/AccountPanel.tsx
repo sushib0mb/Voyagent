@@ -220,13 +220,13 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                 </>
             ) : (
                 <>
-                    <p>
-                        {back
-                            ? "Create an account, or sign in if you have one. Then the shared trip opens."
-                            : isGuest
-                            ? "You are using Voyagent as a guest: your trips live only in this browser. Create an account or sign in to keep them and open them anywhere; you can bring them along."
-                            : "Sign in, or create an account, to keep your trips and open them on any device."}
-                    </p>
+                    {!back && (
+                        <p>
+                            {isGuest
+                                ? "You are using Voyagent as a guest: your trips live only in this browser. Create an account or sign in to keep them and open them anywhere; you can bring them along."
+                                : "Sign in, or create an account, to keep your trips and open them on any device."}
+                        </p>
+                    )}
 
                     <p>
                         <button type="button" className="google-btn" disabled={busy} onClick={google}>
