@@ -8,7 +8,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/trips/[id]/me
     try {
         return await withUser(tripLimiter, req, async (user) => {
             const { id, userId } = await ctx.params;
-            await tripStore().removeMember(user.id, id, userId);
+            await tripStore().removeMember(user, id, userId);
             return new Response(null, { status: 204 });
         });
     } catch (e) {

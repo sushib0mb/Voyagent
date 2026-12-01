@@ -59,7 +59,12 @@ export default function JoinTrip() {
             });
     }
 
-    if (token === "") return <p className="alert">This link is missing its invite code. Ask for the link again and open it whole.</p>;
+    if (token === "")
+        return (
+            <p className="alert">
+                This page needs the invite link you were sent. If you just confirmed your email here, open the invite link again in this browser.
+            </p>
+        );
     if (error)
         return (
             <p className="alert">
@@ -87,7 +92,7 @@ export default function JoinTrip() {
                 </>
             ) : (
                 <>
-                    <p>You&apos;ll see the plan, the expenses and who owes whom. Only the trip&apos;s owner can change them.</p>
+                    <p>You&apos;ll see the plan and who owes whom, and can add and delete expenses. Only the trip&apos;s owner changes the plan.</p>
                     <p>
                         <button type="button" className="btn-primary" disabled={busy} onClick={() => join(token)}>
                             {busy ? "Joining..." : "View this trip"}

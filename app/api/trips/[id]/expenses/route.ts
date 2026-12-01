@@ -21,7 +21,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/expe
         return await withUser(tripLimiter, req, async (user) => {
             const { id } = await ctx.params;
             const input = ExpenseInputSchema.parse(await readJson(req, 10_000));
-            return Response.json(await tripStore().createExpense(user.id, id, input), { status: 201 });
+            return Response.json(await tripStore().createExpense(user, id, input), { status: 201 });
         });
     } catch (e) {
         return errorResponse(e);

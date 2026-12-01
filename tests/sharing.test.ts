@@ -110,10 +110,16 @@ describe("what a viewer may do", () => {
         expect(queries[1].table).toBe("trip_members");
     });
 
-    it("cannot add an expense, make a link or remove someone else", async () => {
+    it("adds an expense, kept with the owner's trip and logged under the member's name", async () => {
         const input = ExpenseInputSchema.parse({ amount: 5, currency: "USD", category: "other" });
-        // the owner check finds no trip of theirs
-        await rejectsWith(createStore(fakeDb([{ data: null, error: null }]).db).createExpense(USER, TRIP, input), 404);
+        const row = { id: "x", trip_id: TRIP, amount: "5", currency: "USD", category: "other", note: null, day: null, place_id: null, spent_at: "now", split_count: 1, paid_by: null, shared_with: null, receipt_path: null };
+        const { db, queries } = fakeDb([{ data: { user_id: OWNER }, error: null }, { data: { role: "viewer" }, error: null }, { data: null, error: null, count: 0 }, { data: row, error: null }]);
+        await createStore(db).createExpense({ id: USER, email: "sam@example.com" }, TRIP, input);
+        expect(queries[3].calls.find((c) => c[0] === "insert")![1]).toMatchObject({ user_id: OWNER, trip_id: TRIP });
+        expect(queries[4].calls.find((c) => c[0] === "insert")![1]).toMatchObject({ actor: USER, actor_name: "sam@example.com", action: "expense_added" });
+    });
+
+    it("cannot change the plan's sharing: no links, no removing someone else", async () => {
         await rejectsWith(createStore(fakeDb([{ data: null, error: null }]).db).createInvite(USER, TRIP, HASH, new Date()), 404);
         const other = "66666666-6666-4666-8666-666666666666";
         await rejectsWith(createStore(fakeDb([{ data: { user_id: OWNER }, error: null }, { data: { role: "viewer" }, error: null }]).db).removeMember(USER, TRIP, other), 403);
@@ -132,14 +138,14 @@ describe("people and expenses", () => {
         const input = ExpenseInputSchema.parse({ amount: 5, currency: "USD", category: "other", paidBy: PERSON, sharedWith: [PERSON, PERSON] });
         // the same person twice counts once
         expect(input.sharedWith).toEqual([PERSON]);
-        const { db } = fakeDb([{ data: { id: TRIP }, error: null }, { data: null, error: null, count: 0 }, { data: [], error: null }]);
+        const { db } = fakeDb([{ data: { user_id: USER }, error: null }, { data: null, error: null, count: 0 }, { data: [], error: null }]);
         await rejectsWith(createStore(db).createExpense(USER, TRIP, input), 400);
     });
 
     it("stores who paid and who shares it, with the split as their number", async () => {
         const input = ExpenseInputSchema.parse({ amount: 30, currency: "USD", category: "other", paidBy: PERSON, sharedWith: [PERSON, OWNER] });
         const row = { id: "x", trip_id: TRIP, amount: "30", currency: "USD", category: "other", note: null, day: null, place_id: null, spent_at: "now", split_count: 2, paid_by: PERSON, shared_with: [PERSON, OWNER], receipt_path: null };
-        const { db, queries } = fakeDb([{ data: { id: TRIP }, error: null }, { data: null, error: null, count: 0 }, { data: [{ id: PERSON }, { id: OWNER }], error: null }, { data: row, error: null }]);
+        const { db, queries } = fakeDb([{ data: { user_id: USER }, error: null }, { data: null, error: null, count: 0 }, { data: [{ id: PERSON }, { id: OWNER }], error: null }, { data: row, error: null }]);
         const e = await createStore(db).createExpense(USER, TRIP, input);
         const insert = queries[3].calls.find((c) => c[0] === "insert")![1] as Record<string, unknown>;
         expect(insert).toMatchObject({ paid_by: PERSON, shared_with: [PERSON, OWNER], split_count: 2 });

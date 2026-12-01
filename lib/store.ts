@@ -215,6 +215,7 @@ export function createStore(db: SupabaseClient) {
     const members = () => db.from("trip_members");
     const invites = () => db.from("trip_invites");
     const people = () => db.from("trip_people");
+    const activity = () => db.from("trip_activity");
 
     // the people given on an expense must be on its trip
     async function checkPeople(tripId: string, input: ExpenseInput) {
@@ -235,16 +236,29 @@ export function createStore(db: SupabaseClient) {
 
     // the user's role on a trip: its owner, or a viewer through an accepted invite. anything else is a 404, the
     // same as a trip that does not exist
-    async function access(userId: string, tripId: string): Promise<Role> {
+    async function membership(userId: string, tripId: string): Promise<{ role: Role; ownerId: string }> {
         if (!UUID.test(tripId)) throw notFound();
         const { data, error } = await trips().select("user_id").eq("id", tripId).maybeSingle();
         if (error) throw dbError(error);
         if (!data) throw notFound();
-        if ((data as { user_id: string }).user_id === userId) return "owner";
+        const ownerId = (data as { user_id: string }).user_id;
+        if (ownerId === userId) return { role: "owner", ownerId };
         const { data: member, error: e2 } = await members().select("role").eq("trip_id", tripId).eq("user_id", userId).maybeSingle();
         if (e2) throw dbError(e2);
         if (!member) throw notFound();
-        return "viewer";
+        return { role: "viewer", ownerId };
+    }
+
+    async function access(userId: string, tripId: string): Promise<Role> {
+        return (await membership(userId, tripId)).role;
+    }
+
+    // one line in the trip's history: who did what. a failure (e.g. before migration 0005) is only logged, so it
+    // never blocks the change itself
+    async function record(tripId: string, actor: Actor, action: Action, summary: string, details: Record<string, unknown> = {}) {
+        const who = actorOf(actor);
+        const { error } = await activity().insert({ trip_id: tripId, actor: who.id, actor_name: who.label, action, summary: summary.slice(0, 300), details });
+        if (error) console.error("supabase activity:", error.code, error.message);
     }
 
     async function ownTrip(userId: string, tripId: string) {
@@ -254,9 +268,11 @@ export function createStore(db: SupabaseClient) {
         if (!data) throw notFound();
     }
 
+    // an expense on a trip the user may change expenses on (its owner or a member)
     async function expenseRowOf(userId: string, tripId: string, expenseId: string): Promise<ExpenseRow> {
         if (!UUID.test(tripId) || !UUID.test(expenseId)) throw noExpense();
-        const { data, error } = await expenses().select(EXPENSE_FIELDS).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).maybeSingle();
+        await access(userId, tripId);
+        const { data, error } = await expenses().select(EXPENSE_FIELDS).eq("trip_id", tripId).eq("id", expenseId).maybeSingle();
         if (error) throw dbError(error);
         if (!data) throw noExpense();
         return data as ExpenseRow;
@@ -375,65 +391,93 @@ export function createStore(db: SupabaseClient) {
             return withLinks(data as ExpenseRow[]);
         },
 
-        async createExpense(userId: string, tripId: string, input: ExpenseInput): Promise<Expense> {
-            // the secret key skips the database's own check that the trip is the user's, so it is checked here
-            await ownTrip(userId, tripId);
-            const { count, error: counting } = await expenses().select("id", { count: "exact", head: true }).eq("user_id", userId).eq("trip_id", tripId);
+        // the owner and every member add, change and remove expenses; the row belongs to the trip's owner (it goes
+        // where the trip goes) and the history says who did it
+        async createExpense(actor: Actor, tripId: string, input: ExpenseInput): Promise<Expense> {
+            const { id: userId } = actorOf(actor);
+            const { ownerId } = await membership(userId, tripId);
+            const { count, error: counting } = await expenses().select("id", { count: "exact", head: true }).eq("trip_id", tripId);
             if (counting) throw dbError(counting);
             if ((count ?? 0) >= MAX_EXPENSES_PER_TRIP) throw new ApiError(409, `a trip can hold at most ${MAX_EXPENSES_PER_TRIP} expenses`);
             await checkPeople(tripId, input);
-            const { data, error } = await expenses().insert({ ...expenseRow(input), trip_id: tripId, user_id: userId }).select(EXPENSE_FIELDS).single();
+            const { data, error } = await expenses().insert({ ...expenseRow(input), trip_id: tripId, user_id: ownerId }).select(EXPENSE_FIELDS).single();
             if (error) throw dbError(error);
-            return expenseOut(data as ExpenseRow, null);
+            const e = expenseOut(data as ExpenseRow, null);
+            await record(tripId, actor, "expense_added", `added ${describe(e)}`, { expense: e.id, after: snapshot(e) });
+            return e;
         },
 
-        async updateExpense(userId: string, tripId: string, expenseId: string, input: ExpenseInput): Promise<Expense> {
-            if (!UUID.test(tripId) || !UUID.test(expenseId)) throw noExpense();
-            await ownTrip(userId, tripId);
+        async updateExpense(actor: Actor, tripId: string, expenseId: string, input: ExpenseInput): Promise<Expense> {
+            const before = expenseOut(await expenseRowOf(actorOf(actor).id, tripId, expenseId), null);
             await checkPeople(tripId, input);
-            const { data, error } = await expenses().update(expenseRow(input)).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
+            const { data, error } = await expenses().update(expenseRow(input)).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
             if (error) throw dbError(error);
             if (!data) throw noExpense();
-            return (await withLinks([data as ExpenseRow]))[0];
+            const e = (await withLinks([data as ExpenseRow]))[0];
+            await record(tripId, actor, "expense_changed", `changed ${describe(before)}${describe(e) !== describe(before) ? ` to ${describe(e)}` : ""}`, { expense: e.id, before: snapshot(before), after: snapshot(e) });
+            return e;
         },
 
-        async removeExpense(userId: string, tripId: string, expenseId: string): Promise<void> {
-            if (!UUID.test(tripId) || !UUID.test(expenseId)) throw noExpense();
-            const { data, error } = await expenses().delete().eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select("receipt_path");
+        async removeExpense(actor: Actor, tripId: string, expenseId: string): Promise<void> {
+            const before = await expenseRowOf(actorOf(actor).id, tripId, expenseId);
+            const { data, error } = await expenses().delete().eq("trip_id", tripId).eq("id", expenseId).select("receipt_path");
             if (error) throw dbError(error);
             if (!data?.length) throw noExpense();
             await removeFiles((data as { receipt_path: string | null }[]).map((r) => r.receipt_path).filter((p): p is string => !!p));
+            const e = expenseOut(before, null);
+            await record(tripId, actor, "expense_deleted", `deleted ${describe(e)}`, { expense: e.id, before: snapshot(e) });
         },
 
-        // stores the photo in the user's own folder and points the expense at it; a previous photo is removed
-        async setReceipt(userId: string, tripId: string, expenseId: string, bytes: Uint8Array, type: string): Promise<Expense> {
+        // stores the photo in the trip owner's folder and points the expense at it; a previous photo is removed
+        async setReceipt(actor: Actor, tripId: string, expenseId: string, bytes: Uint8Array, type: string): Promise<Expense> {
             const ext = RECEIPT_TYPES[type];
             if (!ext) throw new ApiError(400, "a receipt must be a JPEG, PNG or WebP image");
             if (bytes.byteLength > MAX_RECEIPT_BYTES) throw new ApiError(413, "the receipt photo is too large");
+            const { id: userId } = actorOf(actor);
+            const { ownerId } = await membership(userId, tripId);
             const row = await expenseRowOf(userId, tripId, expenseId);
-            const path = `${userId}/${tripId}/${expenseId}-${crypto.randomUUID()}.${ext}`;
+            const path = `${ownerId}/${tripId}/${expenseId}-${crypto.randomUUID()}.${ext}`;
             const { error: upload } = await db.storage.from(RECEIPTS).upload(path, bytes, { contentType: type, upsert: false });
             if (upload) {
                 console.error("supabase storage:", upload.message);
                 throw new ApiError(503, "the receipt could not be stored; if the receipts bucket is missing, run supabase/migrations/0003_receipts.sql in the Supabase SQL Editor");
             }
-            const { data, error } = await expenses().update({ receipt_path: path }).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
+            const { data, error } = await expenses().update({ receipt_path: path }).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
             if (error || !data) {
                 await removeFiles([path]);
                 if (error) throw dbError(error);
                 throw noExpense();
             }
             if (row.receipt_path) await removeFiles([row.receipt_path]);
-            return (await withLinks([data as ExpenseRow]))[0];
+            const e = (await withLinks([data as ExpenseRow]))[0];
+            await record(tripId, actor, "receipt_added", `added a receipt photo to ${describe(e)}`, { expense: e.id });
+            return e;
         },
 
-        async removeReceipt(userId: string, tripId: string, expenseId: string): Promise<Expense> {
-            const row = await expenseRowOf(userId, tripId, expenseId);
-            const { data, error } = await expenses().update({ receipt_path: null }).eq("user_id", userId).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
+        async removeReceipt(actor: Actor, tripId: string, expenseId: string): Promise<Expense> {
+            const row = await expenseRowOf(actorOf(actor).id, tripId, expenseId);
+            const { data, error } = await expenses().update({ receipt_path: null }).eq("trip_id", tripId).eq("id", expenseId).select(EXPENSE_FIELDS).maybeSingle();
             if (error) throw dbError(error);
             if (!data) throw noExpense();
             if (row.receipt_path) await removeFiles([row.receipt_path]);
-            return expenseOut(data as ExpenseRow, null);
+            const e = expenseOut(data as ExpenseRow, null);
+            await record(tripId, actor, "receipt_removed", `removed the receipt photo of ${describe(e)}`, { expense: e.id });
+            return e;
+        },
+
+        // the trip's history, newest first: who added, changed or deleted what
+        async listActivity(userId: string, tripId: string): Promise<ActivityEntry[]> {
+            await access(userId, tripId);
+            const { data, error } = await activity().select("id, actor, actor_name, action, summary, created_at").eq("trip_id", tripId).order("created_at", { ascending: false }).limit(MAX_ACTIVITY);
+            if (error) throw dbError(error);
+            return (data as { id: string; actor: string | null; actor_name: string; action: Action; summary: string; created_at: string }[]).map((r) => ({
+                id: r.id,
+                actorId: r.actor,
+                actor: r.actor_name,
+                action: r.action,
+                summary: r.summary,
+                at: r.created_at,
+            }));
         },
 
         // ---- people on a trip: who expenses are paid by and shared between ----
@@ -453,7 +497,8 @@ export function createStore(db: SupabaseClient) {
             return read();
         },
 
-        async addPerson(userId: string, tripId: string, name: string): Promise<Person> {
+        async addPerson(actor: Actor, tripId: string, name: string): Promise<Person> {
+            const { id: userId } = actorOf(actor);
             await ownTrip(userId, tripId);
             const { count, error: counting } = await people().select("id", { count: "exact", head: true }).eq("trip_id", tripId);
             if (counting) throw dbError(counting);
@@ -461,27 +506,33 @@ export function createStore(db: SupabaseClient) {
             const { data, error } = await people().insert({ trip_id: tripId, name }).select("id, name, user_id").single();
             if (error) throw dbError(error);
             const r = data as { id: string; name: string; user_id: string | null };
+            await record(tripId, actor, "person_added", `added ${r.name} to the trip`);
             return { id: r.id, name: r.name, userId: r.user_id };
         },
 
-        async renamePerson(userId: string, tripId: string, personId: string, name: string): Promise<void> {
+        async renamePerson(actor: Actor, tripId: string, personId: string, name: string): Promise<void> {
+            const { id: userId } = actorOf(actor);
             await ownTrip(userId, tripId);
             if (!UUID.test(personId)) throw new ApiError(404, "no such person on this trip");
+            const { data: was } = await people().select("name").eq("trip_id", tripId).eq("id", personId).maybeSingle();
             const { data, error } = await people().update({ name }).eq("trip_id", tripId).eq("id", personId).select("id");
             if (error) throw dbError(error);
             if (!data?.length) throw new ApiError(404, "no such person on this trip");
+            await record(tripId, actor, "person_renamed", `renamed ${(was as { name?: string } | null)?.name ?? "someone"} to ${name}`);
         },
 
         // a person can leave the list only when no expense names them, so no split changes behind anyone's back
-        async removePerson(userId: string, tripId: string, personId: string): Promise<void> {
+        async removePerson(actor: Actor, tripId: string, personId: string): Promise<void> {
+            const { id: userId } = actorOf(actor);
             await ownTrip(userId, tripId);
             if (!UUID.test(personId)) throw new ApiError(404, "no such person on this trip");
             const { count, error: counting } = await expenses().select("id", { count: "exact", head: true }).eq("trip_id", tripId).or(`paid_by.eq.${personId},shared_with.cs.{${personId}}`);
             if (counting) throw dbError(counting);
             if (count) throw new ApiError(409, `this person is on ${count} expense${count > 1 ? "s" : ""}; change ${count > 1 ? "them" : "it"} first`);
-            const { data, error } = await people().delete().eq("trip_id", tripId).eq("id", personId).is("user_id", null).select("id");
+            const { data, error } = await people().delete().eq("trip_id", tripId).eq("id", personId).is("user_id", null).select("name");
             if (error) throw dbError(error);
             if (!data?.length) throw new ApiError(409, "people with an account leave the trip from the members list");
+            await record(tripId, actor, "person_removed", `took ${(data as { name: string }[])[0].name} off the trip`);
         },
 
         // ---- sharing: invite links and the members who joined through them ----
@@ -539,6 +590,7 @@ export function createStore(db: SupabaseClient) {
             if (error) throw dbError(error);
             const { error: e2 } = await people().upsert({ trip_id: trip.tripId, user_id: user.id, name: personName(user) }, { onConflict: "trip_id,user_id", ignoreDuplicates: true });
             if (e2) throw dbError(e2);
+            if (!already) await record(trip.tripId, user, "member_joined", "joined the trip through an invite link");
             return trip.tripId;
         },
 
@@ -554,15 +606,18 @@ export function createStore(db: SupabaseClient) {
 
         // the owner removes a member, or a member leaves. their place on the list of people stays (expenses may name
         // them) but is no longer tied to their account
-        async removeMember(userId: string, tripId: string, memberId: string): Promise<void> {
+        async removeMember(actor: Actor, tripId: string, memberId: string): Promise<void> {
+            const { id: userId } = actorOf(actor);
             const role = await access(userId, tripId);
             if (role !== "owner" && memberId !== userId) throw new ApiError(403, "only the trip's owner can remove someone else");
             if (!UUID.test(memberId)) throw new ApiError(404, "no such member");
             const { data, error } = await members().delete().eq("trip_id", tripId).eq("user_id", memberId).select("user_id");
             if (error) throw dbError(error);
             if (!data?.length) throw new ApiError(404, "no such member");
-            const { error: e2 } = await people().update({ user_id: null }).eq("trip_id", tripId).eq("user_id", memberId);
+            const { data: person, error: e2 } = await people().update({ user_id: null }).eq("trip_id", tripId).eq("user_id", memberId).select("name");
             if (e2) throw dbError(e2);
+            const name = (person as { name: string }[] | null)?.[0]?.name ?? "a member";
+            await record(tripId, actor, memberId === userId ? "member_left" : "member_removed", memberId === userId ? "left the trip" : `removed ${name} from the trip`);
         },
 
         // ---- an agent's planning work in progress, kept on the trip between tool calls ----
@@ -622,6 +677,42 @@ export function createStore(db: SupabaseClient) {
         },
     };
 }
+
+// ---- history ----------------------------------------------------------------------------------------------
+
+// who is acting: a user id, or the signed-in user with their name and email for the history
+export type Actor = string | { id: string; name?: string | null; email?: string | null };
+
+const actorOf = (a: Actor) => (typeof a === "string" ? { id: a, label: "someone" } : { id: a.id, label: (a.name?.trim() || a.email || "a guest").slice(0, 80) });
+
+export type Action =
+    | "expense_added"
+    | "expense_changed"
+    | "expense_deleted"
+    | "receipt_added"
+    | "receipt_removed"
+    | "person_added"
+    | "person_renamed"
+    | "person_removed"
+    | "member_joined"
+    | "member_left"
+    | "member_removed";
+
+export interface ActivityEntry {
+    id: string;
+    actorId: string | null;
+    // the name they went by at the time
+    actor: string;
+    action: Action;
+    summary: string;
+    at: string;
+}
+
+export const MAX_ACTIVITY = 300;
+
+// an expense in a few words, for the history: "42.50 USD for transport (CharlieCards) on 2027-01-17"
+const describe = (e: Expense) => `${e.amount.toFixed(2)} ${e.currency} for ${e.category}${e.note ? ` (${e.note})` : ""}${e.day ? ` on ${e.day}` : ""}`;
+const snapshot = (e: Expense) => ({ amount: e.amount, currency: e.currency, category: e.category, note: e.note, day: e.day, paidBy: e.paidBy, sharedWith: e.sharedWith });
 
 // ---- people and sharing -----------------------------------------------------------------------------------
 

@@ -85,7 +85,7 @@ export default function Expenses({ id }: { id: string }) {
 
     const currency = money.currency;
     const travelers = Math.max(1, plan.intake.adults + plan.intake.kids);
-    // a viewer sees everything and changes nothing
+    // the owner and members both add, change and delete expenses; the budget and the re-plan stay the owner's
     const owner = role === "owner";
     const chosen = picked ?? new Set(fit?.suggested ?? []);
     const chosenSaves = fit ? fit.options.filter((o) => chosen.has(o.placeId)).reduce((a, o) => a + o.cost, 0) : 0;
@@ -222,13 +222,11 @@ export default function Expenses({ id }: { id: string }) {
                                                 {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link, not a static asset */}
                                                 <img src={e.receiptUrl} alt={`receipt: ${label(e.category).toLowerCase()}, ${fmt(e.amount, e.currency, true)}`} />
                                             </a>
-                                            {owner && (
-                                                <button type="button" className="link" disabled={!!busy} onClick={() => run(async () => replace(await deleteReceipt(id, e.id)))}>
-                                                    remove photo
-                                                </button>
-                                            )}
+                                            <button type="button" className="link" disabled={!!busy} onClick={() => run(async () => replace(await deleteReceipt(id, e.id)))}>
+                                                remove photo
+                                            </button>
                                         </>
-                                    ) : !owner ? null : (
+                                    ) : (
                                         <label className="expenses-upload">
                                             add photo
                                             <input
@@ -244,7 +242,6 @@ export default function Expenses({ id }: { id: string }) {
                                         </label>
                                     )}
                                 </span>
-                                {owner && (
                                 <span className="expense-actions">
                                     <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "edit", expense: e })}>
                                         edit
@@ -253,13 +250,12 @@ export default function Expenses({ id }: { id: string }) {
                                         delete
                                     </button>
                                 </span>
-                                )}
                             </li>
                         ),
                     )}
                 </ul>
             )}
-            {!owner ? null : form?.at === "day" && form.day === day ? (
+            {form?.at === "day" && form.day === day ? (
                 <ExpenseForm {...formProps} initial={{ day: day || null }} submitLabel="Add expense" />
             ) : (
                 <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "day", day })}>
@@ -313,16 +309,12 @@ export default function Expenses({ id }: { id: string }) {
                     {money.phase !== "after" && <Figure label={money.phase === "before" ? "Plan comes to" : "Heading for"} value={fmt(money.projected, currency)} bad={money.over > 0} />}
                     {!people?.length && travelers > 1 && <Figure label="One person's share" value={fmt(money.share, currency)} />}
                 </div>
-                {owner ? (
-                    <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
-                        {form?.at === "top" ? "Close" : "+ Add expense"}
-                    </button>
-                ) : (
-                    <span className="muted">Shared with you to view</span>
-                )}
+                <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
+                    {form?.at === "top" ? "Close" : "+ Add expense"}
+                </button>
             </div>
 
-            <Unfold open={owner && form?.at === "top"}>
+            <Unfold open={form?.at === "top"}>
                 <section className="expenses-add" aria-label="add an expense">
                     <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
                 </section>

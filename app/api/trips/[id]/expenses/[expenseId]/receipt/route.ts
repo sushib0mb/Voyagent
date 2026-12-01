@@ -23,7 +23,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/expe
             const bytes = new Uint8Array(await req.arrayBuffer());
             if (!bytes.byteLength) throw new ApiError(400, "the receipt photo is empty");
             if (!looksRight(bytes)) throw new ApiError(400, "the file is not the image type it claims to be");
-            return Response.json(await tripStore().setReceipt(user.id, id, expenseId, bytes, type));
+            return Response.json(await tripStore().setReceipt(user, id, expenseId, bytes, type));
         });
     } catch (e) {
         return errorResponse(e);
@@ -34,7 +34,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/trips/[id]/ex
     try {
         return await withUser(tripLimiter, req, async (user) => {
             const { id, expenseId } = await ctx.params;
-            return Response.json(await tripStore().removeReceipt(user.id, id, expenseId));
+            return Response.json(await tripStore().removeReceipt(user, id, expenseId));
         });
     } catch (e) {
         return errorResponse(e);

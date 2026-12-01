@@ -3674,3 +3674,105 @@ button.link:not(:disabled):active,
 .account-details .unfold .auth-form {
     padding: 4px 0 14px;
 }
+
+/* ---- a trip's history ---- */
+.history {
+    display: grid;
+    gap: 18px;
+    margin-top: 16px;
+    max-width: 760px;
+}
+
+.history-day h2 {
+    font-size: 18px;
+    margin-bottom: 6px;
+}
+
+.history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+}
+
+.history-item {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 0;
+    border-top: 1px solid var(--rule);
+    animation: rise-in 240ms var(--ease) both;
+}
+
+.history-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1px solid currentColor;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.history-item.is-add .history-mark {
+    color: var(--cat-3);
+}
+
+.history-item.is-remove .history-mark {
+    color: var(--red);
+}
+
+.history-item.is-change .history-mark {
+    color: var(--ink-2);
+}
+
+.history-time {
+    color: var(--ink-2);
+    font-size: 13px;
+    font-feature-settings: "tnum";
+}
+
+.history-empty {
+    margin-top: 16px;
+}
+
+/* ---- asking before a link switches accounts ---- */
+.switch-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(17 17 17 / 0.45);
+    animation: pie-in 200ms var(--ease);
+}
+
+.switch-dialog {
+    width: min(480px, 100%);
+    display: grid;
+    gap: 12px;
+    padding: 22px;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    animation: rise-in 240ms var(--ease);
+}
+
+.switch-dialog h2 {
+    font-size: 26px;
+}
+
+.switch-dialog p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.switch-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    margin-top: 4px;
+}

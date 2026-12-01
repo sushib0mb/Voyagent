@@ -213,7 +213,7 @@ export default function TripView({ id, initial }: Props) {
                         </button>
                     )}
                 </span>
-                {viewer && <span className="people-tag">shared with you to view</span>}
+                {viewer && <span className="people-tag">shared with you</span>}
                 {plan.draft.days.length > 0 && !viewer && (
                     <ChangePlan open={asking} onOpen={setAsking} instruction={instruction} onInstruction={setInstruction} onSubmit={() => replan(plan)} running={running} busy={busy} log={log} />
                 )}

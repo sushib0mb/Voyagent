@@ -22,7 +22,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/peop
         return await withUser(tripLimiter, req, async (user) => {
             const { id } = await ctx.params;
             const { name } = z.object({ name: PersonNameSchema }).parse(await readJson(req, 2_000));
-            return Response.json(await tripStore().addPerson(user.id, id, name), { status: 201 });
+            return Response.json(await tripStore().addPerson(user, id, name), { status: 201 });
         });
     } catch (e) {
         return errorResponse(e);

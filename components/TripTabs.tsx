@@ -10,6 +10,7 @@ export default function TripTabs({ id }: { id: string }) {
         { href: `/trips/${id}`, label: "Plan" },
         { href: `/trips/${id}/expenses`, label: "Expenses" },
         { href: `/trips/${id}/people`, label: "People" },
+        { href: `/trips/${id}/history`, label: "History" },
     ];
     return (
         <nav className="trip-nav" aria-label="trip">

@@ -7,6 +7,11 @@ Cut from `claude/profile`. No database change. **Supabase dashboard:** add `http
 - Creating an account that needs email confirmation now replaces the form with a "Check your email" panel: confirm before signing in, it may land in spam, and a "I have confirmed it: sign in" link. Same on the Profile page.
 - The two banners (guest trips to bring along, a pending invite) share one `.notice` style: text left, actions right, even padding, wraps on phones.
 
+**Second pass:** **run `supabase/migrations/0005_history.sql`** (after 0004).
+- Members can add, change and delete expenses and receipt photos, not just view. Rows stay owned by the trip's owner (they move with the trip) and receipts go in the owner's folder; the plan, budget, re-plan and sharing stay the owner's.
+- A **History** tab: every expense added, changed or deleted, receipt photos, people added, renamed or removed, members joining, leaving or removed, with who did it (their name at the time) and when, grouped by day. Each entry keeps the expense before and after (`details`) for a later undo. Writing the history never blocks a change: before 0005 it is only logged on the server. `trip_activity`, `listActivity`, `components/History.tsx`.
+- **No silent account switches.** The Supabase client no longer adopts a sign-in from the address by itself. `components/SessionSwitch.tsx` reads it first: for a guest, nobody or the same person it signs in as before; for a different signed-in account it asks "Switch accounts?" (stay is the default). Pages wait for the answer before loading anything, so nothing loads as the wrong account. Covers Google, confirmation, reset and email-change links. Opening the confirmation link in the main browser now leaves the main account signed in unless you choose to switch; the email is confirmed either way.
+
 **Checked:** in the browser, a second guest opening a real invite link (only the logo and the form); with migration 0004 run, the People tab, adding Sam, an expense Sam paid shared by everyone, and the settle-up ("Trip owner pays Sam 40.00 USD"). `tsc`, `eslint`, tests. **Not checked:** a real sign-up and the confirmation email, Google from `/join`.
 
 ---

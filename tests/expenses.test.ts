@@ -89,17 +89,17 @@ describe("expense input", () => {
 });
 
 describe("expenses in the store", () => {
-    it("adds an expense only to the user's own trip", async () => {
-        const { db, queries } = fakeDb([{ data: { id: TRIP }, error: null }, { data: null, error: null, count: 0 }, { data: row(), error: null }]);
-        const e = await createStore(db).createExpense(USER, TRIP, input);
-        expect(filters(queries[0])).toEqual([
-            ["user_id", USER],
-            ["id", TRIP],
-        ]);
+    it("adds an expense to a trip the user is on, and records who did it", async () => {
+        const { db, queries } = fakeDb([{ data: { user_id: USER }, error: null }, { data: null, error: null, count: 0 }, { data: row(), error: null }]);
+        const e = await createStore(db).createExpense({ id: USER, name: "Ana" }, TRIP, input);
+        expect(filters(queries[0])).toEqual([["id", TRIP]]);
         const insert = queries[2].calls.find((c) => c[0] === "insert")![1] as Record<string, unknown>;
         expect(insert).toMatchObject({ user_id: USER, trip_id: TRIP, amount: 12.5, currency: "USD", split_count: 2 });
         expect(e.amount).toBe(12.5);
         expect(e.split).toBe(2);
+        const logged = queries[3];
+        expect(logged.table).toBe("trip_activity");
+        expect(logged.calls.find((c) => c[0] === "insert")![1]).toMatchObject({ trip_id: TRIP, actor: USER, actor_name: "Ana", action: "expense_added", summary: "added 12.50 USD for activity on 2027-01-15" });
     });
 
     it("answers 404 for someone else's trip", async () => {
@@ -119,7 +119,8 @@ describe("expenses in the store", () => {
 
     it("stores a receipt in the user's folder and removes the old one", async () => {
         const old = `${USER}/${TRIP}/old.jpg`;
-        const { db, storage } = fakeDb([{ data: row({ receipt_path: old }), error: null }, { data: row({ receipt_path: "new" }), error: null }]);
+        // the trip, twice (whose folder, then may this user change it), the expense, then the update
+        const { db, storage } = fakeDb([{ data: { user_id: USER }, error: null }, { data: { user_id: USER }, error: null }, { data: row({ receipt_path: old }), error: null }, { data: row({ receipt_path: "new" }), error: null }]);
         await createStore(db).setReceipt(USER, TRIP, EXP, new Uint8Array([0xff, 0xd8, 0xff]), "image/jpeg");
         const [path, , opts] = storage.upload.mock.calls[0] as unknown as [string, Uint8Array, { contentType: string }];
         expect(path.startsWith(`${USER}/${TRIP}/${EXP}-`)).toBe(true);
@@ -135,13 +136,13 @@ describe("expenses in the store", () => {
     });
 
     it("removes the receipt photo with its expense", async () => {
-        const { db, queries, storage } = fakeDb([{ data: [{ receipt_path: "p.jpg" }], error: null }]);
+        const { db, queries, storage } = fakeDb([{ data: { user_id: USER }, error: null }, { data: row({ receipt_path: "p.jpg" }), error: null }, { data: [{ receipt_path: "p.jpg" }], error: null }]);
         await createStore(db).removeExpense(USER, TRIP, EXP);
-        expect(filters(queries[0])).toEqual([
-            ["user_id", USER],
+        expect(filters(queries[2])).toEqual([
             ["trip_id", TRIP],
             ["id", EXP],
         ]);
+        expect(queries[3].calls.find((c) => c[0] === "insert")![1]).toMatchObject({ action: "expense_deleted" });
         expect(storage.remove).toHaveBeenCalledWith(["p.jpg"]);
     });
 

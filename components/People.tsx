@@ -148,7 +148,7 @@ export default function People({ id }: { id: string }) {
                                     </span>
                                     {p.name}
                                     {p.userId && p.userId === me && <span className="muted"> (you)</span>}
-                                    {p.userId && <span className="people-tag">{members.some((m) => m.userId === p.userId) ? "viewer" : "owner"}</span>}
+                                    {p.userId && <span className="people-tag">{members.some((m) => m.userId === p.userId) ? "member" : "owner"}</span>}
                                 </span>
                             )}
                             {owner && renaming?.id !== p.id && (
@@ -190,7 +190,7 @@ export default function People({ id }: { id: string }) {
                 <section className="people-section" aria-label="share this trip">
                     <div className="people-head">
                         <h2>Share {title ? `"${title}"` : "this trip"}</h2>
-                        <p className="muted">Anyone with an account who opens a link can see the plan, the expenses and who owes whom. They can&apos;t change anything. Links work for 14 days.</p>
+                        <p className="muted">Anyone with an account who opens a link joins the trip: they see the plan and who owes whom, and can add, change and delete expenses (the History tab shows who did what). Only you change the plan. Links work for 14 days.</p>
                     </div>
                     {isGuest && <p className="alert">You are a guest. Save your account on the Profile page first, so the trip stays yours when others join.</p>}
                     <div>

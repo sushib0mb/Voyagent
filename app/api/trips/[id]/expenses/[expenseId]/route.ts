@@ -9,7 +9,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/trips/[id]/expen
         return await withUser(tripLimiter, req, async (user) => {
             const { id, expenseId } = await ctx.params;
             const input = ExpenseInputSchema.parse(await readJson(req, 10_000));
-            return Response.json(await tripStore().updateExpense(user.id, id, expenseId, input));
+            return Response.json(await tripStore().updateExpense(user, id, expenseId, input));
         });
     } catch (e) {
         return errorResponse(e);
@@ -20,7 +20,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/trips/[id]/ex
     try {
         return await withUser(tripLimiter, req, async (user) => {
             const { id, expenseId } = await ctx.params;
-            await tripStore().removeExpense(user.id, id, expenseId);
+            await tripStore().removeExpense(user, id, expenseId);
             return new Response(null, { status: 204 });
         });
     } catch (e) {

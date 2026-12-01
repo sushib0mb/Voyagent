@@ -10,7 +10,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/trips/[id]/peopl
         return await withUser(tripLimiter, req, async (user) => {
             const { id, personId } = await ctx.params;
             const { name } = z.object({ name: PersonNameSchema }).parse(await readJson(req, 2_000));
-            await tripStore().renamePerson(user.id, id, personId, name);
+            await tripStore().renamePerson(user, id, personId, name);
             return new Response(null, { status: 204 });
         });
     } catch (e) {
@@ -22,7 +22,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/trips/[id]/pe
     try {
         return await withUser(tripLimiter, req, async (user) => {
             const { id, personId } = await ctx.params;
-            await tripStore().removePerson(user.id, id, personId);
+            await tripStore().removePerson(user, id, personId);
             return new Response(null, { status: 204 });
         });
     } catch (e) {

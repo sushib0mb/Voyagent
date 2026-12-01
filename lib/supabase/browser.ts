@@ -21,19 +21,73 @@ let client: SupabaseClient | undefined;
 let recovering = false;
 const recoveryListeners = new Set<(recovering: boolean) => void>();
 
-// creating the client also picks up the session from google's or a reset link's redirect in the address bar
+// the client does not pick up a sign-in from the address by itself (google, a confirmation, reset or email-change
+// link): that could silently swap the account this browser is signed in to. components/SessionSwitch.tsx reads it
+// (linkSession), asks first when it is someone else, and then uses it (applyLinkSession)
 function supabaseBrowser(): SupabaseClient {
     if (!url || !anonKey) throw new Error("accounts are not set up on this server (Supabase is not configured)");
-    if (!client) {
-        client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
-        // registered at once: supabase announces a reset link just after it reads the address
-        client.auth.onAuthStateChange((event) => {
-            if (event !== "PASSWORD_RECOVERY") return;
-            recovering = true;
-            recoveryListeners.forEach((f) => f(true));
-        });
-    }
+    client ??= createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     return client;
+}
+
+// ---- a sign-in arriving in the address --------------------------------------------------------------------
+
+export interface LinkSession {
+    accessToken: string;
+    refreshToken: string;
+    // signup, recovery, email_change, magiclink, or none for google
+    type: string | null;
+    userId: string;
+    email: string | null;
+}
+
+// the sign-in a link put in the address, without using it yet; null when there is none
+export function linkSession(): LinkSession | null {
+    if (typeof window === "undefined") return null;
+    const h = new URLSearchParams(window.location.hash.slice(1));
+    const accessToken = h.get("access_token");
+    const refreshToken = h.get("refresh_token");
+    if (!accessToken || !refreshToken) return null;
+    try {
+        const part = accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(atob(part)) as { sub?: string; email?: string };
+        if (!claims.sub) return null;
+        return { accessToken, refreshToken, type: h.get("type"), userId: claims.sub, email: claims.email ?? null };
+    } catch {
+        return null;
+    }
+}
+
+// until the page has decided what to do with a sign-in in the address, nothing signs in or loads data, so no page
+// loads as the wrong account and no stray guest is made
+let settle: () => void = () => {};
+const linkDecided: Promise<void> = linkSession() ? new Promise((resolve) => (settle = resolve)) : Promise.resolve();
+
+// the signed-in user right now, before any link is used
+export async function signedInUser(): Promise<{ id: string; email: string | null; anonymous: boolean } | null> {
+    const { data } = await supabaseBrowser().auth.getSession();
+    const u = data.session?.user;
+    return u ? { id: u.id, email: u.email ?? null, anonymous: !!u.is_anonymous } : null;
+}
+
+// takes the address back to the page alone, so the tokens are not left in it (or in its history)
+export function clearLink() {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+}
+
+// signs in with the link's session; a reset link then asks for a new password
+export async function applyLinkSession(link: LinkSession) {
+    const { error } = await supabaseBrowser().auth.setSession({ access_token: link.accessToken, refresh_token: link.refreshToken });
+    check(error);
+    if (link.type === "recovery") {
+        recovering = true;
+        recoveryListeners.forEach((f) => f(true));
+    }
+}
+
+// the page has decided (used the link, or stayed signed in as before): the rest of the page may go on
+export function linkSettled() {
+    settle();
 }
 
 // shared, so parts of a page asking at the same moment never create two anonymous users
@@ -42,6 +96,7 @@ let signingIn: Promise<string> | undefined;
 // the visitor's access token, signing them in anonymously the first time. the session is kept in the
 // browser's storage, so the same visitor keeps their trips across reloads on this device
 export async function ensureSession(): Promise<string> {
+    await linkDecided;
     const auth = supabaseBrowser().auth;
     const { data } = await auth.getSession();
     if (data.session) return data.session.access_token;
