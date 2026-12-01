@@ -19,7 +19,7 @@ function today() {
 
 // one saved trip as a postcard: the destination's photo, the name, the dates. the whole card opens the trip; the
 // delete button sits above that link
-function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete: () => void }) {
+function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete?: () => void }) {
     const photo = photoFor(trip.destination || trip.title);
     const days = trip.nights + 1;
     return (
@@ -41,9 +41,13 @@ function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete: () => void 
                 </p>
                 <p className="trip-card-foot">
                     <span>Edited {new Date(trip.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
-                    <button type="button" className="trip-card-delete" onClick={onDelete}>
-                        Delete
-                    </button>
+                    {onDelete ? (
+                        <button type="button" className="trip-card-delete" onClick={onDelete}>
+                            Delete
+                        </button>
+                    ) : (
+                        <span className="trip-card-shared">Shared with you</span>
+                    )}
                 </p>
             </div>
         </li>
@@ -104,7 +108,7 @@ export default function TripsPage() {
                                 ))}
                             </ul>
                         </div>
-                    ) : saved.trips.length === 0 ? (
+                    ) : saved.trips.length === 0 && saved.shared.length === 0 ? (
                         <div className="my-trips-empty">
                             <h2>No trips yet.</h2>
                             <p>Plan one from a city and your dates. It takes a few minutes, and every leg is checked before you see it.</p>
@@ -126,6 +130,16 @@ export default function TripsPage() {
                                 <>
                                     <h2 className="my-trips-group">Past trips</h2>
                                     {grid(past)}
+                                </>
+                            )}
+                            {saved.shared.length > 0 && (
+                                <>
+                                    <h2 className="my-trips-group">Shared with you</h2>
+                                    <ul className="trip-cards">
+                                        {saved.shared.map((t) => (
+                                            <TripCard key={t.id} trip={t} />
+                                        ))}
+                                    </ul>
                                 </>
                             )}
                         </>

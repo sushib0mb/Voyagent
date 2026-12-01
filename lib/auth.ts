@@ -8,7 +8,7 @@ import { supabaseAdmin, supabaseConfigured } from "./supabase/server";
 
 export class ApiError extends Error {
     constructor(
-        public status: 400 | 401 | 404 | 409 | 413 | 429 | 500 | 503,
+        public status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503,
         message: string,
         // extra fields for the response body, e.g. the current version on a conflict
         public extra: Record<string, unknown> = {},
@@ -19,6 +19,12 @@ export class ApiError extends Error {
 
 export interface User {
     id: string;
+    // known for a sign-in through the website, not for an agent token
+    email?: string | null;
+    // a guest: an anonymous sign-in with no email or password yet
+    anonymous?: boolean;
+    // the name they gave when creating their account or on their profile
+    name?: string | null;
 }
 
 // the signed-in user behind a request's bearer token, checked with supabase; anything else is a 401
@@ -29,7 +35,8 @@ export async function requireUser(req: Request, db: () => SupabaseClient = supab
     if (db === supabaseAdmin && !supabaseConfigured()) throw new ApiError(503, "accounts are not set up on this server (Supabase is not configured)");
     const { data, error } = await db().auth.getUser(match[1]);
     if (error || !data.user) throw new ApiError(401, "your session expired or is not valid; reload the page");
-    return { id: data.user.id };
+    const name = data.user.user_metadata?.name;
+    return { id: data.user.id, email: data.user.email ?? null, anonymous: !!data.user.is_anonymous, name: typeof name === "string" && name.trim() ? name.trim() : null };
 }
 
 // a signed-in user holding one of the limiter's slots, counted per user, so people behind one address do not

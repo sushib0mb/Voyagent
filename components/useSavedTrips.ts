@@ -40,6 +40,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useSavedTrips() {
     const [trips, setTrips] = useState<TripSummary[]>([]);
+    // trips other people shared with this user (view only)
+    const [shared, setShared] = useState<TripSummary[]>([]);
     const [currentId, setCurrentId] = useState<string | null>(null);
     const [status, setStatus] = useState<SaveStatus>(savingAvailable ? { kind: "idle" } : { kind: "off" });
     // false until the first list has come back (or failed), so pages can show that it is loading
@@ -48,8 +50,9 @@ export function useSavedTrips() {
     const queue = useRef<Promise<void>>(Promise.resolve());
 
     const refresh = useCallback(async () => {
-        const { trips } = await readJson<{ trips: TripSummary[] }>(await authedFetch("/api/trips"));
+        const { trips, shared } = await readJson<{ trips: TripSummary[]; shared?: TripSummary[] }>(await authedFetch("/api/trips"));
         setTrips(trips);
+        setShared(shared ?? []);
     }, []);
 
     // sign in (anonymously the first time) and load the list once
@@ -57,8 +60,12 @@ export function useSavedTrips() {
         if (!savingAvailable) return;
         let live = true;
         authedFetch("/api/trips")
-            .then((res) => readJson<{ trips: TripSummary[] }>(res))
-            .then(({ trips }) => live && setTrips(trips))
+            .then((res) => readJson<{ trips: TripSummary[]; shared?: TripSummary[] }>(res))
+            .then(({ trips, shared }) => {
+                if (!live) return;
+                setTrips(trips);
+                setShared(shared ?? []);
+            })
             .catch((e: unknown) => live && setStatus({ kind: "error", message: message(e) }))
             .finally(() => live && setLoaded(true));
         return () => {
@@ -135,5 +142,5 @@ export function useSavedTrips() {
         [refresh, startNew],
     );
 
-    return { available: savingAvailable, loaded, trips, currentId, status, save, startNew, open, remove, isNewer };
+    return { available: savingAvailable, loaded, trips, shared, currentId, status, save, startNew, open, remove, isNewer };
 }

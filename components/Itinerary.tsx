@@ -26,7 +26,8 @@ interface Props {
     currency: string;
     busy: boolean;
     // the stop's position in its day of the draft, which stays right when a meal shares a sight's place id
-    onRemove: (date: string, index: number) => void;
+    // missing for someone who may only view the trip
+    onRemove?: (date: string, index: number) => void;
     // the scheduler's one-line reason per day, e.g. "Fenway + Back Bay"
     reasons?: Record<string, string>;
     focus: Focus | null;
@@ -142,7 +143,8 @@ function DayTable({
     reason?: string;
     focus: Focus | null;
     onFocus: (focus: Focus | null) => void;
-    onRemove: (date: string, index: number) => void;
+    // missing for someone who may only view the trip
+    onRemove?: (date: string, index: number) => void;
 }) {
     const notes = new Notes();
     const steps = daySteps(d);
@@ -255,9 +257,11 @@ function DayTable({
                                 </td>
                                 <td className="tt-time is-end">{minToHhmm(s.endMin)}</td>
                                 <td>
-                                    <button type="button" className="remove" disabled={busy} onClick={() => onRemove(d.date, s.index)} aria-label={`remove ${s.name}`}>
-                                        remove
-                                    </button>
+                                    {onRemove && (
+                                        <button type="button" className="remove" disabled={busy} onClick={() => onRemove(d.date, s.index)} aria-label={`remove ${s.name}`}>
+                                            remove
+                                        </button>
+                                    )}
                                 </td>
                             </tr>,
                             here && leg ? <RideDetail key={`d${s.index}`} leg={leg} cols={COLS} /> : null,

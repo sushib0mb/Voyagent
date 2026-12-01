@@ -68,17 +68,27 @@ describe("trip store", () => {
         expect(trips[0]).toMatchObject({ id: TRIP, version: 2, destination: "Boston", startDate: "2027-01-15", nights: 1 });
     });
 
-    it("loads a trip by id and owner, and answers 404 for anyone else's or a malformed id", async () => {
-        const { db, queries } = fakeDb([{ data: null, error: null }]);
-        const store = createStore(db);
-        await rejectsWith(store.get(USER, TRIP), 404);
-        expect(filters(queries[0])).toEqual([
+    it("loads a trip for its owner or a member, and answers 404 for anyone else's or a malformed id", async () => {
+        const OTHER = "33333333-3333-4333-8333-333333333333";
+        const row = { id: TRIP, title: "t", version: 2, updated_at: "now", intake: {}, draft: {}, evaluation: {}, registry: {} };
+        // the owner
+        const own = fakeDb([{ data: { user_id: USER }, error: null }, { data: row, error: null }]);
+        expect((await createStore(own.db).get(USER, TRIP)).role).toBe("owner");
+        // a member of someone else's trip
+        const shared = fakeDb([{ data: { user_id: OTHER }, error: null }, { data: { role: "viewer" }, error: null }, { data: row, error: null }]);
+        expect((await createStore(shared.db).get(USER, TRIP)).role).toBe("viewer");
+        expect(filters(shared.queries[1])).toEqual([
+            ["trip_id", TRIP],
             ["user_id", USER],
-            ["id", TRIP],
         ]);
-        await rejectsWith(store.get(USER, "not-a-uuid"), 404);
+        // anyone else
+        const theirs = fakeDb([{ data: { user_id: OTHER }, error: null }, { data: null, error: null }]);
+        await rejectsWith(createStore(theirs.db).get(USER, TRIP), 404);
+        expect(theirs.queries).toHaveLength(2);
+        const none = fakeDb();
+        await rejectsWith(createStore(none.db).get(USER, "not-a-uuid"), 404);
         // a malformed id never reaches the database
-        expect(queries).toHaveLength(1);
+        expect(none.queries).toHaveLength(0);
     });
 
     it("creates a trip owned by the user, titled after the destination and date", async () => {
@@ -172,7 +182,9 @@ describe("requireUser", () => {
     it("returns the user a valid token belongs to", async () => {
         const { db, getUser } = fakeDb();
         getUser.mockResolvedValue({ data: { user: { id: USER } }, error: null });
-        expect(await requireUser(req("Bearer good"), () => db)).toEqual({ id: USER });
+        expect(await requireUser(req("Bearer good"), () => db)).toEqual({ id: USER, email: null, anonymous: false, name: null });
+        getUser.mockResolvedValue({ data: { user: { id: USER, email: "a@b.c", is_anonymous: false, user_metadata: { name: " Ana " } } }, error: null });
+        expect(await requireUser(req("Bearer good"), () => db)).toEqual({ id: USER, email: "a@b.c", anonymous: false, name: "Ana" });
     });
 });
 

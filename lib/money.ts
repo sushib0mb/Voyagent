@@ -20,6 +20,9 @@ export interface Expense {
     spentAt: string;
     // how many of the travelers share it; 1 when one person paid only for themselves
     split: number;
+    // who paid it and who shares it (people on the trip, lib/settle.ts); null shared means everyone
+    paidBy: string | null;
+    sharedWith: string[] | null;
     // a short-lived link to the receipt photo, when there is one
     receiptUrl: string | null;
 }

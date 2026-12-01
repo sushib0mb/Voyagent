@@ -58,6 +58,8 @@ const spent = (amount: number, over: Partial<Expense> = {}): Expense => ({
     placeId: null,
     spentAt: "2027-01-15T12:00:00Z",
     split: 1,
+    paidBy: null,
+    sharedWith: null,
     receiptUrl: null,
     ...over,
 });

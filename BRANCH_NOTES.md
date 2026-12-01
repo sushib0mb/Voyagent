@@ -1,3 +1,23 @@
+# Shared trips and per-person splits (branch `claude/sharing`)
+
+Cut from `claude/money` at `af6f6d0`. **Run `supabase/migrations/0004_sharing.sql` in the Supabase SQL Editor first** (after 0003). Until then the Expenses and People pages say the database is out of date; My trips and the plan still work.
+
+| Area | Change | Where |
+|---|---|---|
+| Invite links | The owner makes a link on the new People tab (`/join#inv_...`, 24 random bytes, only its sha-256 stored, 14 days, revocable, at most 10 open). The token is in the fragment, so it never reaches a server log. | `lib/invites.ts`, `app/api/trips/[id]/invites`, `components/People.tsx` |
+| Joining | `/join` shows the trip and a "View this trip" button. Accounts join as viewers; a guest is asked to create an account first, and the link is remembered in that browser and offered again after sign-in. | `app/join`, `components/JoinTrip.tsx`, `components/PendingInvite.tsx`, `app/api/join` |
+| Access | `access()` in the store: owner or member, else 404. Reads (trip, version, expenses, people, members) allow members; every change stays owner-only. Row level security mirrors it (`is_trip_member`), so a member's live updates work. | `lib/store.ts`, migration 0004 |
+| Viewer mode | Plan: no remove, no Change plan, budget shown not editable, a "shared with you to view" tag. Expenses: no add, edit, delete, photo or re-plan. My trips: a "Shared with you" group. | `components/TripView.tsx`, `components/Expenses.tsx`, `app/trips/page.tsx` |
+| People | Each trip has a list of people, with or without an account; the owner is added automatically, members join it on accepting. Rename, add, remove (not while an expense names them). Leaving or being removed keeps the person for past expenses but unlinks the account. | `trip_people`, `app/api/trips/[id]/people` |
+| Splits | An expense has "Paid by" and "Shared by" (chips, default everyone; "everyone" is stored as null so people added later share too). The old split count stays only for trips without the people list. | `components/Expenses.tsx`, `lib/store.ts` |
+| Settle up | Each person's paid, share and balance, and the fewest payments that even it out: exact for up to 15 people with a balance (largest number of zero-sum groups, by dynamic programming over subsets, then one payment fewer than each group's size), greedy beyond. Whole cents, odd cents to the first people. "Who owes whom so far" during the trip, "Settle up" after it. | `lib/settle.ts`, `tests/settle.test.ts` |
+
+**Checked:** 142 tests (`tests/settle.test.ts`, `tests/sharing.test.ts`), `tsc`, `eslint`, `next build`. In the browser: only the page before migration 0004 (clear error).
+
+**Not checked:** anything after 0004 in the browser, including a second account joining through a link.
+
+---
+
 # Wave 3: money (branch `claude/money`)
 
 Cut from `claude/deploy`. **Before receipts work, run `supabase/migrations/0003_receipts.sql` in the Supabase SQL Editor** (it creates the private `receipts` bucket and its per-user policies; the `expenses` table already exists from 0001). Nothing here calls Claude.

@@ -109,12 +109,10 @@ describe("expenses in the store", () => {
     });
 
     it("lists with short-lived receipt links", async () => {
-        const { db, queries, storage } = fakeDb([{ data: { id: TRIP }, error: null }, { data: [row({ receipt_path: `${USER}/${TRIP}/a.jpg` }), row({ id: "x" })], error: null }]);
+        const { db, queries, storage } = fakeDb([{ data: { user_id: USER }, error: null }, { data: [row({ receipt_path: `${USER}/${TRIP}/a.jpg` }), row({ id: "x" })], error: null }]);
         const list = await createStore(db).listExpenses(USER, TRIP);
-        expect(filters(queries[1])).toEqual([
-            ["user_id", USER],
-            ["trip_id", TRIP],
-        ]);
+        // the trip's own expenses, once the user is known to be its owner or a member
+        expect(filters(queries[1])).toEqual([["trip_id", TRIP]]);
         expect(storage.createSignedUrls).toHaveBeenCalledWith([`${USER}/${TRIP}/a.jpg`], 3600);
         expect(list.map((e) => e.receiptUrl)).toEqual([`https://signed/${USER}/${TRIP}/a.jpg`, null]);
     });

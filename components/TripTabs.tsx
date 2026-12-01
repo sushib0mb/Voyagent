@@ -9,6 +9,7 @@ export default function TripTabs({ id }: { id: string }) {
     const tabs = [
         { href: `/trips/${id}`, label: "Plan" },
         { href: `/trips/${id}/expenses`, label: "Expenses" },
+        { href: `/trips/${id}/people`, label: "People" },
     ];
     return (
         <nav className="trip-nav" aria-label="trip">

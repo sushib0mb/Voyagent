@@ -3373,3 +3373,224 @@ button.link:not(:disabled):active,
         transform: none;
     }
 }
+
+/* ---- sharing: the People tab, the join page, who shares an expense, settling up ---- */
+.people {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+    max-width: 760px;
+}
+
+.people-section {
+    display: grid;
+    gap: 12px;
+    padding: 18px 0 22px;
+    border-bottom: 1px solid var(--rule);
+}
+
+.people-head {
+    display: grid;
+    gap: 4px;
+}
+
+.people-head h2 {
+    font-size: 22px;
+}
+
+.people-head p {
+    margin: 0;
+}
+
+.people-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+}
+
+.people-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding: 8px 0;
+    border-top: 1px solid var(--rule);
+    animation: rise-in 220ms var(--ease);
+}
+
+.people-row:first-child {
+    border-top: 0;
+}
+
+.people-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.people-avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.people-tag,
+.trip-card-shared {
+    padding: 1px 7px;
+    border: 1px solid var(--rule);
+    font-size: 12px;
+    color: var(--ink-2);
+    white-space: nowrap;
+}
+
+.people-actions {
+    display: inline-flex;
+    gap: 12px;
+}
+
+.people-add,
+.people-rename,
+.invite-fresh {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.people-add .input,
+.invite-fresh .input {
+    flex: 1 1 240px;
+}
+
+.people-rename .input {
+    max-width: 240px;
+}
+
+.invite-fresh {
+    padding: 12px;
+    background: var(--band);
+}
+
+.invite-fresh p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.join {
+    max-width: 640px;
+}
+
+.join-card {
+    margin-top: 16px;
+    padding: 20px;
+    border: 2px solid var(--ink);
+    display: grid;
+    gap: 10px;
+}
+
+.join-card h2,
+.join-card p {
+    margin: 0;
+}
+
+.expense-sharers {
+    grid-column: span 2;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.sharer-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    cursor: pointer;
+    user-select: none;
+    transition:
+        background-color 160ms var(--ease),
+        color 160ms var(--ease);
+}
+
+.chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.chip.is-on {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.chip:has(input:focus-visible) {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+
+.settle {
+    padding: 16px 18px;
+    border: 2px solid var(--ink);
+}
+
+.settle p {
+    margin: 0;
+}
+
+.settle-payments {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+}
+
+.settle-payments li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 17px;
+    animation: rise-in 260ms var(--ease) both;
+}
+
+.settle-payments li:nth-child(2) {
+    animation-delay: 60ms;
+}
+
+.settle-payments li:nth-child(3) {
+    animation-delay: 120ms;
+}
+
+.settle-arrow {
+    color: var(--ink-2);
+}
+
+.settle-amount {
+    margin-left: auto;
+    font-weight: 700;
+    font-feature-settings: "tnum";
+}
+
+@media (max-width: 640px) {
+    .expense-sharers {
+        grid-column: auto;
+    }
+}

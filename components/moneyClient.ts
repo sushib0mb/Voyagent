@@ -13,6 +13,9 @@ export interface ExpenseFields {
     placeId: string | null;
     // how many travelers share it
     split: number;
+    // who paid and who shares it (people on the trip); null shared means everyone
+    paidBy: string | null;
+    sharedWith: string[] | null;
 }
 
 const base = (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}/expenses`;

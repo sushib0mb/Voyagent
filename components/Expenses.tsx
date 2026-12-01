@@ -5,10 +5,13 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import BudgetEditor from "@/components/BudgetEditor";
 import CategoryPie from "@/components/CategoryPie";
 import Unfold from "@/components/Unfold";
+import { listPeople } from "@/components/shareClient";
 import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
+import { settle, type Person } from "@/lib/settle";
+import type { Role } from "@/lib/store";
 
 // a trip's money. from the top: what was spent against the budget (the budget can be changed here), an add button
 // that opens the form, the optional "stay within the budget" re-plan, the days (each opens to its expenses, which
@@ -45,15 +48,21 @@ export default function Expenses({ id }: { id: string }) {
     // the places ticked to leave out; null until the traveler changes the suggestion
     const [picked, setPicked] = useState<Set<string> | null>(null);
     const [fitOpen, setFitOpen] = useState(false);
+    // the people on the trip (null until loaded, or before migration 0004) and what the user may do here
+    const [people, setPeople] = useState<Person[] | null>(null);
+    const [role, setRole] = useState<Role>("owner");
 
     useEffect(() => {
         if (!saved.available) return;
         let live = true;
-        Promise.all([open(id), listExpenses(id)])
-            .then(([trip, list]) => {
+        // a trip from before sharing (migration 0004 not run) still works, with a split by count instead of by name
+        Promise.all([open(id), listExpenses(id), listPeople(id).catch(() => null)])
+            .then(([trip, list, folks]) => {
                 if (!live) return;
                 setPlan({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                setRole(trip.role ?? "owner");
                 setExpenses(list);
+                setPeople(folks);
             })
             .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)));
         return () => {
@@ -62,6 +71,7 @@ export default function Expenses({ id }: { id: string }) {
     }, [id, open, saved.available]);
 
     const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses) : null), [plan, expenses]);
+    const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency) : null), [people, expenses, plan]);
     const fit = useMemo(() => (plan && money ? fitBudget(plan.draft, plan.evaluation, plan.registry, money) : null), [plan, money]);
 
     if (!saved.available) return <p>Expenses need Supabase, which is not configured on this server.</p>;
@@ -75,6 +85,8 @@ export default function Expenses({ id }: { id: string }) {
 
     const currency = money.currency;
     const travelers = Math.max(1, plan.intake.adults + plan.intake.kids);
+    // a viewer sees everything and changes nothing
+    const owner = role === "owner";
     const chosen = picked ?? new Set(fit?.suggested ?? []);
     const chosenSaves = fit ? fit.options.filter((o) => chosen.has(o.placeId)).reduce((a, o) => a + o.cost, 0) : 0;
 
@@ -163,12 +175,22 @@ export default function Expenses({ id }: { id: string }) {
     const formProps = {
         plan,
         travelers,
+        people: people ?? [],
         currency,
         busy: !!busy,
         onCancel: () => setForm(null),
         onSubmit: submit,
     };
     const placeName = (pid: string | null) => (pid ? (plan.registry[pid]?.name ?? pid) : null);
+    const personName = (pid: string) => people?.find((p) => p.id === pid)?.name ?? "someone no longer on the trip";
+    // who paid and who shares it, in a few words
+    const whoText = (e: Expense) => {
+        if (!people?.length) return e.split > 1 ? `split ${e.split} ways, ${fmt(e.amount / e.split, e.currency, true)} each` : "";
+        const paid = e.paidBy ? `${personName(e.paidBy)} paid` : "no payer yet";
+        const among = e.sharedWith?.length ? e.sharedWith : people.map((p) => p.id);
+        const each = among.length > 1 ? `, ${fmt(e.amount / among.length, e.currency, true)} each` : "";
+        return `${paid} · ${e.sharedWith?.length && e.sharedWith.length < people.length ? `for ${e.sharedWith.map(personName).join(", ")}` : "shared by everyone"}${each}`;
+    };
     const byDay = (day: string) => expenses.filter((e) => (e.day ?? NO_DAY) === day).sort((a, b) => a.spentAt.localeCompare(b.spentAt));
     const undated = byDay(NO_DAY);
 
@@ -191,12 +213,7 @@ export default function Expenses({ id }: { id: string }) {
                                 </span>
                                 <span className="expense-amount">
                                     {fmt(e.amount, e.currency, true)}
-                                    {e.split > 1 && (
-                                        <small className="muted">
-                                            {" "}
-                                            split {e.split} ways, {fmt(e.amount / e.split, e.currency, true)} each
-                                        </small>
-                                    )}
+                                    {whoText(e) && <small className="muted"> {whoText(e)}</small>}
                                 </span>
                                 <span className="expense-receipt">
                                     {e.receiptUrl ? (
@@ -205,11 +222,13 @@ export default function Expenses({ id }: { id: string }) {
                                                 {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link, not a static asset */}
                                                 <img src={e.receiptUrl} alt={`receipt: ${label(e.category).toLowerCase()}, ${fmt(e.amount, e.currency, true)}`} />
                                             </a>
-                                            <button type="button" className="link" disabled={!!busy} onClick={() => run(async () => replace(await deleteReceipt(id, e.id)))}>
-                                                remove photo
-                                            </button>
+                                            {owner && (
+                                                <button type="button" className="link" disabled={!!busy} onClick={() => run(async () => replace(await deleteReceipt(id, e.id)))}>
+                                                    remove photo
+                                                </button>
+                                            )}
                                         </>
-                                    ) : (
+                                    ) : !owner ? null : (
                                         <label className="expenses-upload">
                                             add photo
                                             <input
@@ -225,6 +244,7 @@ export default function Expenses({ id }: { id: string }) {
                                         </label>
                                     )}
                                 </span>
+                                {owner && (
                                 <span className="expense-actions">
                                     <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "edit", expense: e })}>
                                         edit
@@ -233,12 +253,13 @@ export default function Expenses({ id }: { id: string }) {
                                         delete
                                     </button>
                                 </span>
+                                )}
                             </li>
                         ),
                     )}
                 </ul>
             )}
-            {form?.at === "day" && form.day === day ? (
+            {!owner ? null : form?.at === "day" && form.day === day ? (
                 <ExpenseForm {...formProps} initial={{ day: day || null }} submitLabel="Add expense" />
             ) : (
                 <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "day", day })}>
@@ -286,18 +307,22 @@ export default function Expenses({ id }: { id: string }) {
                     <div className="figure">
                         <span className="figure-label">Budget</span>
                         <span className="figure-value">
-                            <BudgetEditor value={money.budget} currency={currency} disabled={!!busy} onSave={saveBudget} />
+                            {owner ? <BudgetEditor value={money.budget} currency={currency} disabled={!!busy} onSave={saveBudget} /> : fmt(money.budget, currency)}
                         </span>
                     </div>
                     {money.phase !== "after" && <Figure label={money.phase === "before" ? "Plan comes to" : "Heading for"} value={fmt(money.projected, currency)} bad={money.over > 0} />}
-                    {travelers > 1 && <Figure label="One person's share" value={fmt(money.share, currency)} />}
+                    {!people?.length && travelers > 1 && <Figure label="One person's share" value={fmt(money.share, currency)} />}
                 </div>
-                <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
-                    {form?.at === "top" ? "Close" : "+ Add expense"}
-                </button>
+                {owner ? (
+                    <button type="button" className="btn-primary" disabled={!!busy} onClick={() => setForm(form?.at === "top" ? null : { at: "top" })} aria-expanded={form?.at === "top"}>
+                        {form?.at === "top" ? "Close" : "+ Add expense"}
+                    </button>
+                ) : (
+                    <span className="muted">Shared with you to view</span>
+                )}
             </div>
 
-            <Unfold open={form?.at === "top"}>
+            <Unfold open={owner && form?.at === "top"}>
                 <section className="expenses-add" aria-label="add an expense">
                     <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
                 </section>
@@ -311,7 +336,7 @@ export default function Expenses({ id }: { id: string }) {
                 </p>
             )}
 
-            {fit && (
+            {fit && owner && (
                 <section className={`expenses-fit${fitOpen ? " is-open" : ""}`} aria-label="stay within the budget">
                     <button type="button" className="expenses-fit-head" aria-expanded={fitOpen} onClick={() => setFitOpen((o) => !o)}>
                         <span className="day-chevron" aria-hidden>
@@ -393,6 +418,13 @@ export default function Expenses({ id }: { id: string }) {
                 </table>
             </section>
 
+            {settlement && <SettleUp settlement={settlement} people={people!} currency={currency} final={money.phase === "after"} />}
+            {people && people.length === 1 && owner && (
+                <p className="muted">
+                    Travelling with others? Add them on the <Link href={`/trips/${id}/people`}>People</Link> tab to split expenses and see who owes whom.
+                </p>
+            )}
+
             <section aria-label="spending by category">
                 <h2>By category</h2>
                 <div className="expenses-categories">
@@ -423,6 +455,7 @@ function Figure({ label, value, bad }: { label: string; value: string; bad?: boo
 function ExpenseForm({
     plan,
     travelers,
+    people,
     currency,
     busy,
     initial,
@@ -432,6 +465,7 @@ function ExpenseForm({
 }: {
     plan: Plan;
     travelers: number;
+    people: Person[];
     currency: string;
     busy: boolean;
     initial: Partial<ExpenseFields>;
@@ -439,11 +473,20 @@ function ExpenseForm({
     onSubmit: (fields: ExpenseFields, photo: File | null) => void;
     onCancel: () => void;
 }) {
-    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: travelers, ...initial });
+    // the first person is the trip's owner; with no list of people, the split is a count of travelers
+    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: people.length ? 1 : travelers, paidBy: people[0]?.id ?? null, sharedWith: null, ...initial });
     const [photo, setPhoto] = useState<File | null>(null);
     const set = <K extends keyof ExpenseFields>(k: K, v: ExpenseFields[K]) => setF((x) => ({ ...x, [k]: v }));
     const stops = f.day ? (plan.evaluation.days.find((d) => d.date === f.day)?.stops ?? []).filter((s) => !s.meal) : [];
-    const ok = f.amount > 0 && /^[A-Z]{3}$/.test(f.currency) && f.split >= 1;
+    // ticked sharers; none ticked is the same as everyone
+    const sharers = new Set(f.sharedWith?.length ? f.sharedWith : people.map((p) => p.id));
+    const toggleSharer = (pid: string) => {
+        const next = new Set(sharers);
+        if (!next.delete(pid)) next.add(pid);
+        // everyone ticked is stored as "everyone", so someone added to the trip later shares too
+        set("sharedWith", next.size === people.length ? null : people.filter((p) => next.has(p.id)).map((p) => p.id));
+    };
+    const ok = f.amount > 0 && /^[A-Z]{3}$/.test(f.currency) && f.split >= 1 && (!people.length || sharers.size > 0);
 
     function submit(e: FormEvent) {
         e.preventDefault();
@@ -480,13 +523,43 @@ function ExpenseForm({
                     ))}
                 </select>
             </label>
-            <label className="field">
-                <span className="field-label">Split between</span>
-                <span className="money">
-                    <input className="input input--code" type="number" min={1} max={100} step={1} value={f.split} onChange={(e) => set("split", Math.max(1, Math.round(Number(e.target.value)) || 1))} aria-label="number of people sharing" />
-                    <span className="muted">{f.split === 1 ? "person" : `people${f.amount > 0 ? `, ${fmt(f.amount / f.split, f.currency || currency, true)} each` : ""}`}</span>
-                </span>
-            </label>
+            {people.length > 1 ? (
+                <>
+                    <label className="field">
+                        <span className="field-label">Paid by</span>
+                        <select className="input" value={f.paidBy ?? ""} onChange={(e) => set("paidBy", e.target.value || null)}>
+                            <option value="">Not decided yet</option>
+                            {people.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    {p.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <fieldset className="field expense-sharers">
+                        <legend className="field-label">
+                            Shared by
+                            {f.amount > 0 && sharers.size > 0 && <span className="muted"> · {fmt(f.amount / sharers.size, f.currency || currency, true)} each</span>}
+                        </legend>
+                        <div className="sharer-chips">
+                            {people.map((p) => (
+                                <label key={p.id} className={`chip${sharers.has(p.id) ? " is-on" : ""}`}>
+                                    <input type="checkbox" checked={sharers.has(p.id)} onChange={() => toggleSharer(p.id)} />
+                                    {p.name}
+                                </label>
+                            ))}
+                        </div>
+                    </fieldset>
+                </>
+            ) : people.length === 0 ? (
+                <label className="field">
+                    <span className="field-label">Split between</span>
+                    <span className="money">
+                        <input className="input input--code" type="number" min={1} max={100} step={1} value={f.split} onChange={(e) => set("split", Math.max(1, Math.round(Number(e.target.value)) || 1))} aria-label="number of people sharing" />
+                        <span className="muted">{f.split === 1 ? "person" : `people${f.amount > 0 ? `, ${fmt(f.amount / f.split, f.currency || currency, true)} each` : ""}`}</span>
+                    </span>
+                </label>
+            ) : null}
             {stops.length > 0 && (
                 <label className="field">
                     <span className="field-label">Where</span>
@@ -580,5 +653,65 @@ function Footnotes({ money }: { money: Spending }) {
             {money.undated > 0 && ` ${fmt(money.undated, c)} was spent on no trip day.`}
             {money.otherCurrency.length > 0 && ` ${money.otherCurrency.length} expense${money.otherCurrency.length > 1 ? "s" : ""} in another currency ${money.otherCurrency.length > 1 ? "are" : "is"} listed but not added up.`}
         </p>
+    );
+}
+
+// who owes whom: each person's paid and share, and the fewest payments that even it out. after the trip it is the
+// final word
+function SettleUp({ settlement, people, currency, final }: { settlement: ReturnType<typeof settle>; people: Person[]; currency: string; final: boolean }) {
+    const name = (pid: string) => people.find((p) => p.id === pid)?.name ?? "someone";
+    const s = settlement;
+    return (
+        <section className="settle" aria-label="settle up">
+            <h2>{final ? "Settle up" : "Who owes whom so far"}</h2>
+            {s.transfers.length === 0 ? (
+                <p className="muted">{s.total > 0 ? "Everyone is even: nobody owes anyone." : "Once someone pays for something, this shows who owes whom."}</p>
+            ) : (
+                <>
+                    <p>
+                        {s.transfers.length === 1 ? "One payment settles" : `${s.transfers.length} payments settle`} everything{final ? "" : " spent so far"}:
+                    </p>
+                    <ol className="settle-payments">
+                        {s.transfers.map((t) => (
+                            <li key={`${t.from}-${t.to}`}>
+                                <b>{name(t.from)}</b>
+                                <span className="settle-arrow" aria-hidden>
+                                    →
+                                </span>
+                                <span className="visually-hidden"> pays </span>
+                                <b>{name(t.to)}</b>
+                                <span className="settle-amount">{fmt(t.amount, currency, true)}</span>
+                            </li>
+                        ))}
+                    </ol>
+                </>
+            )}
+            <table className="expenses-table">
+                <thead>
+                    <tr>
+                        <th>Person</th>
+                        <th className="num">Paid</th>
+                        <th className="num">Their share</th>
+                        <th className="num">Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {s.balances.map((b) => (
+                        <tr key={b.personId}>
+                            <td>{name(b.personId)}</td>
+                            <td className="num">{fmt(b.paid, currency, true)}</td>
+                            <td className="num">{fmt(b.share, currency, true)}</td>
+                            <td className="num">{Math.abs(b.net) < 0.005 ? "even" : b.net > 0 ? `is owed ${fmt(b.net, currency, true)}` : `owes ${fmt(-b.net, currency, true)}`}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {(s.unassigned > 0 || s.otherCurrency > 0) && (
+                <p className="muted expenses-foot">
+                    {s.unassigned > 0 && `${s.unassigned} expense${s.unassigned > 1 ? "s have" : " has"} no payer yet and ${s.unassigned > 1 ? "are" : "is"} left out. `}
+                    {s.otherCurrency > 0 && `${s.otherCurrency} in another currency ${s.otherCurrency > 1 ? "are" : "is"} left out.`}
+                </p>
+            )}
+        </section>
     );
 }

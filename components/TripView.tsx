@@ -41,6 +41,8 @@ export default function TripView({ id, initial }: Props) {
     const { open, isNewer } = saved;
     // set when the trip was changed somewhere else, e.g. by the user's agent, and reloaded here
     const [liveNote, setLiveNote] = useState<string | null>(null);
+    // a trip shared with this user: shown, never changed
+    const [viewer, setViewer] = useState(false);
 
     // the days and the map fill the rest of the screen: the days scroll, the map stays put
     const body = useRef<HTMLDivElement>(null);
@@ -55,6 +57,7 @@ export default function TripView({ id, initial }: Props) {
         return open(tripId)
             .then((trip) => {
                 setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                setViewer(trip.role === "viewer");
                 setLoadError(null);
             })
             .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
@@ -65,7 +68,11 @@ export default function TripView({ id, initial }: Props) {
         if (!id || !saved.available) return;
         let live = true;
         open(id)
-            .then((trip) => live && setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry }))
+            .then((trip) => {
+                if (!live) return;
+                setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                setViewer(trip.role === "viewer");
+            })
             .catch((e: unknown) => live && setLoadError(e instanceof Error ? e.message : String(e)))
             .finally(() => live && setBusy(false));
         return () => {
@@ -84,6 +91,7 @@ export default function TripView({ id, initial }: Props) {
                     .then((trip) => {
                         if (!live) return;
                         setPlanState({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
+                setViewer(trip.role === "viewer");
                         setDay((d) => (d !== null && d < trip.evaluation.days.length ? d : null));
                         setFocus(null);
                         setLiveNote(`updated from elsewhere at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
@@ -187,7 +195,12 @@ export default function TripView({ id, initial }: Props) {
                 <h1>{plan.intake.destination}</h1>
                 {plan.draft.days.length > 0 && (
                     <span className={`trip-budget${over ? " is-bad" : ""}`}>
-                        <b>{Math.round(total)}</b> of <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
+                        <b>{Math.round(total)}</b> of{" "}
+                        {viewer ? (
+                            `${t.budget} ${plan.intake.currency}`
+                        ) : (
+                            <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
+                        )}
                         {budgetMarks.length > 0 && <sup className="mark">{budgetMarks.join(" ")}</sup>}
                     </span>
                 )}
@@ -200,7 +213,8 @@ export default function TripView({ id, initial }: Props) {
                         </button>
                     )}
                 </span>
-                {plan.draft.days.length > 0 && (
+                {viewer && <span className="people-tag">shared with you to view</span>}
+                {plan.draft.days.length > 0 && !viewer && (
                     <ChangePlan open={asking} onOpen={setAsking} instruction={instruction} onInstruction={setInstruction} onSubmit={() => replan(plan)} running={running} busy={busy} log={log} />
                 )}
             </header>
@@ -226,7 +240,7 @@ export default function TripView({ id, initial }: Props) {
                             registry={plan.registry}
                             currency={plan.intake.currency}
                             busy={busy}
-                            onRemove={removeStop}
+                            onRemove={viewer ? undefined : removeStop}
                             focus={focus}
                             day={day}
                             onDay={(d) => (setDay(d), setFocus(null))}
