@@ -1189,3 +1189,443 @@ button.link {
     text-decoration: underline;
     cursor: pointer;
 }
+
+/* ---- landing (/) ------------------------------------------------------------------------------------------ */
+/* the logo in the masthead, before the wordmark */
+.site-nav .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.wordmark-mark {
+    width: 26px;
+    height: auto;
+}
+
+/* the landing runs edge to edge, so it steps out of the page's padding and book measure */
+.page > section.landing {
+    max-width: none;
+    margin: -16px calc(-1 * var(--gutter)) -48px;
+}
+
+/* the opening: photos fill the first screen under the masthead, the pitch sits low on the left */
+.hero {
+    --hold: 6500ms;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    height: clamp(560px, calc(100svh - 59px), 940px);
+    color: var(--paper);
+    background: var(--ink);
+    overflow: hidden;
+}
+
+.hero-photos,
+.hero-photo {
+    position: absolute;
+    inset: 0;
+}
+
+.hero-photos {
+    z-index: -1;
+}
+
+/* a scrim, darkest where the type sits, so white text reads on any photo */
+.hero-photos::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(to top, rgb(10 10 10 / 0.82) 0%, rgb(10 10 10 / 0.35) 45%, rgb(10 10 10 / 0) 70%),
+        linear-gradient(to right, rgb(10 10 10 / 0.45) 0%, rgb(10 10 10 / 0) 60%),
+        linear-gradient(to bottom, rgb(10 10 10 / 0.35) 0%, rgb(10 10 10 / 0) 22%);
+}
+
+/* the photos crossfade; the open one drifts slowly inward while it is up */
+.hero-photo {
+    opacity: 0;
+    transform: scale(1.02);
+    transition:
+        opacity 1400ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 1400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-photo.is-shown {
+    opacity: 1;
+    transform: scale(1.1);
+    transition:
+        opacity 1400ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform calc(var(--hold) + 1400ms) cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* where the photo was taken, set small at the top like a plate caption */
+.hero-place {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    padding: 18px var(--gutter) 0;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.86);
+}
+
+.hero-place-city {
+    font-weight: 700;
+    color: var(--paper);
+}
+
+.hero-place-at {
+    margin-left: auto;
+    letter-spacing: 0.02em;
+}
+
+.hero-copy {
+    align-self: end;
+    padding: 0 var(--gutter) 40px;
+    max-width: 980px;
+}
+
+.hero-mark {
+    display: block;
+    width: 64px;
+    height: auto;
+    margin-bottom: 22px;
+}
+
+.hero h1 {
+    font-size: clamp(48px, 8.4vw, 96px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+}
+
+.hero-copy p {
+    max-width: 46ch;
+    margin: 20px 0 0;
+    font-size: 18px;
+    line-height: 1.45;
+    color: rgb(255 255 255 / 0.9);
+}
+
+.hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.hero-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 50px;
+    padding: 0 28px;
+    border: 1px solid var(--paper);
+    color: var(--paper);
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+    transition:
+        background-color 180ms ease-out,
+        color 180ms ease-out;
+}
+
+.hero-btn:hover {
+    background: rgb(255 255 255 / 0.14);
+}
+
+.hero-btn--solid {
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.hero-btn--solid:hover {
+    background: #e6e6e2;
+}
+
+.hero :focus-visible {
+    outline-color: var(--paper);
+    outline-offset: 3px;
+}
+
+/* the departure board: one hairline above, every city a stop on the line, the open one lit */
+.hero-board {
+    display: flex;
+    align-items: stretch;
+    border-top: 1px solid rgb(255 255 255 / 0.32);
+    padding: 0 var(--gutter);
+}
+
+.hero-cities {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.hero-cities li {
+    flex: 1;
+}
+
+.hero-cities button {
+    position: relative;
+    width: 100%;
+    padding: 14px 12px 16px 0;
+    border: 0;
+    background: none;
+    color: rgb(255 255 255 / 0.6);
+    text-align: left;
+    font-size: 15px;
+    font-weight: 700;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition: color 180ms ease-out;
+}
+
+.hero-cities button:hover:not(:disabled),
+.hero-cities button.is-on {
+    color: var(--paper);
+    background: none;
+}
+
+/* the open city's rule fills over the time it stays up; when the photos hold, it shows full */
+.hero-fill {
+    position: absolute;
+    left: 0;
+    right: 12px;
+    top: -1px;
+    height: 3px;
+    background: var(--paper);
+    transform-origin: left;
+    transform: scaleX(0);
+}
+
+.is-on > .hero-fill {
+    transform: scaleX(1);
+}
+
+.hero.is-running .is-on > .hero-fill {
+    animation: hero-fill var(--hold) linear both;
+}
+
+@keyframes hero-fill {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.hero-pause {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    margin-left: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--paper);
+}
+
+.hero-pause:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.12);
+}
+
+.hero-pause svg {
+    width: 12px;
+    height: 12px;
+}
+
+/* the three steps: a heavy rule over each, like the heads of a timetable */
+.landing-steps {
+    padding: 72px var(--gutter) 24px;
+}
+
+.landing-steps h2 {
+    max-width: 16ch;
+    font-size: clamp(34px, 5vw, 56px);
+    line-height: 0.98;
+}
+
+.landing-steps ol {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 28px;
+    margin: 44px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.landing-steps li {
+    border-top: 3px solid var(--ink);
+    padding-top: 14px;
+}
+
+.landing-steps h3 {
+    font-size: 30px;
+}
+
+.landing-steps li p {
+    margin: 10px 0 0;
+    color: var(--ink-2);
+    max-width: 36ch;
+}
+
+/* the way into the app: big ruled rows, the label large and the note beside it */
+.landing-index {
+    padding: 48px var(--gutter) 0;
+}
+
+.landing-index ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--ink);
+}
+
+.landing-index li {
+    border-bottom: 1px solid var(--rule);
+}
+
+.landing-index a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
+    align-items: center;
+    gap: 6px 24px;
+    padding: 18px 8px;
+    color: var(--ink);
+    text-decoration: none;
+    transition: background-color 160ms ease-out;
+}
+
+.landing-index a:hover {
+    background: var(--band);
+}
+
+.landing-index-label {
+    font-size: clamp(26px, 3.4vw, 40px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+}
+
+.landing-index-note {
+    color: var(--ink-2);
+}
+
+.landing-index-arrow {
+    width: 24px;
+    height: 24px;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-index a:hover .landing-index-arrow {
+    transform: translateX(4px);
+}
+
+.landing-foot {
+    max-width: none;
+    margin: 0;
+    padding: 40px var(--gutter) 32px;
+    font-size: 13px;
+    color: var(--ink-2);
+}
+
+.landing-foot a {
+    color: inherit;
+}
+
+@media (max-width: 640px) {
+    .wordmark-mark {
+        width: 22px;
+    }
+
+    .hero {
+        height: clamp(540px, calc(100svh - 112px), 760px);
+    }
+
+    .hero-place-at {
+        display: none;
+    }
+
+    .hero-copy {
+        padding-bottom: 28px;
+    }
+
+    .hero-mark {
+        width: 48px;
+        margin-bottom: 16px;
+    }
+
+    .hero-copy p {
+        font-size: 16px;
+    }
+
+    .hero-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hero-btn {
+        justify-content: center;
+    }
+
+    .hero-cities {
+        mask-image: linear-gradient(to right, #000 80%, transparent);
+    }
+
+    .hero-cities li {
+        flex: none;
+    }
+
+    .hero-cities button {
+        padding-right: 20px;
+    }
+
+    .landing-steps {
+        padding-top: 48px;
+    }
+
+    .landing-steps ol {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        margin-top: 32px;
+    }
+
+    .landing-index a {
+        grid-template-columns: minmax(0, 1fr) 24px;
+        padding: 16px 4px;
+    }
+
+    .landing-index-note {
+        grid-row: 2;
+        font-size: 14px;
+    }
+
+    .landing-index-arrow {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-photo,
+    .hero-photo.is-shown {
+        transform: none;
+        transition: opacity 400ms linear;
+    }
+}
