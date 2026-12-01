@@ -414,7 +414,8 @@ export function createStore(db: SupabaseClient) {
             if (error) throw dbError(error);
             if (!data) throw noExpense();
             const e = (await withLinks([data as ExpenseRow]))[0];
-            await record(tripId, actor, "expense_changed", `changed ${describe(before)}${describe(e) !== describe(before) ? ` to ${describe(e)}` : ""}`, { expense: e.id, before: snapshot(before), after: snapshot(e) });
+            const what = changes(before, e);
+            await record(tripId, actor, "expense_changed", `changed ${describe(before)}${what ? `: ${what}` : ""}`, { expense: e.id, before: snapshot(before), after: snapshot(e) });
             return e;
         },
 
@@ -712,6 +713,18 @@ export const MAX_ACTIVITY = 300;
 
 // an expense in a few words, for the history: "42.50 USD for transport (CharlieCards) on 2027-01-17"
 const describe = (e: Expense) => `${e.amount.toFixed(2)} ${e.currency} for ${e.category}${e.note ? ` (${e.note})` : ""}${e.day ? ` on ${e.day}` : ""}`;
+// what an edit changed, field by field: "amount 9.50 → 11.00 USD, note added"
+function changes(a: Expense, b: Expense): string {
+    const out: string[] = [];
+    if (a.amount !== b.amount || a.currency !== b.currency) out.push(`amount ${a.amount.toFixed(2)} ${a.currency} → ${b.amount.toFixed(2)} ${b.currency}`);
+    if (a.category !== b.category) out.push(`${a.category} → ${b.category}`);
+    if (a.day !== b.day) out.push(b.day ? `day → ${b.day}` : "no day");
+    if (a.note !== b.note) out.push(b.note ? (a.note ? `note → "${b.note}"` : `note "${b.note}" added`) : "note removed");
+    if (a.paidBy !== b.paidBy) out.push("who paid");
+    if ((a.sharedWith ?? []).join() !== (b.sharedWith ?? []).join()) out.push("who shares it");
+    return out.join(", ");
+}
+
 const snapshot = (e: Expense) => ({ amount: e.amount, currency: e.currency, category: e.category, note: e.note, day: e.day, paidBy: e.paidBy, sharedWith: e.sharedWith });
 
 // ---- people and sharing -----------------------------------------------------------------------------------
