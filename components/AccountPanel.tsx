@@ -2,24 +2,27 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import Unfold from "@/components/Unfold";
 import { startOver, useAccount } from "@/components/useAccount";
-import { passwordProblem } from "@/lib/account";
+import { MAX_NAME, passwordProblem } from "@/lib/account";
 import { claimCarry, pendingCarry, prepareCarry } from "@/lib/guestCarry";
 import {
+    changeEmail,
     savingAvailable,
     sendPasswordReset,
+    setName,
     setPassword,
     signInWithGoogle,
     signInWithPassword,
-    signOut,
     signUpWithPassword,
     watchRecovery,
 } from "@/lib/supabase/browser";
 
 type Mode = "signin" | "signup" | "reset";
 
-// the account page's content: sign in or create an account with a password or Google, reset a forgotten
-// password, change it, or sign out. a guest's trips can come along (lib/guestCarry.ts)
+// the account page's content: sign in or create an account (with a name) using a password or Google, reset a
+// forgotten password; once signed in, change the name, email or password. signing out is in the site's menu
+// (components/AccountNav.tsx). a guest's trips can come along (lib/guestCarry.ts)
 export default function AccountPanel() {
     const [account] = useAccount();
     const [mode, setMode] = useState<Mode>("signin");
@@ -28,6 +31,8 @@ export default function AccountPanel() {
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // which of the signed-in user's details is being changed
+    const [editing, setEditing] = useState<"name" | "email" | "password" | null>(null);
 
     useEffect(() => {
         if (!savingAvailable) return;
@@ -68,10 +73,10 @@ export default function AccountPanel() {
             startOver("/trips");
         });
 
-    const signUp = (email: string, password: string) =>
+    const signUp = (email: string, password: string, name?: string) =>
         act(async () => {
             await keepGuestTrips();
-            const result = await signUpWithPassword(email, password);
+            const result = await signUpWithPassword(email, password, name);
             if (result === "confirm") {
                 setMode("signin");
                 return `we sent a confirmation to ${email}; open it, then sign in here`;
@@ -100,11 +105,32 @@ export default function AccountPanel() {
             return "your new password is saved";
         });
 
-    const leave = () =>
+    const saveName = (name: string) =>
         act(async () => {
-            await signOut();
-            startOver("/");
+            await setName(name);
+            setEditing(null);
+            return "your name is saved";
         });
+
+    const saveEmail = (email: string) =>
+        act(async () => {
+            await changeEmail(email);
+            setEditing(null);
+            return `we sent a confirmation link to ${email}; your email changes once you open it`;
+        });
+
+    const savePassword = (password: string) =>
+        act(async () => {
+            await setPassword(password);
+            setEditing(null);
+            return "your new password is saved";
+        });
+
+    const toggle = (what: "name" | "email" | "password") => {
+        setEditing((e) => (e === what ? null : what));
+        setError(null);
+        setMessage(null);
+    };
 
     if (!savingAvailable) return <p>Accounts are not set up on this server (Supabase is not configured).</p>;
     if (!account) return <p>Loading your account...</p>;
@@ -127,17 +153,40 @@ export default function AccountPanel() {
                         </>
                     )}
                     <p>
-                        Signed in as <strong>{account.email}</strong>. <Link href="/trips">Your trips</Link> are saved to this account.
+                        <Link href="/trips">Your trips</Link> are saved to this account.
                     </p>
-                    <button type="button" disabled={busy} onClick={leave}>
-                        sign out
-                    </button>
-                    {!recovering && (
-                        <details>
-                            <summary>Change password</summary>
-                            <PasswordForm key="change" button="save password" busy={busy} onSubmit={(_, p) => newPassword(p)} noEmail />
-                        </details>
-                    )}
+                    <dl className="account-details">
+                        <div className="account-row">
+                            <dt>Name</dt>
+                            <dd>{account.name ?? <span className="muted">not set</span>}</dd>
+                            <button type="button" className="link" aria-expanded={editing === "name"} onClick={() => toggle("name")}>
+                                {editing === "name" ? "cancel" : "change"}
+                            </button>
+                        </div>
+                        <Unfold open={editing === "name"}>
+                            <NameForm key={account.name ?? ""} initial={account.name ?? ""} busy={busy} onSubmit={saveName} />
+                        </Unfold>
+                        <div className="account-row">
+                            <dt>Email</dt>
+                            <dd>{account.email}</dd>
+                            <button type="button" className="link" aria-expanded={editing === "email"} onClick={() => toggle("email")}>
+                                {editing === "email" ? "cancel" : "change"}
+                            </button>
+                        </div>
+                        <Unfold open={editing === "email"}>
+                            <EmailOnlyForm busy={busy} onSubmit={saveEmail} label="new email" button="send confirmation link" />
+                        </Unfold>
+                        <div className="account-row">
+                            <dt>Password</dt>
+                            <dd>••••••••</dd>
+                            <button type="button" className="link" aria-expanded={editing === "password"} onClick={() => toggle("password")}>
+                                {editing === "password" ? "cancel" : "change"}
+                            </button>
+                        </div>
+                        <Unfold open={editing === "password" && !recovering}>
+                            <PasswordForm key="change" button="save password" busy={busy} onSubmit={(_, p) => savePassword(p)} noEmail />
+                        </Unfold>
+                    </dl>
                 </>
             ) : (
                 <>
@@ -174,7 +223,7 @@ export default function AccountPanel() {
                             </p>
                         </>
                     )}
-                    {mode === "signup" && <PasswordForm key="signup" button="create account" busy={busy} onSubmit={signUp} />}
+                    {mode === "signup" && <PasswordForm key="signup" button="create account" busy={busy} onSubmit={signUp} withName />}
                     {mode === "reset" && (
                         <>
                             <h3>Reset your password</h3>
@@ -209,13 +258,17 @@ function PasswordForm({
     onSubmit,
     existing = false,
     noEmail = false,
+    withName = false,
 }: {
     button: string;
     busy: boolean;
-    onSubmit: (email: string, password: string) => void;
+    onSubmit: (email: string, password: string, name?: string) => void;
     existing?: boolean;
     noEmail?: boolean;
+    // creating an account: ask what to call them
+    withName?: boolean;
 }) {
+    const [name, setNameValue] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPasswordValue] = useState("");
     const [again, setAgain] = useState("");
@@ -227,9 +280,14 @@ function PasswordForm({
                 e.preventDefault();
                 const wrong = existing ? null : passwordProblem(password, again);
                 setProblem(wrong);
-                if (!wrong) onSubmit(email.trim(), password);
+                if (!wrong) onSubmit(email.trim(), password, withName ? name.trim() : undefined);
             }}
         >
+            {withName && (
+                <label>
+                    name <input required autoComplete="name" maxLength={MAX_NAME} size={32} value={name} onChange={(e) => setNameValue(e.target.value)} placeholder="what people you travel with call you" />
+                </label>
+            )}
             {!noEmail && (
                 <label>
                     email <input type="email" required autoComplete="email" size={32} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -264,7 +322,7 @@ function PasswordForm({
     );
 }
 
-function EmailOnlyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (email: string) => void }) {
+function EmailOnlyForm({ busy, onSubmit, label = "email", button = "email me a reset link" }: { busy: boolean; onSubmit: (email: string) => void; label?: string; button?: string }) {
     const [email, setEmail] = useState("");
     return (
         <form
@@ -275,10 +333,30 @@ function EmailOnlyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (email: st
             }}
         >
             <label>
-                email <input type="email" required autoComplete="email" size={32} value={email} onChange={(e) => setEmail(e.target.value)} />
+                {label} <input type="email" required autoComplete="email" size={32} value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
             <button type="submit" disabled={busy}>
-                email me a reset link
+                {button}
+            </button>
+        </form>
+    );
+}
+
+function NameForm({ initial, busy, onSubmit }: { initial: string; busy: boolean; onSubmit: (name: string) => void }) {
+    const [name, setNameValue] = useState(initial);
+    return (
+        <form
+            className="auth-form"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (name.trim()) onSubmit(name.trim());
+            }}
+        >
+            <label>
+                name <input required autoComplete="name" maxLength={MAX_NAME} size={32} value={name} onChange={(e) => setNameValue(e.target.value)} />
+            </label>
+            <button type="submit" disabled={busy || !name.trim() || name.trim() === initial}>
+                save name
             </button>
         </form>
     );

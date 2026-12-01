@@ -139,8 +139,8 @@ const returnTo = () => `${window.location.origin}/account`;
 
 // creates an account with an email and password. resolves to "signed-in", or to "confirm" when the project still
 // asks new users to confirm their email first (Supabase, Authentication, Sign In / Providers, Email, Confirm email)
-export async function signUpWithPassword(email: string, password: string): Promise<"signed-in" | "confirm"> {
-    const { data, error } = await supabaseBrowser().auth.signUp({ email, password, options: { emailRedirectTo: returnTo() } });
+export async function signUpWithPassword(email: string, password: string, name?: string): Promise<"signed-in" | "confirm"> {
+    const { data, error } = await supabaseBrowser().auth.signUp({ email, password, options: { emailRedirectTo: returnTo(), data: name ? { name } : undefined } });
     check(error);
     // with confirmation on, supabase hides whether the address was taken: an existing one comes back with no identities
     if (data.user && !data.session && data.user.identities?.length === 0) throw new Error(authMessage({ code: "user_already_exists", message: "" }));
@@ -175,6 +175,19 @@ export async function setPassword(password: string) {
     check(error);
     recovering = false;
     recoveryListeners.forEach((f) => f(false));
+}
+
+// the name the signed-in user goes by, kept with their account (shown to people they share trips with)
+export async function setName(name: string) {
+    const { error } = await supabaseBrowser().auth.updateUser({ data: { name } });
+    check(error);
+}
+
+// a new email for the signed-in user. supabase sends a confirmation link (to the new address, and to the old one
+// when the project asks for both); the email changes once it is opened
+export async function changeEmail(email: string) {
+    const { error } = await supabaseBrowser().auth.updateUser({ email }, { emailRedirectTo: returnTo() });
+    check(error);
 }
 
 // calls back with whether the visitor arrived from a password-reset link and still has to pick a new password.

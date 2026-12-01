@@ -656,7 +656,7 @@ const inviteOut = (r: InviteRow): Invite => ({ id: r.id, createdAt: r.created_at
 
 // the name an account goes by: the one they gave, or the part of their email before the @
 function nameOf(u: { email?: string | null; user_metadata?: Record<string, unknown> } | null | undefined): string | null {
-    const given = u?.user_metadata?.name;
+    const given = u?.user_metadata?.name ?? u?.user_metadata?.full_name;
     if (typeof given === "string" && given.trim()) return given.trim().slice(0, 60);
     return u?.email ? u.email.split("@")[0].slice(0, 60) : null;
 }

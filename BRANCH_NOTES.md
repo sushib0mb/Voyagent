@@ -1,3 +1,18 @@
+# Profile: name, email, password (branch `claude/profile`)
+
+Cut from `claude/sharing`. No database change (the name lives in the Supabase user's metadata).
+
+- Creating an account asks for a name. Google sign-ins bring theirs (`full_name`).
+- The Account section shows name, email and password, each with "change", which unfolds its own form. A new email takes effect once the confirmation link Supabase sends is opened (it counts against the project's email limit until custom SMTP is set up).
+- The sign-out button is gone from the Account section; signing out stays in the site's account menu (`components/AccountNav.tsx`).
+- The name is what a trip's list of people and the members list show for that account (`lib/store.ts`); a name changed later does not rename someone already on a trip.
+
+Files: `components/AccountPanel.tsx`, `lib/account.ts`, `lib/supabase/browser.ts` (`setName`, `changeEmail`), `lib/auth.ts`.
+
+**Checked:** 142 tests, `tsc`, `eslint`, `next build`; the sign-up form with its name field in the browser. **Not checked:** the signed-in view, a name or email change (needs a real account).
+
+---
+
 # Shared trips and per-person splits (branch `claude/sharing`)
 
 Cut from `claude/money` at `af6f6d0`. **Run `supabase/migrations/0004_sharing.sql` in the Supabase SQL Editor first** (after 0003). Until then the Expenses and People pages say the database is out of date; My trips and the plan still work.

@@ -6,7 +6,10 @@ describe("accountOf", () => {
         expect(accountOf(null)).toEqual({ kind: "none" });
         expect(accountOf({ id: "u", email: "", is_anonymous: true })).toEqual({ kind: "guest", id: "u" });
         expect(accountOf({ id: "u", new_email: "a@b.co", is_anonymous: true })).toEqual({ kind: "pending", id: "u", email: "a@b.co" });
-        expect(accountOf({ id: "u", email: "a@b.co", is_anonymous: false })).toEqual({ kind: "member", id: "u", email: "a@b.co" });
+        expect(accountOf({ id: "u", email: "a@b.co", is_anonymous: false })).toEqual({ kind: "member", id: "u", email: "a@b.co", name: null });
+        // the name given at sign-up, or the one google passes along
+        expect(accountOf({ id: "u", email: "a@b.co", user_metadata: { name: " Ana " } })).toMatchObject({ name: "Ana" });
+        expect(accountOf({ id: "u", email: "a@b.co", user_metadata: { full_name: "Ana Lee" } })).toMatchObject({ name: "Ana Lee" });
     });
 
     it("keeps the same user id from guest to member, which is what carries the trips over", () => {

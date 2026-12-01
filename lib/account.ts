@@ -8,7 +8,7 @@ export type Account =
     | { kind: "guest"; id: string }
     // a guest who asked to link an email under the old email sign-in and never confirmed it; treated as a guest
     | { kind: "pending"; id: string; email: string }
-    | { kind: "member"; id: string; email: string };
+    | { kind: "member"; id: string; email: string; name: string | null };
 
 // the fields of a supabase user this needs
 export interface AuthUser {
@@ -16,11 +16,21 @@ export interface AuthUser {
     email?: string;
     new_email?: string;
     is_anonymous?: boolean;
+    // the name given at sign-up or on the profile; google fills it in too
+    user_metadata?: Record<string, unknown>;
 }
+
+// the name a user goes by, when they gave one
+export function nameOf(user: AuthUser | null | undefined): string | null {
+    const name = user?.user_metadata?.name ?? user?.user_metadata?.full_name;
+    return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
+export const MAX_NAME = 60;
 
 export function accountOf(user: AuthUser | null | undefined): Account {
     if (!user) return { kind: "none" };
-    if (!user.is_anonymous && user.email) return { kind: "member", id: user.id, email: user.email };
+    if (!user.is_anonymous && user.email) return { kind: "member", id: user.id, email: user.email, name: nameOf(user) };
     if (user.new_email) return { kind: "pending", id: user.id, email: user.new_email };
     return { kind: "guest", id: user.id };
 }

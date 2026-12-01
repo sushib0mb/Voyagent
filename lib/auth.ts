@@ -35,7 +35,7 @@ export async function requireUser(req: Request, db: () => SupabaseClient = supab
     if (db === supabaseAdmin && !supabaseConfigured()) throw new ApiError(503, "accounts are not set up on this server (Supabase is not configured)");
     const { data, error } = await db().auth.getUser(match[1]);
     if (error || !data.user) throw new ApiError(401, "your session expired or is not valid; reload the page");
-    const name = data.user.user_metadata?.name;
+    const name = data.user.user_metadata?.name ?? data.user.user_metadata?.full_name;
     return { id: data.user.id, email: data.user.email ?? null, anonymous: !!data.user.is_anonymous, name: typeof name === "string" && name.trim() ? name.trim() : null };
 }
 
