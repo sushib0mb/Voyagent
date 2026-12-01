@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/useAccount";
 import { forgetInvite, pendingInvite } from "@/lib/pendingInvite";
@@ -8,6 +9,7 @@ import { forgetInvite, pendingInvite } from "@/lib/pendingInvite";
 // a guest who opened an invite link and then signed in is offered the link again, on whatever page sign-in lands
 export default function PendingInvite() {
     const [account] = useAccount();
+    const path = usePathname();
     const [token, setToken] = useState<string | null>(null);
 
     useEffect(() => {
@@ -16,14 +18,15 @@ export default function PendingInvite() {
         setToken(account?.kind === "member" ? pendingInvite() : null);
     }, [account]);
 
-    if (!token) return null;
+    // the invite page handles it itself
+    if (!token || path.startsWith("/join")) return null;
     return (
-        <div className="guest-offer" role="status">
-            <p>Someone shared a trip with you.</p>
-            <p>
-                <Link href={`/join#${token}`} className="btn-primary" onClick={() => setToken(null)}>
+        <aside className="notice" role="status">
+            <p className="notice-text">Someone shared a trip with you.</p>
+            <div className="notice-actions">
+                <Link href={`/join#${token}`} className="btn-primary btn-small" onClick={() => setToken(null)}>
                     Open the invite
-                </Link>{" "}
+                </Link>
                 <button
                     type="button"
                     className="link"
@@ -34,7 +37,7 @@ export default function PendingInvite() {
                 >
                     not now
                 </button>
-            </p>
-        </div>
+            </div>
+        </aside>
     );
 }

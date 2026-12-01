@@ -1,3 +1,16 @@
+# Invite sign-in flow (branch `claude/join-flow`)
+
+Cut from `claude/profile`. No database change. **Supabase dashboard:** add `http://localhost:3000/join` to Authentication, URL Configuration, Redirect URLs (and `SITE/join` when deployed).
+
+- A guest opening an invite link sees only the trip's name and the sign-in / create-account form. The site's menu shows just the logo on `/join`, and the guest-trips and invite banners stay off it.
+- After signing in, creating an account, coming back from Google or opening the confirmation email, `/join` picks the remembered invite up and joins the trip without another click, then opens it.
+- Creating an account that needs email confirmation now replaces the form with a "Check your email" panel: confirm before signing in, it may land in spam, and a "I have confirmed it: sign in" link. Same on the Profile page.
+- The two banners (guest trips to bring along, a pending invite) share one `.notice` style: text left, actions right, even padding, wraps on phones.
+
+**Checked:** in the browser, a second guest opening a real invite link (only the logo and the form); with migration 0004 run, the People tab, adding Sam, an expense Sam paid shared by everyone, and the settle-up ("Trip owner pays Sam 40.00 USD"). `tsc`, `eslint`, tests. **Not checked:** a real sign-up and the confirmation email, Google from `/join`.
+
+---
+
 # Profile: name, email, password (branch `claude/profile`)
 
 Cut from `claude/sharing`. No database change (the name lives in the Supabase user's metadata).

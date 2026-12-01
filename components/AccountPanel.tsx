@@ -23,9 +23,13 @@ type Mode = "signin" | "signup" | "reset";
 // the account page's content: sign in or create an account (with a name) using a password or Google, reset a
 // forgotten password; once signed in, change the name, email or password. signing out is in the site's menu
 // (components/AccountNav.tsx). a guest's trips can come along (lib/guestCarry.ts)
-export default function AccountPanel() {
+// back: where to go once signed in (and where google and the confirmation email lead back to); the invite page
+// passes /join, so someone invited to a trip never wanders into the rest of the app first
+export default function AccountPanel({ back }: { back?: string } = {}) {
     const [account] = useAccount();
-    const [mode, setMode] = useState<Mode>("signin");
+    const [mode, setMode] = useState<Mode>(back ? "signup" : "signin");
+    // set once an account is made and supabase wants the email confirmed before the first sign-in
+    const [confirmSent, setConfirmSent] = useState<string | null>(null);
     // arrived from a password-reset link: the user is signed in and must choose a new password
     const [recovering, setRecovering] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
@@ -70,27 +74,28 @@ export default function AccountPanel() {
             await keepGuestTrips();
             await signInWithPassword(email, password);
             // a full page load, so the pages start over as the new user
-            startOver("/trips");
+            startOver(back ?? "/trips");
         });
 
     const signUp = (email: string, password: string, name?: string) =>
         act(async () => {
             await keepGuestTrips();
-            const result = await signUpWithPassword(email, password, name);
+            const result = await signUpWithPassword(email, password, name, back);
             if (result === "confirm") {
                 setMode("signin");
-                return `we sent a confirmation to ${email}; open it, then sign in here`;
+                setConfirmSent(email);
+                return;
             }
             // a brand-new account made from this guest: its trips come along without asking
             const carry = pendingCarry();
             if (carry) await claimCarry(carry.pass).catch(() => undefined);
-            startOver("/trips");
+            startOver(back ?? "/trips");
         });
 
     const google = () =>
         act(async () => {
             await keepGuestTrips();
-            await signInWithGoogle();
+            await signInWithGoogle(back);
         });
 
     const reset = (email: string) =>
@@ -134,6 +139,31 @@ export default function AccountPanel() {
 
     if (!savingAvailable) return <p>Accounts are not set up on this server (Supabase is not configured).</p>;
     if (!account) return <p>Loading your account...</p>;
+
+    // after creating an account that still has to be confirmed: nothing else until they have checked their email
+    if (confirmSent && account.kind !== "member")
+        return (
+            <div className="check-email" role="status">
+                <h3>Check your email</h3>
+                <p>
+                    We sent a confirmation link to <strong>{confirmSent}</strong>. Open it to confirm your email before you sign in; signing in
+                    first will not work. It can take a minute, and it may land in spam.
+                </p>
+                <p className="muted">{back ? "The link brings you back here and opens the shared trip." : "The link signs you in and brings you back here."}</p>
+                <p>
+                    <button
+                        type="button"
+                        className="link"
+                        onClick={() => {
+                            setConfirmSent(null);
+                            setMode("signin");
+                        }}
+                    >
+                        I have confirmed it: sign in
+                    </button>
+                </p>
+            </div>
+        );
 
     return (
         <>
@@ -191,7 +221,9 @@ export default function AccountPanel() {
             ) : (
                 <>
                     <p>
-                        {isGuest
+                        {back
+                            ? "Create an account, or sign in if you have one. Then the shared trip opens."
+                            : isGuest
                             ? "You are using Voyagent as a guest: your trips live only in this browser. Create an account or sign in to keep them and open them anywhere; you can bring them along."
                             : "Sign in, or create an account, to keep your trips and open them on any device."}
                     </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { startOver, useAccount } from "@/components/useAccount";
 import { claimCarry, dropCarry, pendingCarry, type PendingCarry } from "@/lib/guestCarry";
@@ -8,6 +9,7 @@ import { claimCarry, dropCarry, pendingCarry, type PendingCarry } from "@/lib/gu
 // seen wherever the sign-in lands (google comes back to /account)
 export default function GuestTripsOffer() {
     const [account] = useAccount();
+    const path = usePathname();
     const [offer, setOffer] = useState<PendingCarry | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -18,7 +20,8 @@ export default function GuestTripsOffer() {
         setOffer(account?.kind === "member" ? pendingCarry() : null);
     }, [account]);
 
-    if (!offer) return null;
+    // not on the invite page, which shows only the shared trip
+    if (!offer || path.startsWith("/join")) return null;
 
     function bring(pass: string) {
         setBusy(true);
@@ -30,17 +33,24 @@ export default function GuestTripsOffer() {
     }
 
     return (
-        <aside className="guest-offer" role="dialog" aria-label="bring your guest trips">
-            <p>
+        <aside className="notice" role="dialog" aria-label="bring your guest trips">
+            <p className="notice-text">
                 You had {offer.trips} trip{offer.trips === 1 ? "" : "s"} as a guest in this browser. Bring {offer.trips === 1 ? "it" : "them"} into
                 this account?
+                {error && (
+                    <span role="alert" className="alert">
+                        {" "}
+                        {error}
+                    </span>
+                )}
             </p>
-            {error && <p role="alert">{error}</p>}
-            <button type="button" disabled={busy} onClick={() => bring(offer.pass)}>
-                bring {offer.trips === 1 ? "it" : "them"}
-            </button>{" "}
+            <div className="notice-actions">
+            <button type="button" className="btn-primary btn-small" disabled={busy} onClick={() => bring(offer.pass)}>
+                Bring {offer.trips === 1 ? "it" : "them"}
+            </button>
             <button
                 type="button"
+                className="link"
                 disabled={busy}
                 onClick={() => {
                     dropCarry();
@@ -49,6 +59,7 @@ export default function GuestTripsOffer() {
             >
                 leave {offer.trips === 1 ? "it" : "them"}
             </button>
+            </div>
         </aside>
     );
 }

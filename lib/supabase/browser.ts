@@ -134,13 +134,14 @@ function check(error: AuthError | null) {
     if (error) throw new Error(authMessage(error));
 }
 
-// where google and the password-reset email lead back to; it must be in the project's allowed redirect urls
-const returnTo = () => `${window.location.origin}/account`;
+// where google and the emails lead back to (the profile, or the invite page); it must be in the project's allowed
+// redirect urls
+const returnTo = (path = "/account") => `${window.location.origin}${path}`;
 
 // creates an account with an email and password. resolves to "signed-in", or to "confirm" when the project still
 // asks new users to confirm their email first (Supabase, Authentication, Sign In / Providers, Email, Confirm email)
-export async function signUpWithPassword(email: string, password: string, name?: string): Promise<"signed-in" | "confirm"> {
-    const { data, error } = await supabaseBrowser().auth.signUp({ email, password, options: { emailRedirectTo: returnTo(), data: name ? { name } : undefined } });
+export async function signUpWithPassword(email: string, password: string, name?: string, back?: string): Promise<"signed-in" | "confirm"> {
+    const { data, error } = await supabaseBrowser().auth.signUp({ email, password, options: { emailRedirectTo: returnTo(back), data: name ? { name } : undefined } });
     check(error);
     // with confirmation on, supabase hides whether the address was taken: an existing one comes back with no identities
     if (data.user && !data.session && data.user.identities?.length === 0) throw new Error(authMessage({ code: "user_already_exists", message: "" }));
@@ -153,13 +154,13 @@ export async function signInWithPassword(email: string, password: string) {
 }
 
 // leaves for google's sign-in page; it comes back to /account signed in
-export async function signInWithGoogle() {
+export async function signInWithGoogle(back?: string) {
     // asked first: with google turned off, supabase would show the visitor a bare error page instead
     const settings = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey ?? "" } })
         .then((r) => (r.ok ? (r.json() as Promise<{ external?: { google?: boolean } }>) : null))
         .catch(() => null);
     if (settings && !settings.external?.google) throw new Error(authMessage({ message: "provider is not enabled" }));
-    const { error } = await supabaseBrowser().auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnTo() } });
+    const { error } = await supabaseBrowser().auth.signInWithOAuth({ provider: "google", options: { redirectTo: returnTo(back) } });
     check(error);
 }
 

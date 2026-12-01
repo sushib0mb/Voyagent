@@ -8,6 +8,15 @@ import Logo from "@/components/Logo";
 // the masthead: a solid ink bar with the wordmark and the main pages, the open one underlined. it is the one dark
 // band in the app, so it never reads as the ruled heads of the pages below it
 export function NavBar({ path }: { path: string }) {
+    // someone opening an invite sees only the mark: signing in and the shared trip come first, the rest of the app later
+    if (path.startsWith("/join"))
+        return (
+            <nav className="site-nav" aria-label="main">
+                <span className="wordmark">
+                    <Logo className="wordmark-mark" />
+                </span>
+            </nav>
+        );
     const links = [
         { href: "/trips", label: "My trips", on: path === "/trips" || (path.startsWith("/trips/") && path !== "/trips/new") },
         { href: "/trips/new", label: "New trip", on: path === "/trips/new" },

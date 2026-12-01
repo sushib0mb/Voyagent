@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import AccountPanel from "@/components/AccountPanel";
 import { acceptInvite, previewInvite, type InvitePreview } from "@/components/shareClient";
 import { failureText } from "@/components/planClient";
-import { forgetInvite, rememberInvite } from "@/lib/pendingInvite";
+import { forgetInvite, pendingInvite, rememberInvite } from "@/lib/pendingInvite";
 
 const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "");
 
-// what the invite link leads to, and a button to start viewing it. a guest is asked to sign in first; the link is
-// kept in this browser so it can be picked up again afterwards
+// what the invite link leads to, and a button to start viewing it. a guest sees only the sign-in and sign-up form
+// here, and once signed in (coming back from google or the confirmation email too) joins without another click; the
+// link is kept in this browser for that
 export default function JoinTrip() {
     const router = useRouter();
     const [token, setToken] = useState<string | null>(null);
@@ -19,20 +21,31 @@ export default function JoinTrip() {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
-        const t = window.location.hash.slice(1);
-        // the fragment is only readable in the browser
+        // the link's own code, or, coming back from signing in (google and the email replace the address), the one
+        // kept from before
+        const fromLink = window.location.hash.slice(1);
+        const t = fromLink.startsWith("inv_") ? fromLink : (pendingInvite() ?? "");
+        // the address and local storage are only readable in the browser
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setToken(t);
         if (!t) return;
+        rememberInvite(t);
         previewInvite(t)
             .then((p) => {
+                // signed in since opening the link: join straight away
+                if (!p.guest && !p.own && !fromLink.startsWith("inv_")) return join(t);
                 setPreview(p);
-                if (p.guest) rememberInvite(t);
+                if (!p.guest) forgetInvite();
             })
-            .catch((e: unknown) => setError(failureText(e).replace(/^error: /, "")));
+            .catch((e: unknown) => {
+                forgetInvite();
+                setError(failureText(e).replace(/^error: /, ""));
+            });
+        // join is stable enough here: it only reads the router
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    function join() {
+    function join(token: string | null) {
         if (!token) return;
         setBusy(true);
         acceptInvite(token)
@@ -53,7 +66,7 @@ export default function JoinTrip() {
                 {error} <Link href="/trips">Go to my trips</Link>
             </p>
         );
-    if (!preview) return <p className="muted">Opening the invite...</p>;
+    if (!preview) return <p className="muted">{busy ? "Opening the shared trip..." : "Opening the invite..."}</p>;
     return (
         <div className="join-card">
             <h2>{preview.title}</h2>
@@ -67,19 +80,16 @@ export default function JoinTrip() {
                 </p>
             ) : preview.guest ? (
                 <>
-                    <p>To view a shared trip you need an account, so it stays with you on every device. It takes a minute.</p>
-                    <p>
-                        <Link href="/account" className="btn-primary">
-                            Create an account or sign in
-                        </Link>
-                    </p>
-                    <p className="muted">This invite is remembered in this browser; you&apos;ll be offered it again after signing in.</p>
+                    <p className="muted">To view a shared trip you need an account, so it stays with you on every device. It takes a minute.</p>
+                    <div className="join-auth">
+                        <AccountPanel back="/join" />
+                    </div>
                 </>
             ) : (
                 <>
                     <p>You&apos;ll see the plan, the expenses and who owes whom. Only the trip&apos;s owner can change them.</p>
                     <p>
-                        <button type="button" className="btn-primary" disabled={busy} onClick={join}>
+                        <button type="button" className="btn-primary" disabled={busy} onClick={() => join(token)}>
                             {busy ? "Joining..." : "View this trip"}
                         </button>
                     </p>
