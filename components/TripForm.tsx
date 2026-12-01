@@ -183,7 +183,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             <fieldset className="form-group">
                 <legend>Budget</legend>
                 <div className="form-group-body">
-                    <Field label="for the whole trip" hint="activities, meals and local transport; not the hotel or flights">
+                    <Field label="for the whole trip" hint="sights, tickets and local transport. Meals, the hotel and flights are not included">
                         <div className="money">
                             <input className="input input--short" type="number" min={0} step={10} value={intake.budget} onChange={(e) => set("budget", Number(e.target.value))} aria-label="budget" />
                             <input className="input input--code" value={intake.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />

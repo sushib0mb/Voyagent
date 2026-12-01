@@ -366,12 +366,13 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
         });
     }
 
-    const activities = days.reduce((a, d) => a + d.stops.reduce((b, s) => b + s.cost, 0), 0);
+    // meals are outside the budget: their prices are only the planner's guesses (see lib/money.ts)
+    const activities = days.reduce((a, d) => a + d.stops.reduce((b, s) => b + (s.meal ? 0 : s.cost), 0), 0);
     const transport = days.reduce((a, d) => a + d.legs.reduce((b, l) => b + l.cost, 0), 0);
     const car = intake.getAround === "car" ? intake.carDailyRate * (intake.nights + 1) : 0;
     const total = activities + transport + car;
     if (total > budget) {
-        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (lodging and flights not included)` });
+        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (meals, lodging and flights not included)` });
     }
     return { days, issues, totals: { activities, transport, car, total, budget }, timezone: ctx.tz, transitCalls: ctx.transitCalls };
 }

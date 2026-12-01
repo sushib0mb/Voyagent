@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import BudgetEditor from "@/components/BudgetEditor";
+import CategoryPie from "@/components/CategoryPie";
 import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
@@ -266,7 +267,11 @@ export default function Expenses({ id }: { id: string }) {
                 </tr>
                 {isOpen && (
                     <tr className="day-open">
-                        <td colSpan={4}>{dayExpenses(day)}</td>
+                        <td colSpan={4}>
+                            <div className="unfold">
+                                <div>{dayExpenses(day)}</div>
+                            </div>
+                        </td>
                     </tr>
                 )}
             </tbody>
@@ -295,9 +300,13 @@ export default function Expenses({ id }: { id: string }) {
             </div>
 
             {form?.at === "top" && (
-                <section className="expenses-add" aria-label="add an expense">
-                    <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
-                </section>
+                <div className="unfold">
+                    <div>
+                        <section className="expenses-add" aria-label="add an expense">
+                            <ExpenseForm {...formProps} initial={{ day: money.phase === "during" ? money.today : null }} submitLabel="Add expense" />
+                        </section>
+                    </div>
+                </div>
             )}
 
             {busy && <p className="muted expenses-status">{busy}</p>}
@@ -318,35 +327,37 @@ export default function Expenses({ id }: { id: string }) {
                         <span className="muted">{fit.options.length ? (fitOpen ? "Hide" : "See what to leave out") : "No paid sights left to cut"}</span>
                     </button>
                     {fitOpen && fit.options.length > 0 && (
-                        <div className="expenses-fit-body">
-                            <p>
-                                {fit.suggested.length
-                                    ? `From ${dayLabel(fit.from)} on. The optional sights that cover it are ticked; must-sees are yours to decide.`
-                                    : `Every paid sight from ${dayLabel(fit.from)} on is a must-see; tick any you can do without.`}
-                            </p>
-                            <ul className="expenses-options">
-                                {fit.options.map((o) => (
-                                    <li key={o.placeId}>
-                                        <label>
-                                            <input type="checkbox" checked={chosen.has(o.placeId)} onChange={() => togglePick(o.placeId)} disabled={!!busy} /> {o.name}{" "}
-                                            <span className="muted">
-                                                {dayLabel(o.date)}, {fmt(o.cost, currency)}
-                                                {o.must ? ", must-see" : ""}
-                                            </span>
-                                        </label>
-                                    </li>
-                                ))}
-                            </ul>
-                            <div className="expenses-fit-foot">
-                                <button type="button" className="btn-primary" disabled={!!busy || chosen.size === 0} onClick={replan}>
-                                    Re-plan the rest of the trip
-                                </button>
-                                <span>
-                                    Saves <b>{fmt(chosenSaves, currency)}</b>
-                                    {chosenSaves >= money.over ? ", enough." : `; still ${fmt(money.over - chosenSaves, currency)} over.`}
-                                </span>
+                        <div className="unfold">
+                            <div className="expenses-fit-body">
+                                <p>
+                                    {fit.suggested.length
+                                        ? `From ${dayLabel(fit.from)} on. The optional sights that cover it are ticked; must-sees are yours to decide.`
+                                        : `Every paid sight from ${dayLabel(fit.from)} on is a must-see; tick any you can do without.`}
+                                </p>
+                                <ul className="expenses-options">
+                                    {fit.options.map((o) => (
+                                        <li key={o.placeId}>
+                                            <label>
+                                                <input type="checkbox" checked={chosen.has(o.placeId)} onChange={() => togglePick(o.placeId)} disabled={!!busy} /> {o.name}{" "}
+                                                <span className="muted">
+                                                    {dayLabel(o.date)}, {fmt(o.cost, currency)}
+                                                    {o.must ? ", must-see" : ""}
+                                                </span>
+                                            </label>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div className="expenses-fit-foot">
+                                    <button type="button" className="btn-primary" disabled={!!busy || chosen.size === 0} onClick={replan}>
+                                        Re-plan the rest of the trip
+                                    </button>
+                                    <span>
+                                        Saves <b>{fmt(chosenSaves, currency)}</b>
+                                        {chosenSaves >= money.over ? ", enough." : `; still ${fmt(money.over - chosenSaves, currency)} over.`}
+                                    </span>
+                                </div>
+                                <p className="muted">Free: the days are arranged again with real transit times, no AI. Days already past stay as they are. Or change the budget above.</p>
                             </div>
-                            <p className="muted">Free: the days are arranged again with real transit times, no AI. Days already past stay as they are. Or change the budget above.</p>
                         </div>
                     )}
                 </section>
@@ -390,7 +401,14 @@ export default function Expenses({ id }: { id: string }) {
 
             <section aria-label="spending by category">
                 <h2>By category</h2>
-                <CategoryTable money={money} />
+                <div className="expenses-categories">
+                    {money.spentBudget + money.spent.lodging > 0 ? (
+                        <CategoryPie values={money.spent} currency={currency} labels={LABELS} title="Spent so far" />
+                    ) : (
+                        <CategoryPie values={money.planned} currency={currency} labels={LABELS} title="Planned (nothing spent yet)" />
+                    )}
+                    <CategoryTable money={money} />
+                </div>
                 <Footnotes money={money} />
             </section>
         </div>
@@ -552,7 +570,7 @@ function CategoryTable({ money }: { money: Spending }) {
                             {k === "lodging" && <span className="muted"> (outside the budget)</span>}
                         </td>
                         <td className="num">{k === "lodging" ? "" : fmt(money.planned[k], c)}</td>
-                        <td className={`num${k !== "lodging" && money.spent[k] > money.planned[k] ? " alert" : ""}`}>{fmt(money.spent[k], c)}</td>
+                        <td className={`num${k !== "lodging" && money.planned[k] > 0 && money.spent[k] > money.planned[k] ? " alert" : ""}`}>{fmt(money.spent[k], c)}</td>
                     </tr>
                 ))}
             </tbody>

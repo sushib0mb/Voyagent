@@ -147,14 +147,20 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
     };
 }
 
+// what the plan costs against the budget: sights, rides and the car, never meals. worked out from the days rather
+// than read from the saved totals, so trips checked before meals were left out add up the same way
+export function plannedTotal(intake: Intake, evaluation: Evaluation): number {
+    return round(evaluation.days.reduce((a, d) => a + sum(plannedDay(intake, d)), 0));
+}
+
 // the plan with a new budget, without planning again: the budget, the totals' copy of it and the over-budget
 // note (worded as lib/checker.ts words it) change; nothing else does
 export function withBudget<P extends { intake: Intake; evaluation: Evaluation }>(plan: P, budget: number): P {
     const { intake, evaluation } = plan;
-    const total = evaluation.totals.total;
+    const total = plannedTotal(intake, evaluation);
     const issues: Issue[] = evaluation.issues.filter((i) => i.code !== "over_budget");
     if (total > budget) {
-        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (lodging and flights not included)` });
+        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (meals, lodging and flights not included)` });
     }
     return { ...plan, intake: { ...intake, budget }, evaluation: { ...evaluation, issues, totals: { ...evaluation.totals, budget } } };
 }

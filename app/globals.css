@@ -13,6 +13,14 @@
     --mark: #ffe58a;
     --font: var(--font-archivo), system-ui, sans-serif;
     --gutter: 28px;
+    /* categories in charts, a fixed order (the day colors): transport, sights, lodging, shopping, other */
+    --cat-1: #0072b2;
+    --cat-2: #d55e00;
+    --cat-3: #009e73;
+    --cat-4: #cc79a7;
+    --cat-5: #b8860b;
+    /* one easing for everything that moves: quick out, soft landing */
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* the condensed cut of the one family, for headings, figures and table heads */
@@ -3104,5 +3112,186 @@ a.btn-primary {
     /* the map keeps its whole share on a phone; the key to its symbols is left out there */
     .trip--plan .trip-map-legend {
         display: none !important;
+    }
+}
+
+/* ---- spending by category: the donut beside the table ---- */
+.expenses-categories {
+    display: grid;
+    grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+    gap: 18px 32px;
+    align-items: start;
+}
+
+.category-pie {
+    margin: 0;
+    display: grid;
+    gap: 10px;
+    justify-items: center;
+}
+
+.category-pie svg {
+    width: 180px;
+    height: 180px;
+    overflow: visible;
+}
+
+.pie-slice {
+    cursor: default;
+    transition: opacity 160ms var(--ease), stroke-width 160ms var(--ease);
+    animation: pie-in 500ms var(--ease) both;
+}
+
+.pie-slice.is-dim {
+    opacity: 0.35;
+}
+
+.pie-figure {
+    font-size: 19px;
+    font-weight: 700;
+    font-feature-settings: "tnum";
+    fill: var(--ink);
+}
+
+.pie-caption {
+    font-size: 11px;
+    fill: var(--ink-2);
+}
+
+.category-pie figcaption {
+    width: 100%;
+    display: grid;
+    gap: 6px;
+}
+
+.pie-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-2);
+}
+
+.pie-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+    font-size: 14px;
+}
+
+.pie-legend li {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px;
+    transition: background-color 160ms var(--ease);
+}
+
+.pie-legend li.is-on {
+    background: var(--band);
+}
+
+.pie-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+.pie-value {
+    font-feature-settings: "tnum";
+    white-space: nowrap;
+}
+
+@keyframes pie-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .expenses-categories {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ---- motion: small and quick. controls ease between states and give a little under the pointer; panels that open
+   unfold instead of jumping; a page fades in. all of it is off for people who ask for reduced motion ---- */
+button,
+.btn-primary,
+.trip-nav a,
+.day-index button,
+.input,
+a {
+    transition:
+        background-color 160ms var(--ease),
+        border-color 160ms var(--ease),
+        color 160ms var(--ease),
+        box-shadow 160ms var(--ease),
+        transform 120ms var(--ease),
+        opacity 160ms var(--ease);
+}
+
+button:not(:disabled):active,
+.btn-primary:not(:disabled):active,
+.trip-nav a:active {
+    transform: translateY(1px) scale(0.985);
+}
+
+button.link:not(:disabled):active,
+.day-toggle:active,
+.expenses-fit-head:active {
+    transform: none;
+    opacity: 0.7;
+}
+
+/* opens by growing to its height, so what is below slides down rather than jumping */
+@keyframes unfold {
+    from {
+        grid-template-rows: 0fr;
+        opacity: 0;
+    }
+    to {
+        grid-template-rows: 1fr;
+        opacity: 1;
+    }
+}
+
+.unfold {
+    display: grid;
+    grid-template-rows: 1fr;
+    animation: unfold 260ms var(--ease);
+}
+
+.unfold > * {
+    min-height: 0;
+    overflow: hidden;
+}
+
+@keyframes rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.page > section:not(.landing) {
+    animation: rise-in 280ms var(--ease);
+}
+
+.expense-list > li,
+.ask-panel {
+    animation: rise-in 220ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
     }
 }

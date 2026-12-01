@@ -983,20 +983,20 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
     });
     fr.forEach((f, d) => (plans[d] = realize(f, orders[d], ctx, d, dayMeals[d])));
 
-    // estimated cost against the budget: places and meals, fares for every move that is not a walk, the rental car
+    // estimated cost against the budget: places (meals are outside it), fares for every move that is not a walk, the car
     // the airport transfers count too, the checker bills both
     const travelers = intake.adults + intake.kids;
     const fare = list.local_costs.transit_fare * travelers;
     const airportRides = (registry.ARR && intake.arrivalTime && !ctx.walkable(registry.ARR, hotel) ? 1 : 0) + (registry.DEP && intake.departureTime ? 1 : 0);
     const estimateCost = () =>
-        plans.reduce((a, p) => a + p.slots.reduce((b, s) => b + s.item.cost_per_person * travelers, 0) + p.rides * fare, 0) +
+        plans.reduce((a, p) => a + p.slots.reduce((b, s) => b + (s.item.meal ? 0 : s.item.cost_per_person * travelers), 0) + p.rides * fare, 0) +
         (intake.getAround === "car" ? intake.carDailyRate * (intake.nights + 1) : airportRides * fare);
     while (estimateCost() > intake.budget * BUDGET_SHARE) {
         const costly = orders
             .flatMap((o, d) => o.filter((a) => a.priority === "nice" && a.cost_per_person > 0).map((a) => ({ a, d })))
             .sort((x, y) => y.a.cost_per_person - x.a.cost_per_person)[0];
         if (!costly) {
-            problems.push(`estimated ${Math.round(estimateCost())} ${intake.currency} is near or over the ${intake.budget} ${intake.currency} budget; mark costly sights nice or offer cheaper restaurants`);
+            problems.push(`estimated ${Math.round(estimateCost())} ${intake.currency} is near or over the ${intake.budget} ${intake.currency} budget (meals not included); mark costly sights nice`);
             break;
         }
         orders[costly.d] = orders[costly.d].filter((a) => a !== costly.a);

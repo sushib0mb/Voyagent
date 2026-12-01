@@ -9,7 +9,7 @@ import ChangePlan from "@/components/ChangePlan";
 import type { Focus } from "@/components/TripMap";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
-import { withBudget } from "@/lib/money";
+import { plannedTotal, withBudget } from "@/lib/money";
 import { watchTrip } from "@/lib/supabase/browser";
 import type { Draft, TripState } from "@/lib/types";
 
@@ -169,8 +169,11 @@ export default function TripView({ id, initial }: Props) {
     // the whole trip's budget, and problems that belong to no day, as footnotes marked with signs so they never
     // clash with a day's letters
     const t = plan.evaluation.totals;
-    const over = t.total > t.budget;
-    const tripNotes = plan.evaluation.issues
+    // meals are left out, also for trips checked before they were (their saved total still has them)
+    const total = plannedTotal(plan.intake, plan.evaluation);
+    const over = total > t.budget;
+    // the budget note is worded again from the days, so an older saved note that still counted meals never shows
+    const tripNotes = withBudget(plan, t.budget).evaluation.issues
         .filter((i) => !i.day && i.code !== "timetable_borrowed")
         .map((i, n) => ({ mark: SIGNS[n % SIGNS.length], text: i.message, error: i.level === "error", budget: i.code === "over_budget" }));
     const budgetMarks = tripNotes.filter((n) => n.budget).map((n) => n.mark);
@@ -184,7 +187,7 @@ export default function TripView({ id, initial }: Props) {
                 <h1>{plan.intake.destination}</h1>
                 {plan.draft.days.length > 0 && (
                     <span className={`trip-budget${over ? " is-bad" : ""}`}>
-                        <b>{Math.round(t.total)}</b> of <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
+                        <b>{Math.round(total)}</b> of <BudgetEditor value={t.budget} currency={plan.intake.currency} disabled={busy} onSave={(b) => setPlan(withBudget(plan, b))} />
                         {budgetMarks.length > 0 && <sup className="mark">{budgetMarks.join(" ")}</sup>}
                     </span>
                 )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitBudget, leaveOut, recap, spending, tripToday, withBudget, type Expense } from "../lib/money";
+import { fitBudget, leaveOut, plannedTotal, recap, spending, tripToday, withBudget, type Expense } from "../lib/money";
 import type { Draft, Evaluation, Leg, TimedStop, TripState } from "../lib/types";
 import { costs, intake, registry } from "./fixtures";
 
@@ -113,6 +113,14 @@ describe("spending", () => {
         // 03:00 UTC on the 16th is still the 15th in Boston
         expect(tripToday("America/New_York", new Date("2027-01-16T03:00:00Z"))).toBe("2027-01-15");
         expect(tripToday("Asia/Tokyo", new Date("2027-01-16T03:00:00Z"))).toBe("2027-01-16");
+    });
+});
+
+describe("plannedTotal", () => {
+    it("adds up sights, rides and the car, never meals, whatever the saved totals say", () => {
+        // the saved totals (270) still include the meals of a trip checked before they were left out
+        expect(plannedTotal(intake(), evaluation())).toBe(150);
+        expect(plannedTotal(intake({ getAround: "car", carDailyRate: 50 }), evaluation())).toBe(300);
     });
 });
 

@@ -20,6 +20,10 @@ Cut from `claude/deploy`. **Before receipts work, run `supabase/migrations/0003_
 - The per-day Spent column always shows (it was blank for days still ahead, which before the trip is all of them) and includes lodging.
 - "Stay within the budget" is one line until opened.
 - Expenses page restructured: figures and a "+ Add expense" button at the top (opens the form there); each day opens to its expenses, which can be edited, removed or added to on that day; a "No day" row; spending by category last. The list at the bottom is gone.
+**Third pass:**
+- Meals are out of every budget calculation: the checker's total (`lib/checker.ts`), the scheduler's budget trimming (`lib/scheduler.ts`), the planner's restaurant instruction, the MCP `create_trip` budget description, and the Plan header (worked out from the days by `plannedTotal`, so trips checked earlier add up the same way). The new-trip form says the budget covers sights, tickets and local transport, not meals, the hotel or flights. Bench numbers will drop by the meal costs.
+- A donut of spending by category (planned when nothing is spent yet) beside the table, with a legend carrying every value and a hover readout (`components/CategoryPie.tsx`). Colors are the day colors in a fixed order, checked with the dataviz palette validator (passes with labels).
+- Motion: buttons ease between states and give slightly on press; the add form, an opened day and the budget panel unfold; pages fade in. All of it is off with reduced motion.
 - Later, not in this pass: adding expenses in bulk through a chat box, and a collaborator who can view the trip.
 
 **Checked:** 119 tests (`tests/money.test.ts`, `tests/expenses.test.ts`), `tsc`, `eslint`, `next build`. In the browser (dev server, guest, Boston sample with a 600 USD budget): the page, adding a 42.50 USD expense (projection 905 → 947), ticking Old State House and re-planning (took about two minutes of real transit lookups; saved as a new version, projection 919), a receipt upload refused with the "run 0003" message (the bucket does not exist yet) and a PNG-labelled JPEG refused.

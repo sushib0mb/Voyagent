@@ -235,7 +235,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 departure_time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
                 adults: z.number().int().min(1).max(20).default(2),
                 kids: z.number().int().min(0).max(20).default(0),
-                budget: z.number().min(0).describe("total for the trip, excluding flights and hotel"),
+                budget: z.number().min(0).describe("total for the trip's sights, tickets and local transport; meals, flights and hotel are not included"),
                 currency: z.string().min(3).max(3).default("USD"),
                 get_around: z.enum(["transit", "car", "mix"]).default("transit"),
                 max_walk_min: z.number().min(0).max(120).default(15),
