@@ -9,6 +9,9 @@ import { CATEGORIES, type Category } from "@/lib/money";
 
 const COLORS: Record<Category, string> = { transport: "var(--cat-1)", activity: "var(--cat-2)", lodging: "var(--cat-3)", shopping: "var(--cat-4)", other: "var(--cat-5)" };
 
+// the middle of the ring fits about this many characters
+const short = (label: string) => (label.length > 14 ? `${label.slice(0, 13)}…` : label);
+
 const R = 70;
 const STROKE = 26;
 const C = 2 * Math.PI * R;
@@ -55,7 +58,7 @@ export default function CategoryPie({ values, currency, labels, title }: { value
                     {fmt(shown ? shown.v : total)}
                 </text>
                 <text x="90" y="106" textAnchor="middle" className="pie-caption">
-                    {shown ? `${labels[shown.c]}, ${pct(shown.v)}` : "in all"}
+                    {shown ? `${short(labels[shown.c])}, ${pct(shown.v)}` : "in all"}
                 </text>
             </svg>
             <figcaption>

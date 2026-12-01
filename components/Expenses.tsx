@@ -8,6 +8,7 @@ import Unfold from "@/components/Unfold";
 import { listPeople } from "@/components/shareClient";
 import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
+import { useAccount } from "@/components/useAccount";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
 import { settle, type Person } from "@/lib/settle";
@@ -18,7 +19,7 @@ import type { Role } from "@/lib/store";
 // can be added, edited and removed there), and spending by category. once the trip is over, a recap leads.
 // nothing here calls Claude
 
-const LABELS: Record<Category, string> = { transport: "Transport", activity: "Sights and tickets", lodging: "Lodging", shopping: "Shopping", other: "Other" };
+const LABELS: Record<Category, string> = { transport: "Transport", activity: "Sights", lodging: "Lodging", shopping: "Shopping", other: "Other" };
 const label = (c: Category) => LABELS[c] ?? "Other";
 
 function fmt(n: number, currency: string, cents = false) {
@@ -36,6 +37,7 @@ const NO_DAY = "";
 export default function Expenses({ id }: { id: string }) {
     const saved = useSavedTrips();
     const { open } = saved;
+    const [account] = useAccount();
     const [plan, setPlan] = useState<Plan | null>(null);
     const [expenses, setExpenses] = useState<Expense[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -176,6 +178,7 @@ export default function Expenses({ id }: { id: string }) {
         plan,
         travelers,
         people: people ?? [],
+        me: account && account.kind !== "none" ? account.id : null,
         currency,
         busy: !!busy,
         onCancel: () => setForm(null),
@@ -448,6 +451,7 @@ function ExpenseForm({
     plan,
     travelers,
     people,
+    me,
     currency,
     busy,
     initial,
@@ -458,6 +462,8 @@ function ExpenseForm({
     plan: Plan;
     travelers: number;
     people: Person[];
+    // the signed-in user, who pays by default
+    me: string | null;
     currency: string;
     busy: boolean;
     initial: Partial<ExpenseFields>;
@@ -465,8 +471,9 @@ function ExpenseForm({
     onSubmit: (fields: ExpenseFields, photo: File | null) => void;
     onCancel: () => void;
 }) {
-    // the first person is the trip's owner; with no list of people, the split is a count of travelers
-    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: people.length ? 1 : travelers, paidBy: people[0]?.id ?? null, sharedWith: null, ...initial });
+    // the person adding it pays by default (the owner when they are not on the list); with no list of people, the
+    // split is a count of travelers
+    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: people.length ? 1 : travelers, paidBy: (people.find((p) => p.userId === me) ?? people[0])?.id ?? null, sharedWith: null, ...initial });
     const [photo, setPhoto] = useState<File | null>(null);
     const set = <K extends keyof ExpenseFields>(k: K, v: ExpenseFields[K]) => setF((x) => ({ ...x, [k]: v }));
     const stops = f.day ? (plan.evaluation.days.find((d) => d.date === f.day)?.stops ?? []).filter((s) => !s.meal) : [];

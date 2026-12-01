@@ -3234,6 +3234,7 @@ a.btn-primary {
 .pie-legend li {
     display: grid;
     grid-template-columns: 12px minmax(0, 1fr) auto;
+    min-width: 0;
     align-items: center;
     gap: 8px;
     padding: 2px 4px;
@@ -3253,6 +3254,16 @@ a.btn-primary {
 .pie-value {
     font-feature-settings: "tnum";
     white-space: nowrap;
+}
+
+/* a long name wraps inside its column instead of pushing the figures out */
+.pie-legend li > span:nth-child(2) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.category-pie figcaption {
+    min-width: 0;
 }
 
 @keyframes pie-in {
