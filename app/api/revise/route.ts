@@ -3,6 +3,10 @@ import { checkLimiter } from "@/lib/limits";
 import { buildTrip } from "@/lib/trip";
 import type { Draft, Intake, Registry, TripState } from "@/lib/types";
 
+// a run calls real transit for every leg and can take minutes: up to 5 minutes, the most a Vercel
+// Hobby function may run. on a paid plan this can go up to 800
+export const maxDuration = 300;
+
 // rebuilds the plan from an edited trip state without calling the model, e.g. after the traveler removes a stop:
 // places keep their days where they can, open meals get a nearby restaurant, then the real transit check.
 // for signed-in users only, guests included

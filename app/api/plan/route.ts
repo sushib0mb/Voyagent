@@ -4,6 +4,10 @@ import { planLimiter } from "@/lib/limits";
 import { runPlanner } from "@/lib/planner";
 import type { Intake, Prior, StreamEvent } from "@/lib/types";
 
+// a run calls the model and real transit for every leg: up to 5 minutes, the most a Vercel
+// Hobby function may run. on a paid plan this can go up to 800
+export const maxDuration = 300;
+
 interface Body {
     intake: Intake;
     prior?: Prior;

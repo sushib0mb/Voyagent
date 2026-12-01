@@ -1,3 +1,19 @@
+# Deployment prep (branch `claude/deploy`)
+
+Cut from `claude/live-updates`. No database change. Nothing was created, linked or deployed.
+
+| Change | Where |
+|---|---|
+| Step-by-step guide for Vercel plus the existing Supabase project: costs, env vars, region, Supabase redirect URLs, Google, Claude Desktop, checks. | `DEPLOY.md` |
+| `maxDuration = 300` (the Vercel Hobby maximum) on `/api/plan`, `/api/check`, `/api/revise`, as `/api/mcp` already had. | `app/api/*/route.ts` |
+| Every setting listed, with `CACHE_DIR=/tmp/voyagent-cache` for Vercel and `ANTHROPIC_AUTH_TOKEN`. | `.env.local.example` |
+
+No code depends on the site's address: the MCP URL on the Account page and the sign-in redirects use the page's own origin.
+
+**Checked:** 99 tests, `tsc`, `eslint`, `next build`. **Not checked:** a real Vercel deployment.
+
+---
+
 # Live trip updates (branch `claude/live-updates`)
 
 Cut from `claude/landing-redesign` at `e984c0a`. No database change.

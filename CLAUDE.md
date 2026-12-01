@@ -57,7 +57,7 @@ npm run bench:revisions  # 15 scripted revisions, no Claude
 npm run samples          # rebuilds lib/samples from bench/trips
 ```
 
-`NOTES.md` holds open problems and planned fixes.
+`NOTES.md` holds open problems and planned fixes. `DEPLOY.md` is the deployment guide.
 
 ## Rules
 

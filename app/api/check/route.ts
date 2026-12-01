@@ -3,6 +3,10 @@ import { admit, errorResponse } from "@/lib/auth";
 import { checkLimiter } from "@/lib/limits";
 import type { Draft, Intake, Registry } from "@/lib/types";
 
+// a run calls real transit for every leg and can take minutes: up to 5 minutes, the most a Vercel
+// Hobby function may run. on a paid plan this can go up to 800
+export const maxDuration = 300;
+
 // re-routes and re-checks an edited plan without calling the model. for signed-in users only, guests included
 export async function POST(req: Request) {
     let release: () => void;
