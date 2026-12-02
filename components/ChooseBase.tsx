@@ -134,6 +134,9 @@ export default function ChooseBase({ plan, busy, onOptions, onPick }: Props) {
                             </li>
                         ))}
                     </ol>
+                    {found.base && found.base.avgMin <= found.options[0].avgMin && (
+                        <p className="base-detail">The planner&apos;s spot is already as quick to reach your sights as these, so any of them keeps the days about the same.</p>
+                    )}
                     <p className="field-hint">
                         {found.mode === "drive"
                             ? "Times are driving estimates."

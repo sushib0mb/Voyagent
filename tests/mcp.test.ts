@@ -37,6 +37,7 @@ vi.mock("@/lib/checker", () => ({
 
 const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+const { ElicitRequestSchema } = await import("@modelcontextprotocol/sdk/types.js");
 const { createMcpServer } = await import("@/lib/mcp/server");
 const { ApiError } = await import("@/lib/auth");
 const { hashToken, newToken, requireAgent } = await import("@/lib/agentTokens");
@@ -77,6 +78,10 @@ function memoryStore() {
             Object.assign(t, structuredClone(input), { version: version + 1 });
             return { id, version: t.version, updatedAt: "now" };
         },
+        async listExpenses(userId: string, id: string) {
+            own(userId, id);
+            return [];
+        },
         async getWork(userId: string, id: string) {
             return structuredClone(own(userId, id).work ?? null);
         },
@@ -100,7 +105,23 @@ async function connect(userId: string, store: Store) {
     return { client, call };
 }
 
-const tripRequest = { destination: "Boston", start_date: "2027-01-15", nights: 1, hotel: "Back Bay Hotel", budget: 1000 };
+// every question of the website's form answered, as start_trip wants them
+const tripRequest = {
+    destination: "Boston",
+    start_date: "2027-01-15",
+    nights: 1,
+    arrival_airport: "",
+    departure_airport: "",
+    hotel: "Back Bay Hotel",
+    adults: 2,
+    kids: 0,
+    budget: 1000,
+    currency: "USD",
+    get_around: "transit",
+    max_walk_min: 15,
+    pace: "normal",
+    interests: "museums",
+};
 const list = {
     hotel_place_id: HOTEL.id,
     local_costs: costs,
@@ -122,7 +143,7 @@ async function chooseAll(call: Awaited<ReturnType<typeof connect>>["call"], id: 
 
 // creates a trip and looks up the shortlist's sights, as an agent would
 async function startTrip(call: Awaited<ReturnType<typeof connect>>["call"], over: Record<string, unknown> = {}) {
-    const id = (await call("create_trip", { ...tripRequest, ...over })).text.match(/created trip (\S+)/)![1];
+    const id = (await call("start_trip", { ...tripRequest, ...over })).text.match(/created trip (\S+)/)![1];
     for (const q of ["Museum of Fine Arts", "Gardner", "USS Constitution"]) expect((await call("find_place", { trip_id: id, query: q })).isError).toBe(false);
     return id;
 }
@@ -136,9 +157,13 @@ describe("mcp server", () => {
     it("lists the tools and the planning prompt", async () => {
         const { client } = await connect(USER, mem.store);
         const names = (await client.listTools()).tools.map((t) => t.name);
-        expect(names).toEqual(expect.arrayContaining(["list_trips", "get_trip", "create_trip", "find_place", "search_places", "schedule_trip", "choose_meals", "finalize_trip", "remove_stop", "move_to_day", "add_stop", "check_trip"]));
+        expect(names).toEqual(expect.arrayContaining(["list_trips", "get_trip", "start_trip", "find_place", "search_places", "schedule_trip", "choose_meals", "finalize_trip", "remove_stop", "move_to_day", "add_stop", "set_day", "budget_options", "fit_budget", "hotel_options", "choose_hotel", "check_trip"]));
         const prompt = await client.getPrompt({ name: "plan_trip", arguments: { request: "Boston for a weekend" } });
         expect(JSON.stringify(prompt.messages)).toContain("Boston for a weekend");
+        // the prompt asks the website's questions first
+        expect(JSON.stringify(prompt.messages)).toContain("start_trip");
+        expect(JSON.stringify(prompt.messages)).toContain("max_walk_min");
+        expect(names).not.toContain("create_trip");
     });
 
     it("plans a trip across calls: create, find, schedule, finalize, then the plan is saved", async () => {
@@ -171,33 +196,103 @@ describe("mcp server", () => {
         expect(trip.registry[OLD_STATE.id]).toBeDefined();
     });
 
-    it("edits a saved plan: remove, move and add re-check and bump the version", async () => {
+    it("edits a saved plan by rebuilding it: remove, move, add and a day's settings each save and say what moved", async () => {
         const { call } = await connect(USER, mem.store);
         const id = await startTrip(call, { nights: 2 });
         await chooseAll(call, id, (await call("schedule_trip", { trip_id: id, ...list })).text);
         expect((await call("finalize_trip", { trip_id: id })).isError).toBe(false);
-        const before = structuredClone(mem.trips.get(id)!);
-        const day = before.draft.days.find((d) => d.stops.length > 0)!;
-        const other = before.draft.days.find((d) => d.date !== day.date)!;
-        const first = day.stops[0].place_id;
-        const count = () => mem.trips.get(id)!.draft.days.flatMap((d) => d.stops).length;
-        const total = count();
+        const trip = () => mem.trips.get(id)!;
+        const where = (placeId: string) => trip().draft.days.filter((d) => d.stops.some((s) => s.place_id === placeId && !s.meal)).map((d) => d.date);
+        const version = trip().version;
+        expect(trip().draft.state).toBeDefined();
+        const dates = trip().draft.days.map((d) => d.date);
 
-        const moved = await call("move_to_day", { trip_id: id, day: day.date, index: 0, to_day: other.date });
+        // move: the sight is pinned to the new day and the days are arranged again
+        const from = where(MFA.id)[0];
+        const to = dates.find((d) => d !== from)!;
+        const index = trip().draft.days.find((d) => d.date === from)!.stops.findIndex((s) => s.place_id === MFA.id);
+        const moved = await call("move_to_day", { trip_id: id, day: from, index, to_day: to });
         expect(moved.isError).toBe(false);
-        expect(mem.trips.get(id)!.draft.days.find((d) => d.date === other.date)!.stops.at(-1)!.place_id).toBe(first);
+        expect(moved.text).toContain(`moved Museum of Fine Arts from ${from} to ${to}`);
+        expect(moved.text).toContain("changes:");
+        expect(where(MFA.id)).toEqual([to]);
+        expect(trip().draft.state!.list.items.find((i) => i.place_id === MFA.id)!.day).toBe(to);
 
-        const removed = await call("remove_stop", { trip_id: id, day: other.date, index: mem.trips.get(id)!.draft.days.find((d) => d.date === other.date)!.stops.length - 1 });
-        expect(removed.isError).toBe(false);
-        expect(count()).toBe(total - 1);
+        // remove: the sight leaves the shortlist
+        const g = where(CONSTITUTION.id)[0];
+        const gi = trip().draft.days.find((d) => d.date === g)!.stops.findIndex((s) => s.place_id === CONSTITUTION.id);
+        const removed = await call("remove_stop", { trip_id: id, day: g, index: gi });
+        expect(removed.text).toContain("dropped USS Constitution");
+        expect(where(CONSTITUTION.id)).toEqual([]);
+        expect(trip().draft.state!.list.items.some((i) => i.place_id === CONSTITUTION.id)).toBe(false);
 
-        const added = await call("add_stop", { trip_id: id, day: other.date, place_id: first, duration_min: 60, cost_per_person: 0 });
-        expect(added.isError).toBe(false);
-        expect(count()).toBe(total);
-        expect(mem.trips.get(id)!.version).toBe(before.version + 3);
+        // add: a place found by name, pinned to its day
+        await call("find_place", { trip_id: id, query: "Old State" });
+        const added = await call("add_stop", { trip_id: id, day: dates[1], place_id: OLD_STATE.id, duration_min: 60, cost_per_person: 15 });
+        expect(added.text).toContain(`added Old State House on ${dates[1]}`);
+        expect(where(OLD_STATE.id)).toEqual([dates[1]]);
 
-        expect((await call("remove_stop", { trip_id: id, day: other.date, index: 99 })).isError).toBe(true);
-        expect((await call("add_stop", { trip_id: id, day: other.date, place_id: "nowhere", duration_min: 60, cost_per_person: 0 })).text).toContain("unknown place id");
+        // a day's own settings
+        const late = await call("set_day", { trip_id: id, day: dates[1], start: "11:00", pace: "relaxed" });
+        expect(late.isError).toBe(false);
+        expect(late.text).toContain(`${dates[1]}: starts 11:00, relaxed pace`);
+        expect(trip().draft.state!.list.days).toEqual([{ date: dates[1], start: "11:00", pace: "relaxed" }]);
+        const cleared = await call("set_day", { trip_id: id, day: dates[1], clear: true });
+        expect(cleared.text).toContain("back to the trip's own pace");
+        expect(trip().draft.state!.list.days).toEqual([]);
+        expect(trip().version).toBe(version + 5);
+
+        expect((await call("set_day", { trip_id: id, day: dates[1] })).text).toContain("nothing to change");
+        expect((await call("remove_stop", { trip_id: id, day: dates[0], index: 99 })).isError).toBe(true);
+        expect((await call("add_stop", { trip_id: id, day: dates[0], place_id: "nowhere", duration_min: 60, cost_per_person: 0 })).text).toContain("unknown place id");
+        // a restaurant follows its sights
+        const lunchDay = trip().draft.days.find((d) => d.stops.some((s) => s.meal))!;
+        const li = lunchDay.stops.findIndex((s) => s.meal);
+        expect((await call("move_to_day", { trip_id: id, day: lunchDay.date, index: li, to_day: dates.find((d) => d !== lunchDay.date)! })).text).toContain("restaurants follow");
+    });
+
+    it("refuses an edit saved over a newer version (the website changed it meanwhile)", async () => {
+        const { call } = await connect(USER, mem.store);
+        const id = await startTrip(call);
+        await chooseAll(call, id, (await call("schedule_trip", { trip_id: id, ...list })).text);
+        await call("finalize_trip", { trip_id: id });
+        const day = mem.trips.get(id)!.draft.days[0].date;
+        // the store bumps the version between the tool's load and its save, as a save from the website would
+        const update = mem.store.update.bind(mem.store);
+        mem.store.update = async (u, t, v, input) => {
+            mem.trips.get(t)!.version++;
+            return update(u, t, v, input);
+        };
+        const r = await call("set_day", { trip_id: id, day, end: "17:00" });
+        expect(r.isError).toBe(true);
+        expect(r.text).toContain("changed elsewhere");
+    });
+
+    it("fits the budget: lists paid sights to leave out, then rebuilds without the chosen ones", async () => {
+        const { call } = await connect(USER, mem.store);
+        const id = await startTrip(call, { nights: 2, budget: 10 });
+        await chooseAll(call, id, (await call("schedule_trip", { trip_id: id, ...list })).text);
+        await call("finalize_trip", { trip_id: id });
+        // the mocked check costs nothing: give the museum its ticket price, and make it optional
+        const t = mem.trips.get(id)!;
+        for (const d of t.evaluation.days) for (const s of d.stops) if (s.placeId === MFA.id) s.cost = 60;
+        t.draft.state!.list.items = t.draft.state!.list.items.map((i) => (i.place_id === MFA.id ? { ...i, priority: "nice" as const } : i));
+        const version = t.version;
+
+        const options = await call("budget_options", { trip_id: id });
+        expect(options.isError).toBe(false);
+        expect(options.text).toContain("over by 50.00 USD");
+        expect(options.text).toMatch(/mfa \| Museum of Fine Arts \| \S+ \| 60\.00 USD \| optional \| suggested/);
+        expect(options.text).toContain("and fits the budget");
+        expect(mem.trips.get(id)!.version).toBe(version);
+
+        expect((await call("fit_budget", { trip_id: id, place_ids: ["nowhere"] })).isError).toBe(true);
+        const fitted = await call("fit_budget", { trip_id: id });
+        expect(fitted.isError).toBe(false);
+        expect(fitted.text).toContain("left out Museum of Fine Arts to fit the budget");
+        expect(fitted.text).toContain("dropped Museum of Fine Arts");
+        expect(mem.trips.get(id)!.draft.state!.list.items.some((i) => i.place_id === MFA.id)).toBe(false);
+        expect(mem.trips.get(id)!.version).toBe(version + 1);
     });
 
     it("suggests three hotels for a trip with none, and rebuilds the plan around the one chosen", async () => {
@@ -233,9 +328,74 @@ describe("mcp server", () => {
         expect((await call("choose_hotel", { trip_id: id, place_id: "nowhere" })).text).toContain("unknown place id");
     });
 
+    it("will not start a trip until the website's questions are answered, and lists the open ones", async () => {
+        const { call } = await connect(USER, mem.store);
+        const r = await call("start_trip", { destination: "Boston", budget: 500 });
+        expect(r.isError).toBe(false);
+        expect(r.text).toContain("not started yet");
+        for (const field of ["start_date", "nights", "arrival_airport", "departure_airport", "hotel", "adults", "kids", "currency", "get_around", "max_walk_min", "pace", "interests"]) expect(r.text).toContain(`- ${field}:`);
+        expect(r.text).not.toContain("- destination:");
+        expect(r.text).not.toContain("- budget:");
+        // choices and suggestions come along, for the agent to offer
+        expect(r.text).toContain("transit + taxi");
+        expect(r.text).toContain('suggested: "normal"');
+        expect((await call("list_trips")).text).toContain("no saved trips");
+
+        // answers open the questions that depend on them
+        const more = await call("start_trip", { ...tripRequest, arrival_airport: "BOS", hotel: "", get_around: "car" });
+        expect(more.text).toContain("not started yet: 3 questions");
+        for (const field of ["arrival_time", "hotel_help", "car_daily_rate"]) expect(more.text).toContain(`- ${field}:`);
+        expect(more.text).not.toContain("- departure_time:");
+
+        const done = await call("start_trip", { ...tripRequest, arrival_airport: "BOS", arrival_time: "09:30", hotel: "", hotel_help: false, get_around: "car", car_daily_rate: 55 });
+        expect(done.text).toContain("created trip");
+        const trip = [...mem.trips.values()][0];
+        expect(trip.intake).toMatchObject({ arrivalAirport: "BOS", arrivalTime: "09:30", departureTime: "", hotel: "", hotelHelp: false, getAround: "car", carDailyRate: 55 });
+    });
+
+    it("asks the user through elicitation when the client supports it", async () => {
+        const forms: { message: string; requestedSchema: { properties: Record<string, unknown>; required?: string[] } }[] = [];
+        const answers = [
+            { start_date: "2027-01-15", nights: 2, arrival_airport: "BOS", hotel: "", adults: 2, kids: 1, currency: "usd", get_around: "mix", max_walk_min: 20, pace: "relaxed", interests: "art", hotel_help: true },
+            { arrival_time: "10:15" },
+        ];
+        const server = createMcpServer(USER, () => mem.store);
+        const [a, b] = InMemoryTransport.createLinkedPair();
+        await server.connect(a);
+        const client = new Client({ name: "test", version: "1" }, { capabilities: { elicitation: {} } });
+        client.setRequestHandler(ElicitRequestSchema, async (req) => {
+            forms.push(req.params as (typeof forms)[number]);
+            return { action: "accept", content: answers[forms.length - 1] };
+        });
+        await client.connect(b);
+        const r = (await client.callTool({ name: "start_trip", arguments: { destination: "Boston", budget: 400 } })) as { content: { text: string }[] };
+        expect(r.content[0].text).toContain("created trip");
+        // the first form asks what is missing; required only where a blank is no answer
+        expect(Object.keys(forms[0].requestedSchema.properties)).toContain("pace");
+        expect(Object.keys(forms[0].requestedSchema.properties)).not.toContain("destination");
+        expect(forms[0].requestedSchema.required).toContain("start_date");
+        expect(forms[0].requestedSchema.required).not.toContain("hotel");
+        // flying in opened the landing time, asked in a second form
+        expect(Object.keys(forms[1].requestedSchema.properties)).toEqual(["arrival_time"]);
+        const trip = [...mem.trips.values()][0];
+        expect(trip.intake).toMatchObject({ destination: "Boston", budget: 400, nights: 2, arrivalTime: "10:15", departureAirport: "", currency: "USD", hotelHelp: true, pace: "relaxed" });
+    });
+
+    it("falls back to the questions when the user declines the form", async () => {
+        const server = createMcpServer(USER, () => mem.store);
+        const [a, b] = InMemoryTransport.createLinkedPair();
+        await server.connect(a);
+        const client = new Client({ name: "test", version: "1" }, { capabilities: { elicitation: {} } });
+        client.setRequestHandler(ElicitRequestSchema, async () => ({ action: "decline" }));
+        await client.connect(b);
+        const r = (await client.callTool({ name: "start_trip", arguments: { destination: "Boston" } })) as { content: { text: string }[] };
+        expect(r.content[0].text).toContain("not started yet");
+        expect(mem.trips.size).toBe(0);
+    });
+
     it("refuses to finalize before scheduling, and never shows another user's trips", async () => {
         const mine = await connect(USER, mem.store);
-        const id = (await mine.call("create_trip", tripRequest)).text.match(/created trip (\S+)/)![1];
+        const id = (await mine.call("start_trip", tripRequest)).text.match(/created trip (\S+)/)![1];
         const early = await mine.call("finalize_trip", { trip_id: id });
         expect(early.isError).toBe(true);
         expect(early.text).toContain("schedule_trip first");
@@ -249,7 +409,7 @@ describe("mcp server", () => {
 
     it("reports invalid input as a tool error", async () => {
         const { call } = await connect(USER, mem.store);
-        const r = await call("create_trip", { ...tripRequest, start_date: "next friday" });
+        const r = await call("start_trip", { ...tripRequest, start_date: "next friday" });
         expect(r.isError).toBe(true);
     });
 });
