@@ -22,7 +22,11 @@ The planning pipeline, in order:
 | Verify | `lib/verify.ts` | Reschedules once with the observed travel times; dropping a stop is the last resort |
 
 - `lib/trip.ts`: `checkSchedule`, the real check right after `schedule_trip`/`edit_trip` and before restaurants (re-arranges once with real times, which then carry into the meal slots and the final build); `buildTrip`, the one way a plan is built from its `TripState` (shortlist, restaurant picks tied to the sights around them, day settings): schedule, fill open meals (`lib/meals.ts`), verify. The state, including the real times the days were arranged with, is saved in `draft.state`; edits rebuild from it (`/api/revise`). The scheduler times every pair of areas with Transitous's batched one-to-many endpoint (`transitDurations`).
-- `lib/agent.ts`: the Claude client (`callModel`) and the shared search tools.
+- `lib/agent.ts`: the Claude client (`callModel`: a cache breakpoint on the system prompt plus the automatic one on the
+  conversation), the shared search tools, `UsageTotals` (tokens and $ per run). Settings: `PLANNER_MODEL` (default
+  `claude-opus-5-5`), `PLANNER_EFFORT` (default `low`), `PLANNER_MEALS_MODEL` (off: restaurant picks on a second model,
+  `lib/mealAgent.ts`, through a `choose_restaurants` tool). What a plan costs and why: `npm run bench:tokens`, notes in
+  `BRANCH_NOTES.md` (Model cost). Keep tool results short: everything sent stays in the conversation for every later turn.
 - `lib/rules.ts`: pace, meal windows and travel estimates shared by the scheduler and checker.
 - `lib/geo.ts`, `lib/routing.ts`, `lib/hours.ts`, `lib/http.ts`: free map APIs, opening hours, response cache.
 - `lib/store.ts` + `app/api/trips`: saved trips. Every save carries a `version`; a stale save gets **409**.
@@ -108,6 +112,7 @@ npx eslint .
 npx next build
 npm run bench            # 9 trips through the scheduler and real transit, no Claude; compares with bench/baseline.json
 npm run bench:revisions  # 15 scripted revisions, no Claude
+npm run bench:tokens     # estimated Claude tokens and $ per plan on the bench trips, no Claude
 npm run samples          # rebuilds lib/samples from bench/trips
 ```
 
