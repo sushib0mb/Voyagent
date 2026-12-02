@@ -2,6 +2,7 @@ import { createClient, type AuthError, type SupabaseClient } from "@supabase/sup
 import { accountOf, authMessage, type Account } from "../account";
 import { forgetKey } from "../browserKey";
 import { followVersion } from "../liveTrip";
+import { DEV_TODAY_HEADER, pretendToday } from "@/lib/devClock";
 
 // the browser's supabase client, with the public (anon / publishable) key only. it is used for two things:
 // signing the visitor in, so the server can tell whose trips are whose, and hearing when one of their trips
@@ -115,6 +116,9 @@ export async function authedFetch(input: string, init: RequestInit = {}): Promis
     const token = await ensureSession();
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
+    // development only: the pretend date set on /dev (lib/devClock.ts)
+    const today = pretendToday();
+    if (today) headers.set(DEV_TODAY_HEADER, today);
     if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     return fetch(input, { ...init, headers });
 }

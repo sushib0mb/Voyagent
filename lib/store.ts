@@ -360,7 +360,8 @@ export function createStore(db: SupabaseClient) {
 
         // what the checklist and the next step need (lib/prepare.ts): the request, the check's issues, counts of
         // people and members, and the expenses' amounts without their receipt links
-        async facts(userId: string, id: string): Promise<TripFacts> {
+        // today is the trip's own date, unless development pretends otherwise (lib/devClock.ts)
+        async facts(userId: string, id: string, pretendToday?: string): Promise<TripFacts> {
             const read = () =>
                 Promise.all([
                     trips().select("intake, issues:evaluation->issues, timezone:evaluation->>timezone").eq("id", id).maybeSingle(),
@@ -374,7 +375,7 @@ export function createStore(db: SupabaseClient) {
             const trip = t.data as { intake: Intake | null; issues: { level: string }[] | null; timezone: string | null };
             const intake = trip.intake;
             const currency = (intake?.currency ?? "").trim().toUpperCase();
-            const today = tripToday(trip.timezone ?? "");
+            const today = pretendToday ?? tripToday(trip.timezone ?? "");
             const list = ((p.data ?? []) as { id: string; name: string; user_id: string | null }[]).map((r) => ({ id: r.id, name: r.name, userId: r.user_id }));
             const spent = ((e.data ?? []) as { amount: number | string; currency: string; day: string | null; paid_by: string | null; shared_with: string[] | null }[]).map((r) => ({
                 amount: Number(r.amount),

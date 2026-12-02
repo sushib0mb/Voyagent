@@ -109,6 +109,11 @@ describe("trip store", () => {
         expect(f.payments).toEqual([{ from: "Sam", to: "Alex", amount: 40 }]);
     });
 
+    it("takes a pretend today for the checklist when development passes one", async () => {
+        const { db } = fakeDb([{ data: { user_id: USER }, error: null }, { data: { intake: intake(), issues: [], timezone: "America/New_York" }, error: null }]);
+        expect((await createStore(db).facts(USER, TRIP, "2027-01-16")).today).toBe("2027-01-16");
+    });
+
     it("creates a trip owned by the user, titled after the destination", async () => {
         const { db, queries } = fakeDb([{ data: { id: TRIP, version: 1, updated_at: "now" }, error: null }]);
         const result = await createStore(db).create(USER, input());

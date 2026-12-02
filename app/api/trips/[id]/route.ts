@@ -1,4 +1,5 @@
 import { errorResponse, readJson, withUser } from "@/lib/auth";
+import { requestToday } from "@/lib/devClock";
 import { tripLimiter } from "@/lib/limits";
 import { MAX_TRIP_BYTES, TripRenameSchema, TripUpdateSchema, tripStore } from "@/lib/store";
 
@@ -15,7 +16,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
             const only = new URL(req.url).searchParams.get("only");
             if (only === "version") return Response.json(await store.version(user.id, id));
             if (only === "head") return Response.json(await store.head(user.id, id));
-            if (only === "facts") return Response.json(await store.facts(user.id, id));
+            if (only === "facts") return Response.json(await store.facts(user.id, id, requestToday(req)));
             return Response.json(await store.get(user.id, id));
         });
     } catch (e) {

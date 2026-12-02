@@ -1,11 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import TripView from "@/components/TripView";
 import { checkPlan, failureText, readJson, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { onPretendToday, pretendToday, setPretendToday } from "@/lib/devClock";
+import { plannedTotal, withBudget } from "@/lib/money";
 import { upcoming } from "@/lib/sampleDates";
+import { addDays } from "@/lib/time";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Registry } from "@/lib/types";
 
@@ -28,6 +31,25 @@ export default function DevTools() {
         setShown((n) => n + 1);
     };
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
+    const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
+    const picked = saved.trips.find((t) => t.id === tripId);
+
+    // pretends today is a day relative to the picked trip, then opens the tab where that phase shows
+    function pretend(date: string | null, open?: "plan" | "prepare" | "expenses") {
+        setPretendToday(date);
+        addLog(date ? `pretending today is ${date}` : "back to the real date");
+        if (open && picked) router.push(`/trips/${picked.id}${open === "plan" ? "" : `/${open}`}`);
+    }
+
+    // sets the picked trip's budget to half of what the plan expects to spend, so Money shows the over-budget
+    // projection and the re-plan that leaves paid sights out
+    const overBudget = () =>
+        act(async () => {
+            const plan = await target();
+            const half = Math.max(1, Math.round(plannedTotal(plan.intake, plan.evaluation) / 2));
+            addLog(`budget set to ${half} ${plan.intake.currency}`);
+            await keep(withBudget(plan, half), false);
+        });
 
     function act(work: () => Promise<void>) {
         setBusy(true);
@@ -136,6 +158,66 @@ export default function DevTools() {
             <button type="button" disabled={busy} onClick={saveSample}>
                 save as sample
             </button>
+
+            <h2>See a condition</h2>
+            <p>
+                Features that only show in a certain state of a trip. The date is pretended in this browser only and shown in a strip at the top of every page.
+                {today ? ` Now pretending ${today}.` : " Using the real date."}
+            </p>
+            {saved.available && !picked && <p className="muted">Pick a saved trip above for the shortcuts tied to its dates.</p>}
+            {picked && picked.startDate && (
+                <ul className="dev-conditions">
+                    <li>
+                        <button type="button" onClick={() => pretend(addDays(picked.startDate, -7), "prepare")}>
+                            Before the trip
+                        </button>
+                        <span>a week ahead: the Prepare checklist, the next step, the countdown</span>
+                    </li>
+                    <li>
+                        <button type="button" onClick={() => pretend(addDays(picked.startDate, Math.min(1, picked.nights)), "expenses")}>
+                            During: day {Math.min(2, picked.nights + 1)}
+                        </button>
+                        <span>&quot;add what you spend today&quot;, spending so far and the projection</span>
+                    </li>
+                    <li>
+                        <button type="button" onClick={() => pretend(addDays(picked.startDate, picked.nights + 1), "expenses")}>
+                            After the trip
+                        </button>
+                        <span>the recap, the final settle-up, the trip under Past on My trips (opens on Money)</span>
+                    </li>
+                    <li>
+                        <button type="button" disabled={busy} onClick={overBudget}>
+                            Over budget
+                        </button>
+                        <span>sets the budget to half the plan: the warning, the projection and the re-plan on Money</span>
+                    </li>
+                </ul>
+            )}
+            <label>
+                pretend today is{" "}
+                <input type="date" value={today ?? ""} onChange={(e) => pretend(e.target.value || null)} />
+            </label>{" "}
+            <button type="button" disabled={!today} onClick={() => pretend(null)}>
+                use the real date
+            </button>
+            <h3>Conditions that need a second person or a real event</h3>
+            <ul className="dev-notes">
+                <li>
+                    <b>A member&apos;s view</b> (shared trip, expenses by someone else, History entries): save this account, create an invite link on People,
+                    open it in a private window and sign up there.
+                </li>
+                <li>
+                    <b>Live updates</b> (a trip saved elsewhere, e.g. by an agent over MCP): open the trip in another tab, then press reschedule above; the other
+                    tab reloads by itself.
+                </li>
+                <li>
+                    <b>Guest notices</b> (save your account first): shown while you are a guest, as now on a fresh browser.
+                </li>
+                <li>
+                    <b>Plan problems</b> (&quot;Fix N problems&quot;, red marks): only when the real check finds one, e.g. remove a stop so a later one arrives after
+                    closing.
+                </li>
+            </ul>
 
             {log.length > 0 && (
                 <pre className="log" ref={(el) => el?.scrollTo(0, el.scrollHeight)}>

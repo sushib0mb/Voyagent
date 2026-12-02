@@ -15,6 +15,7 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
 import { settle, type Person } from "@/lib/settle";
 import type { Role } from "@/lib/store";
+import { clockNow } from "@/lib/devClock";
 
 // a trip's money. from the top: what was spent against the budget (the budget can be changed here), an add button
 // that opens the form, the optional "stay within the budget" re-plan, the days (each opens to its expenses, which
@@ -87,7 +88,7 @@ export default function Expenses({ id }: { id: string }) {
         if (plan && expenses) remember<Shown>(`expenses:${id}`, { plan, expenses, people, role });
     }, [id, plan, expenses, people, role]);
 
-    const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses) : null), [plan, expenses]);
+    const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses, clockNow()) : null), [plan, expenses]);
     const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency) : null), [people, expenses, plan]);
     const fit = useMemo(() => (plan && money ? fitBudget(plan.draft, plan.evaluation, plan.registry, money) : null), [plan, money]);
 
@@ -177,7 +178,7 @@ export default function Expenses({ id }: { id: string }) {
             if (!result) throw new Error(`the new plan was not saved: ${statusText(saved.status)}`);
             setPlan(built);
             setPicked(null);
-            const after = spending(built.intake, built.evaluation, expenses ?? []);
+            const after = spending(built.intake, built.evaluation, expenses ?? [], clockNow());
             setNote(
                 `Left out ${names.join(", ")}. The trip is now projected at ${fmt(after.projected, currency)}` +
                     (after.over > 0 ? `, still ${fmt(after.over, currency)} over.` : ", within the budget.") +

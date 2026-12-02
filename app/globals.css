@@ -4136,3 +4136,39 @@ button.link:not(:disabled):active,
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* development only: the pretend date strip (components/DevClockBanner.tsx) and the conditions on /dev */
+.dev-clock-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 6px var(--gutter);
+    background: var(--mark);
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.dev-conditions,
+.dev-notes {
+    padding-left: 0;
+    list-style: none;
+}
+
+.dev-conditions li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 8px 0;
+}
+
+.dev-conditions button {
+    min-width: 150px;
+}
+
+.dev-notes li {
+    margin: 8px 0;
+    color: var(--ink-2);
+}

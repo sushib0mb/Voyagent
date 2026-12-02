@@ -6,13 +6,15 @@ import { useState } from "react";
 import { photoFor, unsplash } from "@/components/cityPhotos";
 import { statusText } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { clockNow } from "@/lib/devClock";
 import { addDays } from "@/lib/time";
 import { tripDates, tripName } from "@/lib/tripName";
 import type { TripSummary } from "@/lib/store";
 
 // today as yyyy-mm-dd in the browser's own time zone, to split trips still to come from those already over
+// (development may pretend another date, lib/devClock.ts)
 function today() {
-    const d = new Date();
+    const d = clockNow();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
