@@ -179,6 +179,63 @@ export function checklist(f: TripFacts): CheckItem[] {
     return items;
 }
 
+// the tab's name and list for each part of the trip: getting ready before it, the day at hand during it, and
+// wrapping up (expenses, settling up, the recap) after it. one tab, so the trip's tabs never move
+export interface PhaseView {
+    phase: Phase;
+    // the tab's name in this phase
+    tab: string;
+    heading: string;
+    items: CheckItem[];
+}
+
+export const PHASE_TABS: Record<Phase, string> = { before: "Prepare", during: "Today", after: "Wrap up" };
+
+function duringItems(f: TripFacts): CheckItem[] {
+    const day = dayNumber(f.startDate, f.today);
+    const items: CheckItem[] = [
+        { id: "today", title: `Day ${day} of ${f.nights + 1}`, detail: "Today's stops, rides and times are on the Plan tab.", done: false, tab: "plan", anchor: dayAnchor(day) },
+        f.spentToday > 0
+            ? { id: "spent", title: `${money(f.spentToday, f.currency)} spent today`, detail: "Add more as you go; the Money tab shows it against the plan.", done: true, tab: "money" }
+            : { id: "spent", title: "Add what you spend today", detail: "Tickets, rides, shopping: kept against the budget and split between the people on the trip.", done: false, tab: "money" },
+    ];
+    // problems on the days still ahead are worth fixing now; past days are what they were
+    const ahead = f.problems.filter((p) => !p.day || p.day >= f.today);
+    if (f.role === "owner" && ahead.length) items.push(planItem({ ...f, problems: ahead }));
+    if (f.hotel.trim()) items.push({ id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" });
+    return items;
+}
+
+function afterItems(f: TripFacts): CheckItem[] {
+    const items: CheckItem[] = [
+        f.expenses > 0
+            ? { id: "expenses", title: `${plural(f.expenses, "expense")} recorded`, detail: "Anything missing can still be added on the Money tab.", done: true, tab: "money" }
+            : { id: "expenses", title: "Add what you spent", detail: "The recap and the settle-up are worked out from the expenses.", done: false, tab: "money" },
+    ];
+    if (f.people > 1)
+        items.push(
+            f.payments.length
+                ? {
+                      id: "settle",
+                      title: `Settle up: ${plural(f.payments.length, "payment")} to make`,
+                      detail: "The fewest payments that even everyone out:",
+                      lines: f.payments.map((p) => `${p.from} pays ${p.to} ${money(p.amount, f.currency)}`),
+                      done: false,
+                      tab: "money",
+                  }
+                : { id: "settle", title: "Everyone is settled up", detail: "Nobody owes anyone anything for this trip.", done: true, tab: "money" },
+        );
+    if (f.expenses > 0) items.push({ id: "recap", title: "See your trip recap", detail: "Spent against the budget and the plan, day by day, and the biggest expenses.", done: false, tab: "money" });
+    return items;
+}
+
+export function phaseView(f: TripFacts): PhaseView {
+    const phase = tripPhase(f.today, f.startDate, f.nights);
+    if (phase === "during") return { phase, tab: PHASE_TABS.during, heading: "During the trip", items: duringItems(f) };
+    if (phase === "after") return { phase, tab: PHASE_TABS.after, heading: "Wrapping up", items: afterItems(f) };
+    return { phase, tab: PHASE_TABS.before, heading: "Before you go", items: checklist(f) };
+}
+
 // the one thing the trip's head points at, on every tab
 export function nextStep(f: TripFacts): NextStep | null {
     const phase = tripPhase(f.today, f.startDate, f.nights);

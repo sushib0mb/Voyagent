@@ -7,7 +7,7 @@ import { failureText } from "@/components/planClient";
 import { renameTrip, tripFacts, tripHead } from "@/components/shareClient";
 import { remember, remembered } from "@/components/tabCache";
 import { isMissing } from "@/components/TripMissing";
-import { nextStep, type NextStep, type TripTab } from "@/lib/prepare";
+import { nextStep, PHASE_TABS, phaseView, type NextStep, type TripTab } from "@/lib/prepare";
 import type { TripHead } from "@/lib/store";
 import { savingAvailable } from "@/lib/supabase/browser";
 import { tripDates, tripName } from "@/lib/tripName";
@@ -61,9 +61,11 @@ export default function TripPageHead({ id }: { id: string }) {
 
     // one tab per part of the trip: the plan, getting ready, money, and who is on it (with its history)
     const hrefs: Record<TripTab, string> = { plan: `/trips/${id}`, prepare: `/trips/${id}/prepare`, money: `/trips/${id}/expenses`, people: `/trips/${id}/people` };
+    const [phaseTab, setPhaseTab] = useState<string>(() => remembered<string>(`phase:${id}`) ?? PHASE_TABS.before);
     const tabs = [
         { href: hrefs.plan, label: "Plan" },
-        { href: hrefs.prepare, label: "Prepare" },
+        // Prepare before the trip, Today during it, Wrap up after it
+        { href: hrefs.prepare, label: phaseTab },
         { href: hrefs.money, label: "Money" },
         { href: hrefs.people, label: "People" },
     ];
@@ -83,8 +85,13 @@ export default function TripPageHead({ id }: { id: string }) {
         tripFacts(id)
             .then((f) => {
                 const step = nextStep(f);
+                const label = phaseView(f).tab;
                 remember(`next:${id}`, step);
-                if (live) setNext(step);
+                remember(`phase:${id}`, label);
+                if (live) {
+                    setNext(step);
+                    setPhaseTab(label);
+                }
             })
             .catch(() => undefined);
         return () => {

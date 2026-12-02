@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { failureText } from "@/components/planClient";
 import { tripFacts } from "@/components/shareClient";
-import { checklist, tripPhase, type TripFacts, type TripTab } from "@/lib/prepare";
+import { phaseView, type TripFacts, type TripTab } from "@/lib/prepare";
 import { savingAvailable } from "@/lib/supabase/browser";
 import { remember, remembered } from "./tabCache";
 import TripMissing, { isMissing, MISSING } from "./TripMissing";
 
-// getting ready for the trip: what is settled and what is still open, each with a link to where it is done
+// the tab that follows the trip: getting ready before it, the day at hand during it, wrapping up after it
+// (lib/prepare.ts, phaseView). each item links to where it is done
 
 const TAB_NAMES: Record<TripTab, string> = { plan: "Plan", prepare: "Prepare", money: "Money", people: "People" };
 
@@ -35,22 +36,16 @@ export default function Prepare({ id }: { id: string }) {
     if (error) return <p className="alert">Could not load the checklist: {error}</p>;
     if (!facts) return <p className="muted">Loading the checklist...</p>;
 
-    const items = checklist(facts);
+    const view = phaseView(facts);
+    const items = view.items;
     const open = items.filter((i) => !i.done).length;
-    const phase = tripPhase(facts.today, facts.startDate, facts.nights);
     const hrefs: Record<TripTab, string> = { plan: `/trips/${id}`, prepare: `/trips/${id}/prepare`, money: `/trips/${id}/expenses`, people: `/trips/${id}/people` };
 
     return (
         <div className="prepare">
             <div className="prepare-head">
-                <h2>Before you go</h2>
-                <p className="muted">
-                    {phase !== "before"
-                        ? "The trip has started; this is what was settled beforehand."
-                        : open
-                          ? `${open} of ${items.length} still to do.`
-                          : "Everything here is settled."}
-                </p>
+                <h2>{view.heading}</h2>
+                {view.phase === "before" && <p className="muted">{open ? `${open} of ${items.length} still to do.` : "Everything here is settled."}</p>}
             </div>
             <ol className="prepare-list">
                 {items.map((item) => (

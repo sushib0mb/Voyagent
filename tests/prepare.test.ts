@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_ANCHOR, checklist, nextStep, tripPhase, type TripFacts } from "../lib/prepare";
+import { BASE_ANCHOR, checklist, nextStep, phaseView, tripPhase, type TripFacts } from "../lib/prepare";
 
 const CLOSED = { code: "closed", day: "2027-01-16", message: "Isabella Stewart Gardner Museum is closed during 10:00-11:30 (hours: Tu-Su 11:00-17:00)" };
 const NO_DINNER = { code: "no_dinner", day: "2027-01-17", message: 'no dinner stop; add a restaurant with meal "dinner" starting 18:00-20:30' };
@@ -116,5 +116,34 @@ describe("nextStep", () => {
         });
         expect(nextStep(after)).toEqual({ text: "See your trip recap", tab: "money" });
         expect(nextStep({ ...after, expenses: 0 })?.text).toBe("Add what you spent to see the recap");
+    });
+});
+
+describe("phaseView", () => {
+    it("is the checklist before the trip", () => {
+        const v = phaseView(facts());
+        expect([v.tab, v.heading]).toEqual(["Prepare", "Before you go"]);
+        expect(v.items).toEqual(checklist(facts()));
+    });
+
+    it("is the day at hand during the trip, with only the problems still ahead", () => {
+        const v = phaseView(facts({ today: "2027-01-17", problems: [CLOSED, NO_DINNER] }));
+        expect([v.tab, v.heading]).toEqual(["Today", "During the trip"]);
+        expect(v.items[0]).toMatchObject({ id: "today", title: "Day 3 of 3", anchor: "day-3" });
+        expect(v.items[1]).toMatchObject({ id: "spent", done: false });
+        // Jan 16's closed museum is behind; Jan 17's missing dinner is today
+        expect(v.items.find((i) => i.id === "plan")).toMatchObject({ title: "Fix a problem on day 3" });
+    });
+
+    it("wraps up after the trip: expenses, the settle-up with each payment, the recap", () => {
+        const v = phaseView(facts({ today: "2027-01-20", expenses: 3, payments: [{ from: "Sam", to: "Alex", amount: 40 }] }));
+        expect([v.tab, v.heading]).toEqual(["Wrap up", "Wrapping up"]);
+        expect(v.items.map((i) => [i.id, i.done])).toEqual([
+            ["expenses", true],
+            ["settle", false],
+            ["recap", false],
+        ]);
+        expect(v.items[1].lines).toEqual(["Sam pays Alex 40.00 USD"]);
+        expect(phaseView(facts({ today: "2027-01-20", expenses: 3 })).items[1]).toMatchObject({ title: "Everyone is settled up", done: true });
     });
 });
