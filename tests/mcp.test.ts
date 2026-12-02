@@ -42,14 +42,21 @@ const { createMcpServer } = await import("@/lib/mcp/server");
 const { ApiError } = await import("@/lib/auth");
 const { hashToken, newToken, requireAgent } = await import("@/lib/agentTokens");
 const { HOTEL, MFA, GARDNER, OLD_STATE, CONSTITUTION, costs } = await import("./fixtures");
-import type { Store, Trip, TripInput } from "@/lib/store";
+import type { Actor, ExpenseInput, Payment, PaymentInput, Store, Trip, TripInput } from "@/lib/store";
+import type { Expense } from "@/lib/money";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const OTHER = "33333333-3333-4333-8333-333333333333";
+// the people on a trip, for expenses: the user and a friend without an account
+const ME = "44444444-4444-4444-8444-444444444444";
+const FRIEND = "55555555-5555-4555-8555-555555555555";
 
 // an in-memory stand-in for lib/store.ts with the same ownership and version rules
 function memoryStore() {
     const trips = new Map<string, Trip & { userId: string; work: unknown }>();
+    const expenses: Expense[] = [];
+    const payments: (Payment & { tripId: string })[] = [];
+    const actors: Actor[] = [];
     let n = 0;
     const own = (userId: string, id: string) => {
         const t = trips.get(id);
@@ -80,7 +87,64 @@ function memoryStore() {
         },
         async listExpenses(userId: string, id: string) {
             own(userId, id);
-            return [];
+            return structuredClone(expenses.filter((e) => e.tripId === id));
+        },
+        async listPeople(user: { id: string; name?: string | null }, id: string) {
+            own(user.id, id);
+            return [
+                { id: ME, name: user.name ?? "Trip owner", userId: user.id },
+                { id: FRIEND, name: "Sam", userId: null },
+            ];
+        },
+        async agentUser(userId: string) {
+            return { id: userId, name: "Ana", email: "ana@example.com" };
+        },
+        async createExpense(actor: Actor, id: string, input: ExpenseInput) {
+            own(typeof actor === "string" ? actor : actor.id, id);
+            actors.push(actor);
+            const e = { ...input, id: `exp${expenses.length + 1}`, tripId: id, spentAt: "now", receiptUrl: null } as Expense;
+            expenses.push(e);
+            return structuredClone(e);
+        },
+        async updateExpense(actor: Actor, id: string, expenseId: string, input: ExpenseInput) {
+            own(typeof actor === "string" ? actor : actor.id, id);
+            const e = expenses.find((x) => x.id === expenseId && x.tripId === id);
+            if (!e) throw new ApiError(404, "no such expense");
+            Object.assign(e, input);
+            return structuredClone(e);
+        },
+        async removeExpense(actor: Actor, id: string, expenseId: string) {
+            own(typeof actor === "string" ? actor : actor.id, id);
+            expenses.splice(
+                expenses.findIndex((x) => x.id === expenseId),
+                1,
+            );
+        },
+        async listPayments(userId: string, id: string) {
+            own(userId, id);
+            return structuredClone(payments.filter((p) => p.tripId === id));
+        },
+        async recordPayment(actor: Actor, id: string, input: PaymentInput) {
+            const userId = typeof actor === "string" ? actor : actor.id;
+            own(userId, id);
+            const p = { ...input, currency: input.currency.toUpperCase(), id: `pay${payments.length + 1}`, tripId: id, recordedBy: userId, confirmedAt: null, createdAt: "now" };
+            payments.push(p);
+            return structuredClone(p);
+        },
+        // as the store: only the account tied to the person who received it (here the user, ME) can confirm
+        async confirmPayment(actor: Actor, id: string, paymentId: string) {
+            own(typeof actor === "string" ? actor : actor.id, id);
+            const p = payments.find((x) => x.id === paymentId && x.tripId === id);
+            if (!p) throw new ApiError(404, "no such payment on this trip");
+            if (p.to !== ME) throw new ApiError(403, "only the person who received the money can confirm it");
+            p.confirmedAt = "now";
+            return structuredClone(p);
+        },
+        async removePayment(actor: Actor, id: string, paymentId: string) {
+            own(typeof actor === "string" ? actor : actor.id, id);
+            const i = payments.findIndex((x) => x.id === paymentId && x.tripId === id);
+            if (i < 0) throw new ApiError(404, "no such payment on this trip");
+            payments.splice(i, 1);
         },
         async getWork(userId: string, id: string) {
             return structuredClone(own(userId, id).work ?? null);
@@ -89,7 +153,7 @@ function memoryStore() {
             own(userId, id).work = structuredClone(work);
         },
     };
-    return { store: store as unknown as Store, trips };
+    return { store: store as unknown as Store, trips, expenses, payments, actors };
 }
 
 async function connect(userId: string, store: Store) {
@@ -157,13 +221,76 @@ describe("mcp server", () => {
     it("lists the tools and the planning prompt", async () => {
         const { client } = await connect(USER, mem.store);
         const names = (await client.listTools()).tools.map((t) => t.name);
-        expect(names).toEqual(expect.arrayContaining(["list_trips", "get_trip", "start_trip", "find_place", "search_places", "schedule_trip", "choose_meals", "finalize_trip", "remove_stop", "move_to_day", "add_stop", "set_day", "budget_options", "fit_budget", "hotel_options", "choose_hotel", "check_trip"]));
+        expect(names).toEqual(expect.arrayContaining(["list_trips", "get_trip", "start_trip", "find_place", "search_places", "schedule_trip", "choose_meals", "finalize_trip", "remove_stop", "move_to_day", "add_stop", "set_day", "budget_options", "fit_budget", "hotel_options", "choose_hotel", "check_trip", "list_expenses", "add_expense", "edit_expense", "delete_expense", "settle_up", "record_payment", "confirm_payment", "undo_payment"]));
         const prompt = await client.getPrompt({ name: "plan_trip", arguments: { request: "Boston for a weekend" } });
         expect(JSON.stringify(prompt.messages)).toContain("Boston for a weekend");
         // the prompt asks the website's questions first
         expect(JSON.stringify(prompt.messages)).toContain("start_trip");
         expect(JSON.stringify(prompt.messages)).toContain("max_walk_min");
         expect(names).not.toContain("create_trip");
+    });
+
+    it("adds, changes, lists and deletes expenses, credited to the user by name", async () => {
+        const { call } = await connect(USER, mem.store);
+        const id = (await call("start_trip", tripRequest)).text.match(/created trip (\S+)/)![1];
+
+        const added = await call("add_expense", { trip_id: id, amount: 42.5, category: "activity", note: "museum tickets", day: "2027-01-15" });
+        expect(added.isError).toBe(false);
+        // the trip's currency, paid by the user, shared by everyone
+        expect(added.text).toContain("42.50 USD | activity | museum tickets | paid by Ana | shared by everyone");
+        expect(mem.expenses[0]).toMatchObject({ amount: 42.5, currency: "USD", paidBy: ME, sharedWith: null, day: "2027-01-15" });
+        expect(mem.actors[0]).toMatchObject({ id: USER, name: "Ana" });
+
+        const changed = await call("edit_expense", { trip_id: id, expense_id: "exp1", amount: 30, paid_by: FRIEND, shared_with: [ME] });
+        expect(changed.isError).toBe(false);
+        expect(mem.expenses[0]).toMatchObject({ amount: 30, note: "museum tickets", category: "activity", paidBy: FRIEND, sharedWith: [ME] });
+
+        const listed = await call("list_expenses", { trip_id: id });
+        expect(listed.text).toContain(`${FRIEND} | Sam`);
+        expect(listed.text).toContain("exp1 | 2027-01-15 | 30.00 USD | activity | museum tickets | paid by Sam | shared by Ana");
+
+        expect((await call("edit_expense", { trip_id: id, expense_id: "nope", amount: 1 })).isError).toBe(true);
+        expect((await call("add_expense", { trip_id: id, amount: -1, category: "activity" })).isError).toBe(true);
+        expect((await call("delete_expense", { trip_id: id, expense_id: "exp1" })).text).toContain("deleted:");
+        expect(mem.expenses).toEqual([]);
+        // someone else's trip is not found
+        const other = await connect(OTHER, mem.store);
+        expect((await other.call("add_expense", { trip_id: id, amount: 5, category: "other" })).isError).toBe(true);
+    });
+
+    it("settles up: who owes whom, a payment recorded, confirmed by who received it, and undone", async () => {
+        const { call } = await connect(USER, mem.store);
+        const id = (await call("start_trip", tripRequest)).text.match(/created trip (\S+)/)![1];
+        // Ana pays 100 for both of them: Sam owes her 50
+        await call("add_expense", { trip_id: id, amount: 100, category: "other", note: "dinner" });
+        const owed = await call("settle_up", { trip_id: id });
+        expect(owed.isError).toBe(false);
+        expect(owed.text).toContain("shared spending: 100.00 USD");
+        expect(owed.text).toContain(`${ME} | Ana: paid 100.00, share 50.00, sent 0.00, received 0.00 → is owed 50.00 USD`);
+        expect(owed.text).toContain(`Sam pays Ana 50.00 USD (record_payment from ${FRIEND} to ${ME})`);
+
+        // Sam pays back 20: 30 left, waiting for Ana to confirm
+        const paid = await call("record_payment", { trip_id: id, from: FRIEND, to: ME, amount: 20 });
+        expect(paid.isError).toBe(false);
+        expect(paid.text).toContain("recorded pay1: Sam paid Ana 20.00 USD, waiting for Ana to confirm");
+        expect(paid.text).toContain("Sam pays Ana 30.00 USD");
+        expect(mem.payments[0]).toMatchObject({ from: FRIEND, to: ME, amount: 20, currency: "USD", recordedBy: USER });
+
+        expect((await call("confirm_payment", { trip_id: id, payment_id: "pay1" })).text).toContain("confirmed pay1");
+        expect((await call("settle_up", { trip_id: id })).text).toContain("pay1 | Sam paid Ana 20.00 USD | confirmed by Ana");
+
+        // nobody pays themselves; a payment Ana did not receive is not hers to confirm
+        expect((await call("record_payment", { trip_id: id, from: ME, to: ME, amount: 5 })).isError).toBe(true);
+        await call("record_payment", { trip_id: id, from: ME, to: FRIEND, amount: 5 });
+        expect((await call("confirm_payment", { trip_id: id, payment_id: "pay2" })).isError).toBe(true);
+
+        const undone = await call("undo_payment", { trip_id: id, payment_id: "pay2" });
+        expect(undone.text).toContain("undid pay2");
+        expect(undone.text).toContain("Sam pays Ana 30.00 USD");
+        expect(mem.payments.map((p) => p.id)).toEqual(["pay1"]);
+        // someone else's trip is not found
+        const other = await connect(OTHER, mem.store);
+        expect((await other.call("settle_up", { trip_id: id })).isError).toBe(true);
     });
 
     it("plans a trip across calls: create, find, schedule, finalize, then the plan is saved", async () => {

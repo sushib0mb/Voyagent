@@ -61,6 +61,10 @@ interface Props {
     onDay: (day: number | null) => void;
     focus: Focus | null;
     onFocus: (focus: Focus | null) => void;
+    // the day buttons over the map; the Today tab shows one day only and leaves them out
+    pickDay?: boolean;
+    // frame the whole day again when the focus is cleared (the Today tab's "Whole day")
+    fitWhenClear?: boolean;
 }
 
 const LINE_LAYERS = ["leg-ride", "leg-car", "leg-walk"];
@@ -204,7 +208,7 @@ function fit(map: MapLibre, coords: [number, number][], maxZoom = 15) {
     map.fitBounds(bounds, { padding: { top: pad(70, h), bottom: pad(90, h), left: pad(50, w), right: pad(50, w) }, maxZoom, duration: reducedMotion() ? 0 : 600 });
 }
 
-export default function TripMap({ evaluation, registry, hotelId, candidates, traveler, day, onDay, focus, onFocus }: Props) {
+export default function TripMap({ evaluation, registry, hotelId, candidates, traveler, day, onDay, focus, onFocus, pickDay = true, fitWhenClear = false }: Props) {
     const container = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibre | null>(null);
     const linesRef = useRef<Collection>({ type: "FeatureCollection", features: [] });
@@ -216,9 +220,9 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
     const stepsByDay = useMemo(() => evaluation.days.map((d) => daySteps(d)), [evaluation]);
 
     // the latest values for map and marker event handlers, which are attached once
-    const live = useRef({ onFocus, focus, day: selected, stepsByDay, hoverDay: -1 });
+    const live = useRef({ onFocus, focus, day: selected, stepsByDay, hoverDay: -1, evaluation, registry });
     useEffect(() => {
-        Object.assign(live.current, { onFocus, focus, day: selected, stepsByDay });
+        Object.assign(live.current, { onFocus, focus, day: selected, stepsByDay, evaluation, registry });
     });
 
     // dims and highlights lines (through global state) and markers (through classes) for focus and hover
@@ -416,7 +420,11 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                 const map = mapRef.current;
                 if (!map) return;
                 map.resize();
-                fit(map, coordsRef.current);
+                // a step being looked at stays framed, else the whole trip or day
+                const { focus: f, evaluation: ev, registry: reg } = live.current;
+                const d = f && f.from !== "map" ? ev.days[f.day] : undefined;
+                if (f && d) fit(map, stepCoords(d, f.step, reg), 16);
+                else fit(map, coordsRef.current);
             }, 150);
         });
         watch.observe(el);
@@ -426,14 +434,24 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
         };
     }, []);
 
-    // focus: highlight, and bring the step into view unless the click came from the map itself
+    // focus: highlight, and bring the step into view unless the click came from the map itself. keyed on the
+    // focus's values, not the object, so a parent that rebuilds it on every tick (the Today tab's clock) does
+    // not move the camera each time
+    const focusDay = focus?.day ?? -1;
+    const focusStep = focus?.step ?? -1;
+    const focusFrom = focus?.from ?? null;
     useEffect(() => {
         paintRef.current();
         const map = mapRef.current;
-        if (!map || !focus || focus.from === "map") return;
-        const d = evaluation.days[focus.day];
-        if (d) fit(map, stepCoords(d, focus.step, registry), 16);
-    }, [focus, evaluation, registry]);
+        if (!map) return;
+        if (focusFrom === null) {
+            if (fitWhenClear) fit(map, coordsRef.current);
+            return;
+        }
+        if (focusFrom === "map") return;
+        const d = evaluation.days[focusDay];
+        if (d) fit(map, stepCoords(d, focusStep, registry), 16);
+    }, [focusDay, focusStep, focusFrom, evaluation, registry, fitWhenClear]);
 
     useEffect(() => {
         const map = mapRef.current;
@@ -464,6 +482,7 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                             </button>
                         ))}
                     </div>
+                    {pickDay && (
                     <div style={panel} role="group" aria-label="days">
                         <button type="button" style={pill(selected === null, true)} aria-pressed={selected === null} onClick={() => onDay(null)}>
                             all days
@@ -484,6 +503,7 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                             </button>
                         ))}
                     </div>
+                    )}
                 </div>
 
             </div>

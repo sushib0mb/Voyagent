@@ -15,6 +15,37 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const devClockAvailable = process.env.NODE_ENV !== "production";
 
+// "Play the trip" on the Today tab (components/TodayLive.tsx), turned on and off from the dev box (components/DevBar.tsx)
+export const PLAY_HASH = "#play";
+
+// the dev box folded away, remembered in this browser; folding it hides the Play the trip player too (a day keeps
+// playing), so a presentation shows only the app
+const TOOLS_HIDDEN = "voyagent.devBarHidden";
+const TOOLS_EVENT = "voyagent-dev-bar";
+
+export function devToolsHidden(): boolean {
+    try {
+        return window.localStorage.getItem(TOOLS_HIDDEN) === "1";
+    } catch {
+        return false;
+    }
+}
+
+export function setDevToolsHidden(hide: boolean) {
+    try {
+        if (hide) window.localStorage.setItem(TOOLS_HIDDEN, "1");
+        else window.localStorage.removeItem(TOOLS_HIDDEN);
+    } catch {
+        // storage blocked: the box stays as it is
+    }
+    window.dispatchEvent(new Event(TOOLS_EVENT));
+}
+
+export function onDevTools(f: () => void): () => void {
+    window.addEventListener(TOOLS_EVENT, f);
+    return () => window.removeEventListener(TOOLS_EVENT, f);
+}
+
 // the pretend date, YYYY-MM-DD, or null for the real one
 export function pretendToday(): string | null {
     if (!devClockAvailable || typeof window === "undefined") return null;

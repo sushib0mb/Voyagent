@@ -9,9 +9,10 @@ import { hotelOptions } from "../hotelSearch";
 import { answerShape, elicitSchema, fromFields, fromForm, missingQuestions, QUESTIONS, questionLine, toIntake } from "../intakeQuestions";
 import { bookingLink, hotelChosen, hotelMinutes, withHotel } from "../hotels";
 import { checkLimiter } from "../limits";
-import { fitBudget, leaveOut, spending } from "../money";
+import { CATEGORIES, fitBudget, leaveOut, spending, type Category, type Expense } from "../money";
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
-import type { Store, Trip, TripInput } from "../store";
+import { settle, type Person } from "../settle";
+import { ExpenseInputSchema, PaymentInputSchema, type Actor, type Store, type Trip, type TripInput } from "../store";
 import { addDays, minToHhmm } from "../time";
 import { buildTrip } from "../trip";
 import { shortlistFromDraft } from "../scheduler";
@@ -28,7 +29,9 @@ export const INSTRUCTIONS = `Voyagent plans trips that work in the real world. Y
 
 To start a trip, call start_trip with what the traveler already told you; it asks the rest of the website's questions (by a form when your client supports elicitation, otherwise it returns them for you to ask) and refuses to start until they are answered. Never guess an answer. Then find_place / search_places for sights, schedule_trip with a shortlist (repeat to improve it), choose_meals for the meal slots it reports, and finalize_trip to run the real check and save.
 
-To change a saved trip: get_trip, then remove_stop, move_to_day, add_stop, set_day (late start, early end, pace of one day), budget_options and fit_budget, hotel_options and choose_hotel. Each one re-arranges the days with real transit, with no AI on Voyagent's side, saves, and reports what moved and any problems. Use place ids from the tools' results only; never invent places. The prompt "plan_trip" has the full workflow.`;
+To change a saved trip: get_trip, then remove_stop, move_to_day, add_stop, set_day (late start, early end, pace of one day), budget_options and fit_budget, hotel_options and choose_hotel. Each one re-arranges the days with real transit, with no AI on Voyagent's side, saves, and reports what moved and any problems.
+
+To track spending: list_expenses, add_expense, edit_expense, delete_expense, the same as the website's Money tab. To settle up between people: settle_up (who owes whom and the fewest payments), record_payment when someone has paid someone back (it only records it; no money moves), confirm_payment for the person who received it, undo_payment for a mistake. Anyone the trip is shared with can use them. Use place ids from the tools' results only; never invent places. The prompt "plan_trip" has the full workflow.`;
 
 const WORKFLOW = `How to plan with Voyagent's tools:
 1. start_trip with every answer the traveler already gave. Voyagent needs the same answers as its website form: destination, first day and nights, flights (airports and times, or none), the hotel or whether they want help choosing one, adults and kids, budget and currency, how they get around and the longest walk (and the car's daily rate with a car), the pace and their interests. Missing answers are asked by a form when your client supports it; otherwise start_trip lists the questions with their choices and suggestions: ask the traveler all of them in one message, then call start_trip again with everything. Never fill in an answer the traveler did not give; a suggestion is only a suggestion. Once started it returns the trip id and the known places (hotel, airports).
@@ -693,6 +696,230 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const evaluation = await slow(() => evaluatePlan(next.intake, next.draft, next.registry, { signal }));
             const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake: next.intake, draft: next.draft, evaluation, registry: next.registry }));
             return summary(trip, next.draft, evaluation, next.registry, saved.version, `the trip now stays at ${place.name}`);
+        }),
+    );
+
+    // ---- what was spent ----
+
+    // the same rules as the website's Money tab: the owner and every member add, change and remove expenses, and
+    // the trip's history names who did it. the name behind the token is looked up once, on the first change
+    let me: Promise<Exclude<Actor, string>> | null = null;
+    const actor = () =>
+        (me ??= store()
+            .agentUser(userId)
+            .catch(() => ({ id: userId })));
+
+    async function money(trip_id: string) {
+        const trip = await store().get(userId, trip_id);
+        const [people, expenses] = await Promise.all([store().listPeople(await actor(), trip_id), store().listExpenses(userId, trip_id)]);
+        return { trip, people, expenses };
+    }
+
+    const personId = z.string().describe("a person's id, from list_expenses");
+    const expenseFields = {
+        amount: z.number().min(0).max(1_000_000_000).describe("what was paid, in the currency"),
+        currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe("3-letter code; default the trip's currency"),
+        category: z.enum(CATEGORIES).describe("lodging is shown but not held against the budget; meals go under other"),
+        note: z.string().max(500).optional().describe("what it was for, e.g. museum tickets"),
+        day: date.optional().describe("the trip day it belongs to, YYYY-MM-DD"),
+        paid_by: personId.optional().describe("who paid it; default the user, else the first person on the trip"),
+        shared_with: z.array(personId).max(100).optional().describe("who shares it; default everyone on the trip"),
+    };
+    type ExpenseArgs = { amount: number; currency?: string; category: Category; note?: string; day?: string; paid_by?: string; shared_with?: string[] };
+
+    function expenseLine(e: Expense, people: Person[]) {
+        const name = (id: string) => people.find((p) => p.id === id)?.name ?? "someone not on the trip";
+        const among = e.sharedWith?.length ? e.sharedWith.map(name).join(", ") : people.length ? "everyone" : `${e.split} traveler${e.split === 1 ? "" : "s"}`;
+        return `${e.id} | ${e.day ?? "no day"} | ${e.amount.toFixed(2)} ${e.currency} | ${e.category} | ${e.note ?? ""} | paid by ${e.paidBy ? name(e.paidBy) : "no one yet"} | shared by ${among}`;
+    }
+
+    server.registerTool(
+        "list_expenses",
+        {
+            title: "List expenses",
+            description:
+                "What was spent on a trip, as on the website's Money tab: each expense with its id, day, amount, category, note, who paid and who shares it, plus the people on the trip with their ids (for paid_by and shared_with).",
+            inputSchema: { trip_id: tripId },
+            annotations: { readOnlyHint: true },
+        },
+        run(async ({ trip_id }: { trip_id: string }) => {
+            const { trip, people, expenses } = await money(trip_id);
+            return [
+                `people on the trip (id | name): ${people.length ? "" : "none yet"}`,
+                ...people.map((p) => `  ${p.id} | ${p.name}`),
+                `expenses: ${expenses.length || "none yet"} (trip currency ${trip.intake.currency})`,
+                ...expenses.map((e) => `  ${expenseLine(e, people)}`),
+            ].join("\n");
+        }),
+    );
+
+    server.registerTool(
+        "add_expense",
+        {
+            title: "Add an expense",
+            description:
+                "Record something the traveler paid for on a trip. The owner and anyone the trip is shared with can add expenses. It shows on the website's Money tab, counts toward the budget and the settle-up between people, and the trip's history says who added it. Returns the expense.",
+            inputSchema: { trip_id: tripId, ...expenseFields },
+        },
+        run(async ({ trip_id, ...a }: ExpenseArgs & { trip_id: string }) => {
+            const { trip, people } = await money(trip_id);
+            const mine = people.find((p) => p.userId === userId) ?? people[0];
+            const input = ExpenseInputSchema.parse({
+                amount: a.amount,
+                currency: a.currency ?? trip.intake.currency,
+                category: a.category,
+                note: a.note,
+                day: a.day,
+                split: people.length ? 1 : Math.max(1, trip.intake.adults + trip.intake.kids),
+                paidBy: a.paid_by ?? mine?.id ?? null,
+                sharedWith: a.shared_with,
+            });
+            const e = await store().createExpense(await actor(), trip_id, input);
+            return `added:\n  ${expenseLine(e, people)}`;
+        }),
+    );
+
+    server.registerTool(
+        "edit_expense",
+        {
+            title: "Change an expense",
+            description: "Change an expense (its id from list_expenses). Only the fields given change; the rest stay. The trip's history records the change.",
+            inputSchema: {
+                trip_id: tripId,
+                expense_id: z.string().describe("the expense's id, from list_expenses"),
+                ...expenseFields,
+                amount: expenseFields.amount.optional(),
+                category: expenseFields.category.optional(),
+            },
+        },
+        run(async ({ trip_id, expense_id, ...a }: Partial<ExpenseArgs> & { trip_id: string; expense_id: string }) => {
+            const { people, expenses } = await money(trip_id);
+            const was = expenses.find((e) => e.id === expense_id);
+            if (!was) throw new ApiError(404, `no expense ${expense_id} on this trip; see list_expenses`);
+            const input = ExpenseInputSchema.parse({
+                amount: a.amount ?? was.amount,
+                currency: a.currency ?? was.currency,
+                category: a.category ?? was.category,
+                note: a.note ?? was.note,
+                day: a.day ?? was.day,
+                placeId: was.placeId,
+                split: was.split,
+                paidBy: a.paid_by ?? was.paidBy,
+                sharedWith: a.shared_with ?? was.sharedWith,
+            });
+            const e = await store().updateExpense(await actor(), trip_id, expense_id, input);
+            return `changed:\n  ${expenseLine(e, people)}`;
+        }),
+    );
+
+    server.registerTool(
+        "delete_expense",
+        {
+            title: "Delete an expense",
+            description: "Remove an expense (its id from list_expenses) and its receipt photo, if any. The trip's history keeps a record of it.",
+            inputSchema: { trip_id: tripId, expense_id: z.string().describe("the expense's id, from list_expenses") },
+            annotations: { destructiveHint: true },
+        },
+        run(async ({ trip_id, expense_id }: { trip_id: string; expense_id: string }) => {
+            const { people, expenses } = await money(trip_id);
+            const was = expenses.find((e) => e.id === expense_id);
+            if (!was) throw new ApiError(404, `no expense ${expense_id} on this trip; see list_expenses`);
+            await store().removeExpense(await actor(), trip_id, expense_id);
+            return `deleted:\n  ${expenseLine(was, people)}`;
+        }),
+    );
+
+    // ---- settling up: who owes whom, and the payments people hand over (the Money tab's settle-up) ----
+
+    // the balances and the fewest payments left, counting the payments already recorded; the same arithmetic as
+    // the website (lib/settle.ts)
+    async function settlement(trip_id: string) {
+        const { trip, people, expenses } = await money(trip_id);
+        const payments = await store().listPayments(userId, trip_id);
+        const currency = trip.intake.currency;
+        return { currency, people, payments, result: settle(people, expenses, currency, payments) };
+    }
+
+    function settleLines({ currency, people, payments, result }: Awaited<ReturnType<typeof settlement>>): string[] {
+        const name = (id: string) => people.find((p) => p.id === id)?.name ?? "someone not on the trip";
+        const amount = (n: number) => `${n.toFixed(2)} ${currency}`;
+        if (people.length < 2) return ["settling up needs at least two people on the trip; they are added on the website's People tab"];
+        return [
+            `shared spending: ${amount(result.total)}`,
+            "balances (id | name: paid, their share, sent, received → where they stand):",
+            ...result.balances.map((b) => {
+                const stands = b.net > 0.004 ? `is owed ${amount(b.net)}` : b.net < -0.004 ? `owes ${amount(-b.net)}` : "settled";
+                return `  ${b.personId} | ${name(b.personId)}: paid ${b.paid.toFixed(2)}, share ${b.share.toFixed(2)}, sent ${b.sent.toFixed(2)}, received ${b.received.toFixed(2)} → ${stands}`;
+            }),
+            result.transfers.length ? "to settle up, the fewest payments:" : "everyone is settled up",
+            ...result.transfers.map((t) => `  ${name(t.from)} pays ${name(t.to)} ${amount(t.amount)} (record_payment from ${t.from} to ${t.to})`),
+            `payments recorded: ${payments.length || "none yet"}`,
+            ...payments.map((p) => `  ${p.id} | ${name(p.from)} paid ${name(p.to)} ${p.amount.toFixed(2)} ${p.currency} | ${p.confirmedAt ? `confirmed by ${name(p.to)}` : `waiting for ${name(p.to)} to confirm`}`),
+            ...(result.unassigned ? [`${result.unassigned} expense${result.unassigned === 1 ? " has" : "s have"} no payer and ${result.unassigned === 1 ? "is" : "are"} left out: set paid_by with edit_expense`] : []),
+            ...(result.otherCurrency ? [`${result.otherCurrency} expense${result.otherCurrency === 1 ? " is" : "s are"} in another currency and left out (no exchange rates)`] : []),
+        ];
+    }
+
+    server.registerTool(
+        "settle_up",
+        {
+            title: "Who owes whom",
+            description:
+                "The settle-up on a trip shared by several people, as on the website's Money tab: what each person paid and their share, who owes whom, the fewest payments that settle everything (counting payments already recorded), and the payments recorded so far with their ids and whether the person who received each one confirmed it.",
+            inputSchema: { trip_id: tripId },
+            annotations: { readOnlyHint: true },
+        },
+        run(async ({ trip_id }: { trip_id: string }) => settleLines(await settlement(trip_id)).join("\n")),
+    );
+
+    server.registerTool(
+        "record_payment",
+        {
+            title: "Record a payment",
+            description:
+                "Record that one person on the trip paid another to settle up (the website's \"Mark as paid\"). It only records it: no money moves. The owner and anyone the trip is shared with can record one; the person who received it confirms it from their own account (confirm_payment). Returns the payment and what is still left to settle.",
+            inputSchema: {
+                trip_id: tripId,
+                from: z.string().describe("the id of the person who paid, from settle_up"),
+                to: z.string().describe("the id of the person who received it, from settle_up"),
+                amount: z.number().positive().max(1_000_000).describe("how much was handed over"),
+                currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe("3-letter code; default the trip's currency"),
+            },
+        },
+        run(async ({ trip_id, from, to, amount, currency }: { trip_id: string; from: string; to: string; amount: number; currency?: string }) => {
+            const trip = await store().get(userId, trip_id);
+            const input = PaymentInputSchema.parse({ from, to, amount, currency: currency ?? trip.intake.currency });
+            const p = await store().recordPayment(await actor(), trip_id, input);
+            const now = await settlement(trip_id);
+            const name = (id: string) => now.people.find((x) => x.id === id)?.name ?? "someone";
+            return [`recorded ${p.id}: ${name(p.from)} paid ${name(p.to)} ${p.amount.toFixed(2)} ${p.currency}, waiting for ${name(p.to)} to confirm`, ...settleLines(now)].join("\n");
+        }),
+    );
+
+    server.registerTool(
+        "confirm_payment",
+        {
+            title: "Confirm a payment received",
+            description: "Confirm a recorded payment (its id from settle_up) as received. Only the person who received it can, from the account tied to them on the trip.",
+            inputSchema: { trip_id: tripId, payment_id: z.string().describe("the payment's id, from settle_up") },
+        },
+        run(async ({ trip_id, payment_id }: { trip_id: string; payment_id: string }) => {
+            const p = await store().confirmPayment(await actor(), trip_id, payment_id);
+            return `confirmed ${p.id}: ${p.amount.toFixed(2)} ${p.currency} received`;
+        }),
+    );
+
+    server.registerTool(
+        "undo_payment",
+        {
+            title: "Undo a payment",
+            description: "Remove a payment recorded by mistake (its id from settle_up). Only whoever recorded it, or the trip's owner, can. The trip's history keeps a record of it. Returns what is left to settle.",
+            inputSchema: { trip_id: tripId, payment_id: z.string().describe("the payment's id, from settle_up") },
+            annotations: { destructiveHint: true },
+        },
+        run(async ({ trip_id, payment_id }: { trip_id: string; payment_id: string }) => {
+            await store().removePayment(await actor(), trip_id, payment_id);
+            return [`undid ${payment_id}`, ...settleLines(await settlement(trip_id))].join("\n");
         }),
     );
 

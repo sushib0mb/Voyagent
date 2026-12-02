@@ -897,6 +897,12 @@ export function createStore(db: SupabaseClient) {
             void tokens().update({ last_used_at: new Date().toISOString() }).eq("id", row.id).then(({ error: e }) => e && console.error("supabase:", e.code, e.message));
             return row.user_id;
         },
+
+        // the name and email behind an agent token, so what the user's agent does is credited to them by name
+        async agentUser(userId: string): Promise<{ id: string; name: string | null; email: string | null }> {
+            const { data } = await db.auth.admin.getUserById(userId);
+            return { id: userId, name: nameOf(data.user), email: data.user?.email ?? null };
+        },
     };
 }
 

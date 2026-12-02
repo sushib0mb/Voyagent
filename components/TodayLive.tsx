@@ -2,11 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Focus } from "@/components/TripMap";
 import { announceSaved } from "@/components/TripPageHead";
 import { failureText, revisePlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { planChanges } from "@/lib/changes";
-import { devClockAvailable, onPretendToday, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
+import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
 import { changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, replanState, rideText, timeChanges, travelerPosition, type LiveView } from "@/lib/live";
 import { daySteps } from "@/lib/mapData";
 import { minToHhmm } from "@/lib/time";
@@ -19,8 +20,6 @@ const TripMap = dynamic(() => import("@/components/TripMap"), { ssr: false });
 // and the ride to it, what is left), the traveler on the map, and "Running late" that rebuilds the rest of today
 // from where they are with the free rebuild (no Claude). in development, "Play the trip" (#play) runs a day fast
 // on a pretend clock, with a late train that sets off the re-plan; nothing is saved unless "Keep" is pressed
-
-export const PLAY_HASH = "#play";
 
 const onHash = (f: () => void) => {
     window.addEventListener("hashchange", f);
@@ -75,6 +74,8 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const [late, setLate] = useState(30);
     const [note, setNote] = useState<string | null>(null);
     const play = useSyncExternalStore(onHash, playing, () => false);
+    // the dev box folded away hides the player too; the day keeps playing
+    const toolsHidden = useSyncExternalStore(onDevTools, devToolsHidden, () => false);
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
     const tick = useMinuteTick();
@@ -113,7 +114,17 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const days = shown?.evaluation.days ?? [];
     const dayIndex = pickedDay ?? (index >= 0 && index < days.length ? index : 0);
     const day: TimedDay | undefined = days[dayIndex];
-    const minute = sim ? sim.minute : now.minute;
+    // Play the trip starts at the beginning of the day, not at the real time of day
+    const minute = sim ? sim.minute : play && day ? dayWindow(day).from : now.minute;
+
+    // the map follows the step under way: the ride being taken, else the ride to the next stop. a row of the
+    // timeline the traveler taps is shown instead, until the day moves on to another step; "Whole day" zooms out
+    const following = day ? followStep(liveView(day, minute)) : -1;
+    const [look, setLook] = useState<{ step: number; while: number } | null>(null);
+    const [overview, setOverview] = useState(false);
+    const looked = look && look.while === following ? look.step : null;
+    const mapStep = overview ? -1 : (looked ?? following);
+    const mapFocus: Focus | null = mapStep >= 0 ? { day: dayIndex, step: mapStep, from: "stepper" } : null;
 
     // the simulation's late train: the re-plan asked for when it started, or now. kept in a ref so the clock's
     // timer always calls the latest one
@@ -154,6 +165,22 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
         return () => clearInterval(t);
     }, [running, day]);
 
+    // Play the trip turned off (from the dev box): the simulation ends and the day follows the clock again
+    useEffect(
+        () =>
+            onHash(() => {
+                if (playing()) return;
+                setLook(null);
+                setOverview(false);
+                setSim(null);
+                setProposal(null);
+                setNote(null);
+                setPickedDay(null);
+                pending.current = null;
+            }),
+        [],
+    );
+
     if (!during && !play) return null;
     if (error) return <p className="alert">Could not load today&apos;s plan: {error}</p>;
     if (!shown || !plan) return <p className="muted">Loading today&apos;s plan...</p>;
@@ -164,13 +191,26 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const steps = daySteps(day);
     const position = travelerPosition(day, shown.registry, minute);
 
+    const w = dayWindow(day);
+    // the ride the presentation makes late, marked on the player's scale so the presenter sees it coming
+    const lateIndex = sim ? sim.lateLeg : lateTrainLeg(day, w.from + 150);
+    const lateLeg = lateIndex >= 0 ? day.legs[lateIndex] : undefined;
+    const lateBy = sim?.lateBy ?? 30;
+    // a minute of the day as a share of the player's time scale
+    const pct = (m: number) => (w.to > w.from ? Math.min(100, Math.max(0, ((m - w.from) / (w.to - w.from)) * 100)) : 0);
+    // a label on the scale: centred on its minute, held inside the scale near either end
+    const at = (m: number) => {
+        const p = pct(m);
+        return { left: `${p}%`, transform: `translateX(${p < 10 ? 0 : p > 90 ? -100 : -50}%)` };
+    };
+
     async function runningLate() {
         if (!plan) return;
-        setBusy(`Re-planning the rest of today from ${minToHhmm(minute)}, ${late} minutes behind: checking real transit, about a minute...`);
+        setBusy(`Delaying the rest of today by ${late} min: checking real transit, about a minute...`);
         setNote(null);
         if (sim) setSim({ ...sim, running: false });
         try {
-            setProposal(await rebuildRest(plan, dayIndex, minute, late, `${late} minutes late at ${minToHhmm(minute)}`));
+            setProposal(await rebuildRest(plan, dayIndex, minute, late, `the rest of today delayed by ${late} minutes`));
         } catch (e) {
             setNote(failureText(e));
         } finally {
@@ -184,20 +224,50 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
         const lateLeg = sim?.lateLeg ?? lateTrainLeg(day, w.from + 150);
         const s: Sim = sim && sim.minute < w.to ? { ...sim, running: true } : { running: true, minute: w.from, speed: sim?.speed ?? 10, lateLeg, lateBy: sim?.lateBy ?? 30, fired: false };
         setSim(s);
-        // the late train's re-plan starts now, in the background, so the audience does not wait for it
-        const leg = s.lateLeg >= 0 && !s.fired && !proposal ? day.legs[s.lateLeg] : undefined;
-        if (leg) {
-            const at = leg.departMin - 1;
-            const key = `${dayIndex}|${at}|${s.lateBy}`;
-            if (pending.current?.key !== key) {
-                const result = rebuildRest(plan, dayIndex, at, s.lateBy, `the ${leg.lines.join(", ") || "ride"} ran ${s.lateBy} minutes late`);
-                result.catch(() => {});
-                pending.current = { key, result };
-            }
-        }
+        prefetch(s);
     }
 
+    // the late train's re-plan starts as soon as the simulation does, in the background, so the audience does not
+    // wait for it, whether the day is played or stepped through
+    function prefetch(s: Sim) {
+        if (!day || !plan) return;
+        const leg = s.lateLeg >= 0 && !s.fired && !proposal ? day.legs[s.lateLeg] : undefined;
+        if (!leg) return;
+        const at = leg.departMin - 1;
+        const key = `${dayIndex}|${at}|${s.lateBy}`;
+        if (pending.current?.key === key) return;
+        const result = rebuildRest(plan, dayIndex, at, s.lateBy, `the ${leg.lines.join(", ") || "ride"} ran ${s.lateBy} minutes late`);
+        result.catch(() => {});
+        pending.current = { key, result };
+    }
+
+    // one step back or on: to the previous or next departure or arrival. stepping past the late train's
+    // departure sets it off, the same as playing through it
+    const moments = stepMoments(day).filter((m) => m >= w.from && m <= w.to);
+    const prevMoment = [...moments].reverse().find((m) => m < minute - 0.5);
+    const nextMoment = moments.find((m) => m > minute + 0.5);
+    function stepTo(m: number | undefined) {
+        if (m === undefined || !day) return;
+        setLook(null);
+        setOverview(false);
+        const base: Sim = sim ?? { running: false, minute: w.from, speed: 10, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false };
+        prefetch(base);
+        const leg = base.lateLeg >= 0 ? day.legs[base.lateLeg] : undefined;
+        if (leg && !base.fired && !proposal && m >= leg.departMin - 1 && minute < leg.departMin - 1) {
+            const at = leg.departMin - 1;
+            setSim({ ...base, minute: at, running: false, fired: true });
+            lateTrain.current(at, base.lateBy, leg.lines.join(", ") || "ride");
+            return;
+        }
+        setSim({ ...base, running: false, minute: m });
+    }
+
+    // back to the live day: the simulation and any re-plan not kept go, and the timeline follows the clock again,
+    // moving on to each step by itself. the date stays as it is (a pretend one from /dev too)
+
     function resetSim() {
+        setLook(null);
+        setOverview(false);
         setSim(null);
         setProposal(null);
         setNote(null);
@@ -226,95 +296,147 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const nowText = nowLine(view, day, name, minute);
     const nextStop = view.next && (view.status !== "riding" ? view.next : steps[view.step + 1] ? { step: view.step + 1, stop: steps[view.step + 1].stop, leg: day.legs[steps[view.step + 1].leg] } : null);
     const later = laterStops(day, view);
-    const w = dayWindow(day);
 
     return (
         <div className="live">
             <div className="live-head">
+                {/* the date over the day, the way the trip's head puts its dates over its name; the time beside the day at
+                    full size (while the player shows, it has the time instead) */}
+                <p className="live-date">{dayDate(day.date)}</p>
                 <h2>
-                    Day {dayIndex + 1} <span className="live-clock">{minToHhmm(minute)}</span>
+                    Day {dayIndex + 1} of {days.length}
+                    {(!(sim || play) || toolsHidden) && <span className="live-clock"> {minToHhmm(minute)}</span>}
                 </h2>
-                <p className="muted">{sim ? "Simulated: nothing is saved unless you keep a new plan." : "Live, by the trip's local time."}</p>
             </div>
 
-            {sim || play ? (
-                <div className="live-sim" aria-label="simulation">
-                    <button type="button" className="btn-primary btn-small" disabled={!!busy} onClick={() => (sim?.running ? setSim({ ...sim, running: false }) : startSim())}>
-                        {sim?.running ? "Pause" : sim ? "Play" : "Play the day"}
-                    </button>
-                    <label>
-                        speed{" "}
-                        <select value={sim?.speed ?? 10} onChange={(e) => setSim({ ...(sim ?? { running: false, minute: w.from, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false }), speed: Number(e.target.value) })}>
-                            {SPEEDS.map((s) => (
-                                <option key={s} value={s}>
-                                    {s} min/s
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="live-scrub">
-                        <span className="sr-only">time of day</span>
-                        <input
-                            type="range"
-                            min={w.from}
-                            max={w.to}
-                            step={1}
-                            value={Math.round(Math.min(Math.max(minute, w.from), w.to))}
-                            onChange={(e) => setSim({ ...(sim ?? { speed: 10, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false }), running: false, minute: Number(e.target.value) })}
-                        />
-                    </label>
-                    <label>
-                        late train{" "}
-                        <select
-                            value={sim?.lateLeg === -1 ? 0 : (sim?.lateBy ?? 30)}
-                            disabled={!!sim?.fired}
-                            onChange={(e) => {
-                                const by = Number(e.target.value);
-                                const base = sim ?? { running: false, minute: w.from, speed: 10, fired: false, lateLeg: -1, lateBy: 30 };
-                                setSim({ ...base, lateBy: by || 30, lateLeg: by ? lateTrainLeg(day, w.from + 150) : -1 });
-                            }}
-                        >
-                            <option value={0}>none</option>
-                            {LATE.map((m) => (
-                                <option key={m} value={m}>
-                                    {m} min late
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    {days.length > 1 && (
-                        <label>
-                            day{" "}
-                            <select
-                                value={dayIndex}
-                                onChange={(e) => {
-                                    resetSim();
-                                    setPickedDay(Number(e.target.value));
-                                }}
-                            >
-                                {days.map((d, i) => (
-                                    <option key={d.date} value={i}>
-                                        {i + 1}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    )}
-                    <button type="button" className="link" onClick={resetSim}>
-                        reset
-                    </button>
-                    {sim && sim.lateLeg >= 0 && !sim.fired && day.legs[sim.lateLeg] && (
-                        <span className="muted">
-                            the {day.legs[sim.lateLeg].lines.join(", ") || "ride"} at {minToHhmm(day.legs[sim.lateLeg].departMin)} will be {sim.lateBy} min late
-                        </span>
-                    )}
-                </div>
-            ) : (
-                devClockAvailable && (
-                    <p className="muted">
-                        <a href={PLAY_HASH}>Play the trip</a> (development): run a day fast with a late train.
-                    </p>
-                )
+            {/* Play the trip, development only (turned on from the dev box, hidden with it): the player, in the dev yellow */}
+            {(sim || play) && !toolsHidden && (
+                <section className="dev-panel" aria-label="Play the trip">
+                    <p className="dev-panel-title">Play the trip</p>
+                    <div
+                        className="live-sim"
+                        role="group"
+                        aria-label="Play the trip"
+                        onKeyDown={(e) => {
+                            // the arrow keys step through the day, except inside a menu or the time slider
+                            if ((e.target as HTMLElement).closest("select, input")) return;
+                            if (e.key === "ArrowLeft") stepTo(prevMoment);
+                            else if (e.key === "ArrowRight") stepTo(nextMoment);
+                            else return;
+                            e.preventDefault();
+                        }}
+                    >
+                        <div className="live-sim-deck">
+                            <div className="live-sim-buttons">
+                                <button type="button" className="live-sim-btn" disabled={!!busy || prevMoment === undefined} onClick={() => stepTo(prevMoment)} aria-label="previous step" title="Previous step (←)">
+                                    <span aria-hidden>◀</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="live-sim-btn live-sim-play"
+                                    disabled={!!busy}
+                                    onClick={() => {
+                                        setLook(null);
+                                        setOverview(false);
+                                        if (sim?.running) setSim({ ...sim, running: false });
+                                        else startSim();
+                                    }}
+                                >
+                                    {sim?.running ? "Pause" : sim && sim.minute > w.from ? "Play" : "Play the day"}
+                                </button>
+                                <button type="button" className="live-sim-btn" disabled={!!busy || nextMoment === undefined} onClick={() => stepTo(nextMoment)} aria-label="next step" title="Next step (→)">
+                                    <span aria-hidden>▶</span>
+                                </button>
+                            </div>
+                            <span className="live-sim-clock">{minToHhmm(minute)}</span>
+                            <div className="live-sim-options">
+                            <label>
+                                Speed{" "}
+                                <select value={sim?.speed ?? 10} onChange={(e) => setSim({ ...(sim ?? { running: false, minute: w.from, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false }), speed: Number(e.target.value) })}>
+                                    {SPEEDS.map((s) => (
+                                        <option key={s} value={s}>
+                                            {s} min a second
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                Late ride{" "}
+                                <select
+                                    value={sim?.lateLeg === -1 ? 0 : (sim?.lateBy ?? 30)}
+                                    disabled={!!sim?.fired}
+                                    onChange={(e) => {
+                                        const by = Number(e.target.value);
+                                        const base = sim ?? { running: false, minute: w.from, speed: 10, fired: false, lateLeg: -1, lateBy: 30 };
+                                        setSim({ ...base, lateBy: by || 30, lateLeg: by ? lateTrainLeg(day, w.from + 150) : -1 });
+                                    }}
+                                >
+                                    <option value={0}>none</option>
+                                    {LATE.map((m) => (
+                                        <option key={m} value={m}>
+                                            {m} min late
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {days.length > 1 && (
+                                <label>
+                                    Day{" "}
+                                    <select
+                                        value={dayIndex}
+                                        onChange={(e) => {
+                                            resetSim();
+                                            setPickedDay(Number(e.target.value));
+                                        }}
+                                    >
+                                        {days.map((d, i) => (
+                                            <option key={d.date} value={i}>
+                                                {i + 1}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
+                            <button type="button" className="link" onClick={resetSim}>
+                                Start over
+                            </button>
+                            </div>
+                        </div>
+                        {/* the day as a ruled scale: a tick for each stop, the late ride in red */}
+                        <div className="live-scrub">
+                            <div className="live-scrub-track">
+                                <span className="live-scrub-ticks" aria-hidden>
+                                    {day.stops.map((s) => (
+                                        <span key={s.index} className="live-scrub-tick" style={{ left: `${pct(s.startMin)}%` }} />
+                                    ))}
+                                    {lateLeg && (
+                                        <>
+                                            <span className={`live-scrub-tick is-late${sim?.fired ? " is-fired" : ""}`} style={{ left: `${pct(lateLeg.departMin)}%` }} />
+                                            <span className={`live-scrub-label${sim?.fired ? " is-fired" : ""}`} style={at(lateLeg.departMin)}>
+                                                {minToHhmm(lateLeg.departMin)} {lateLeg.lines[0] ?? "ride"} {sim?.fired ? "ran" : "runs"} {lateBy} min late
+                                            </span>
+                                        </>
+                                    )}
+                                </span>
+                                <label>
+                                    <span className="sr-only">time of day</span>
+                                    <input
+                                        type="range"
+                                        min={w.from}
+                                        max={w.to}
+                                        step={1}
+                                        value={Math.round(Math.min(Math.max(minute, w.from), w.to))}
+                                        onChange={(e) => setSim({ ...(sim ?? { speed: 10, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false }), running: false, minute: Number(e.target.value) })}
+                                    />
+                                </label>
+                            </div>
+                            <span className="live-scrub-ends" aria-hidden>
+                                <span>{minToHhmm(w.from)}</span>
+                                <span>{minToHhmm(w.to)}</span>
+                            </span>
+                        </div>
+                    </div>
+                </section>
             )}
 
             {proposal && (
@@ -335,7 +457,6 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                             </ul>
                         </details>
                     )}
-                    <p className="muted">The timeline and map show it. Nothing is saved until you keep it.</p>
                     <div className="live-actions">
                         {!viewer && (
                             <button type="button" className="btn-primary btn-small" disabled={!!busy} onClick={keep}>
@@ -391,19 +512,21 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                     )}
                     {!viewer && view.status !== "over" && (
                         <div className="live-late">
-                            <label>
-                                Running late by{" "}
-                                <select value={late} onChange={(e) => setLate(Number(e.target.value))}>
-                                    {LATE.map((m) => (
-                                        <option key={m} value={m}>
-                                            {m} min
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            <button type="button" className="btn-secondary btn-small" disabled={!!busy} onClick={runningLate}>
-                                Re-plan from now
-                            </button>
+                            <div className="live-late-row">
+                                <label>
+                                    Delay the rest of today by{" "}
+                                    <select value={late} onChange={(e) => setLate(Number(e.target.value))}>
+                                        {LATE.map((m) => (
+                                            <option key={m} value={m}>
+                                                {m} min
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <button type="button" className="btn-secondary btn-small" disabled={!!busy} onClick={runningLate}>
+                                    Re-plan the rest of today
+                                </button>
+                            </div>
                         </div>
                     )}
 
@@ -415,30 +538,58 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                             const stopState = stop ? (minute >= stop.endMin ? "is-done" : view.status === "visiting" && view.stop === s.stop ? "is-now" : "") : "";
                             return (
                                 <li key={i} className={stop && later.includes(s.stop!) ? "is-later" : undefined}>
-                                    <div className={`live-leg ${legState}`}>
-                                        <span className="live-t">{minToHhmm(leg.departMin)}</span>
-                                        <span>
-                                            {rideText(leg)}
-                                            {!stop && <> to {name(leg.toId)}</>}
-                                        </span>
-                                    </div>
-                                    {stop && (
-                                        <div className={`live-stop ${stopState}`}>
-                                            <span className="live-t">{minToHhmm(stop.startMin)}</span>
+                                    {/* a row shows its ride and stop on the map */}
+                                    <button
+                                        type="button"
+                                        className={`live-row${mapStep === i ? " is-shown" : ""}`}
+                                        aria-pressed={mapStep === i}
+                                        onClick={() => {
+                                            setOverview(false);
+                                            setLook(looked === i ? null : { step: i, while: following });
+                                        }}
+                                    >
+                                        <span className={`live-leg ${legState}`}>
+                                            <span className="live-t">{minToHhmm(leg.departMin)}</span>
                                             <span>
-                                                <b>{stop.name}</b>
-                                                {stop.meal && <span className="muted"> ({stop.meal})</span>}
-                                                <span className="muted"> until {minToHhmm(stop.endMin)}</span>
+                                                {rideText(leg)}
+                                                {!stop && <> to {name(leg.toId)}</>}
                                             </span>
-                                            {stopState === "is-done" && <span className="live-mark">✓</span>}
-                                        </div>
-                                    )}
+                                        </span>
+                                        {stop && (
+                                            <span className={`live-stop ${stopState}`}>
+                                                <span className="live-t">{minToHhmm(stop.startMin)}</span>
+                                                <span>
+                                                    <b>{stop.name}</b>
+                                                    {stop.meal && <span className="muted"> ({stop.meal})</span>}
+                                                    <span className="muted"> until {minToHhmm(stop.endMin)}</span>
+                                                </span>
+                                                {stopState === "is-done" && <span className="live-mark">✓</span>}
+                                            </span>
+                                        )}
+                                    </button>
                                 </li>
                             );
                         })}
                     </ol>
                 </div>
                 <aside className="live-map" aria-label="map">
+                    {/* as tall as the timeline beside it, never taller than the screen, and stays in view as it scrolls */}
+                    <div className="live-map-stick" ref={fitToScreen}>
+                    <div className="live-map-view" role="group" aria-label="map view">
+                        <button type="button" aria-pressed={!overview} onClick={() => setOverview(false)}>
+                            {looked !== null ? "This step" : "Follow me"}
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={overview}
+                            onClick={() => {
+                                setLook(null);
+                                setOverview(true);
+                            }}
+                        >
+                            Whole day
+                        </button>
+                    </div>
                     <TripMap
                         evaluation={shown.evaluation}
                         registry={shown.registry}
@@ -446,13 +597,58 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                         traveler={position}
                         day={dayIndex}
                         onDay={() => {}}
-                        focus={view.status === "riding" ? { day: dayIndex, step: view.step, from: "map" } : null}
-                        onFocus={() => {}}
+                        pickDay={false}
+                        fitWhenClear
+                        focus={mapFocus}
+                        onFocus={(f) => {
+                            // a ride tapped on the map is shown like a tapped row
+                            setOverview(!f);
+                            setLook(f ? { step: f.step, while: following } : null);
+                        }}
                     />
+                    </div>
                 </aside>
             </div>
         </div>
     );
+}
+
+// the map beside the timeline reaches from where it starts down to the bottom of the screen: short while the page's
+// head is above it, the screen's full height once it sticks. measured, as CSS cannot know where the map starts; the
+// height goes into a CSS variable, so scrolling never re-renders the page
+function fitToScreen(el: HTMLDivElement | null) {
+    if (!el) return;
+    const fit = () => {
+        const top = Math.max(12, el.parentElement?.getBoundingClientRect().top ?? 12);
+        el.style.setProperty("--fit", `${Math.max(320, window.innerHeight - top - 12)}px`);
+    };
+    fit();
+    window.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    return () => {
+        window.removeEventListener("scroll", fit);
+        window.removeEventListener("resize", fit);
+    };
+}
+
+// the step the map follows: the ride under way, or the ride to the next stop (-1 once the day is over)
+function followStep(view: LiveView): number {
+    if (view.status === "riding") return view.step;
+    return view.next?.step ?? -1;
+}
+
+// the moments a step-by-step walk through the day stops at: each departure and each arrival, in order
+function stepMoments(day: TimedDay): number[] {
+    const at = daySteps(day).flatMap((s) => {
+        const leg = day.legs[s.leg];
+        return [leg.departMin, s.stop !== null ? day.stops[s.stop].startMin : leg.arriveMin];
+    });
+    return [...new Set(at.map(Math.round))].sort((a, b) => a - b);
+}
+
+// "Sunday, January 17" for a trip day's date, read as a calendar date wherever the browser is
+function dayDate(date: string): string {
+    return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 }
 
 function nowLine(view: LiveView, day: TimedDay, name: (id: string) => string, minute: number): string {

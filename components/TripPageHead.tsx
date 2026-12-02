@@ -9,6 +9,7 @@ import { remember, remembered } from "@/components/tabCache";
 import { isMissing } from "@/components/TripMissing";
 import { nextStep, PHASE_TABS, phaseView, type NextStep, type TripTab } from "@/lib/prepare";
 import type { TripHead } from "@/lib/store";
+import { onPretendToday, pretendToday } from "@/lib/devClock";
 import { savingAvailable } from "@/lib/supabase/browser";
 import { tripDates, tripName } from "@/lib/tripName";
 
@@ -72,6 +73,8 @@ export default function TripPageHead({ id }: { id: string }) {
     // the one thing to do next, read again whenever the tab changes, so it follows what was just done there
     const [next, setNext] = useState<NextStep | null>(() => remembered<NextStep | null>(`next:${id}`) ?? null);
     const [saves, setSaves] = useState(0);
+    // a pretend date set in the dev box (development only) reads the next step and the tab's name again
+    const pretend = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     useEffect(() => {
         const onSaved = (e: Event) => {
             if ((e as CustomEvent<{ id: string }>).detail.id === id) setSaves((n) => n + 1);
@@ -97,7 +100,7 @@ export default function TripPageHead({ id }: { id: string }) {
         return () => {
             live = false;
         };
-    }, [id, path, saves]);
+    }, [id, path, saves, pretend]);
     const tab = tabs.find((t) => t.href === path)?.label ?? "";
 
     useEffect(() => {

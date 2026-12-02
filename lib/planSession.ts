@@ -85,6 +85,8 @@ export const EditSchema = z.object({
         .optional(),
     day_settings: z.array(z.object({ date: DATE, start: HHMM.optional(), end: HHMM.optional(), pace: z.enum(["relaxed", "normal", "packed"]).optional() })).optional(),
     drop_meals: z.array(z.string()).optional(),
+    // the traveler asked for the time this change frees to stay free, so the session stops asking for more sights
+    keep_free_time: z.boolean().optional(),
 });
 
 // what a tool call returns to the agent
@@ -258,6 +260,9 @@ function describeCheck(ev: Evaluation, rearranged: boolean) {
 const THIN =
     "The shortlist is too short for the trip and leaves free time (see the first problem and the free time list in the last schedule report). Add sights near the free time, extras as nice, and call schedule_trip again.";
 
+const THIN_REVISION =
+    "This change leaves free time the trip has too few sights to fill (see the first problem and the free time list in the last report). Add sights near the free time with edit_trip, extras as nice, as you would when planning. Only if the traveler asked for that time to stay free, call edit_trip with keep_free_time.";
+
 // a session's state as plain json, kept on the trip between an outside agent's tool calls. the final checked
 // plan is not part of it: once finalized, the plan itself is saved on the trip and the work is cleared
 export interface SessionSnapshot {
@@ -330,10 +335,19 @@ export class PlanSession {
         return session;
     }
 
-    // a short shortlist that leaves free time must grow before meals and the final check, until the
-    // schedule_trip calls run out. revisions are exempt: the traveler's own changes may leave time free
+    // a short shortlist that leaves free time must grow before meals and the final check, until the calls run
+    // out. revisions too: shortening or removing stops frees time that new sights should fill, unless the
+    // traveler asked for it to stay free (edit_trip's keep_free_time)
+    private keepFree = false;
+
     private tooThin() {
-        return !!this.options.requireFull && !this.options.previous && !!this.scheduled && this.scheduled.pool.short && this.scheduled.gaps.length > 0 && this.schedules < this.limits.schedules;
+        if (!this.options.requireFull || this.keepFree || !this.scheduled || !this.scheduled.pool.short || !this.scheduled.gaps.length) return false;
+        // only while the tool the agent is using has calls left, so a run is never stuck
+        return this.edits > 0 ? this.edits < this.limits.edits : this.schedules < this.limits.schedules;
+    }
+
+    private thin() {
+        return this.options.previous ? THIN_REVISION : THIN;
     }
 
     // arranges the trip with the real times known so far. with `real`, a shortlist big enough for the trip is then
@@ -371,7 +385,9 @@ export class PlanSession {
         if (!this.list) return { text: "There is no trip to edit yet; call schedule_trip.", error: true };
         if (this.edits >= this.limits.edits) return { text: "No more edit_trip calls are allowed. Choose meals, then call finalize_trip.", error: true };
         this.edits++;
-        const changed = applyEdit(this.list, this.meals, this.rejected, EditSchema.parse(input), this.registry);
+        const edit = EditSchema.parse(input);
+        if (edit.keep_free_time) this.keepFree = true;
+        const changed = applyEdit(this.list, this.meals, this.rejected, edit, this.registry);
         this.list = changed.list;
         this.meals = changed.meals;
         this.log(`editing the trip (round ${this.edits})`);
@@ -384,7 +400,7 @@ export class PlanSession {
     async chooseMeals(input: unknown): Promise<ToolOut> {
         const scheduled = this.scheduled;
         if (!scheduled || !this.list) return { text: "Call schedule_trip first.", error: true };
-        if (this.tooThin()) return { text: THIN, error: true };
+        if (this.tooThin()) return { text: this.thin(), error: true };
         if (this.mealRounds >= this.limits.mealRounds) return { text: "No more choose_meals calls are allowed. Call finalize_trip now.", error: true };
         this.mealRounds++;
         const { choices } = MealsSchema.parse(input);
@@ -413,7 +429,7 @@ export class PlanSession {
     // the real check against transit timetables, with one reschedule on real travel times and small fixes
     async finalizeTrip(): Promise<ToolOut> {
         if (!this.scheduled || !this.list) return { text: "Call schedule_trip first.", error: true };
-        if (this.tooThin()) return { text: THIN, error: true };
+        if (this.tooThin()) return { text: this.thin(), error: true };
         if (this.finalizes >= this.limits.finalizes) return { text: "No more finalize_trip calls are allowed. Write your summary for the traveler now.", error: true };
         this.finalizes++;
         this.log("checking the schedule with real transit");

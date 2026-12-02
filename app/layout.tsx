@@ -5,7 +5,7 @@ import SiteNav, { NavBar } from "@/components/SiteNav";
 import GuestTripsOffer from "@/components/GuestTripsOffer";
 import PendingInvite from "@/components/PendingInvite";
 import SessionSwitch from "@/components/SessionSwitch";
-import DevClockBanner from "@/components/DevClockBanner";
+import DevBar from "@/components/DevBar";
 import "./globals.css";
 
 // one family for the whole app: its width axis gives the timetable its condensed figures and headings, while
@@ -26,7 +26,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     <SiteNav />
                 </Suspense>
                 <SessionSwitch />
-                <DevClockBanner />
+                {/* reads the address (which trip is open), only known at request time */}
+                <Suspense fallback={null}>
+                    <DevBar />
+                </Suspense>
                 <main className="page">
                     {/* both read the address (they stay off the invite page), which is only known at request time */}
                     <Suspense fallback={null}>

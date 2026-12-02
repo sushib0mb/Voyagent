@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { failureText } from "@/components/planClient";
 import { tripFacts } from "@/components/shareClient";
 import { isOpen, phaseView, withTicks, type CheckItem, type TripFacts, type TripTab } from "@/lib/prepare";
+import { onPretendToday, pretendToday } from "@/lib/devClock";
 import { savingAvailable } from "@/lib/supabase/browser";
 import TodayLive from "./TodayLive";
 import { remember, remembered } from "./tabCache";
@@ -60,6 +61,8 @@ export default function Prepare({ id }: { id: string }) {
     const [error, setError] = useState<string | null>(null);
     const raw = useSyncExternalStore(onTicks, () => readTicks(id), () => "[]");
     const ticked = useMemo(() => parseTicks(raw), [raw]);
+    // in development the dev box's pretend date reads the trip again, so the tab turns from Prepare to Today at once
+    const pretend = useSyncExternalStore(onPretendToday, pretendToday, () => null);
 
     useEffect(() => {
         if (!savingAvailable) return;
@@ -73,7 +76,7 @@ export default function Prepare({ id }: { id: string }) {
         return () => {
             live = false;
         };
-    }, [id]);
+    }, [id, pretend]);
 
     if (error === MISSING) return <TripMissing />;
     if (error) return <p className="alert">Could not load the checklist: {error}</p>;
@@ -98,10 +101,13 @@ export default function Prepare({ id }: { id: string }) {
 
     return (
         <div className="prepare">
-            <div className="prepare-head">
-                <h2>{view.heading}</h2>
-                {view.phase === "before" && <p className="muted">{open ? `${open} of ${todo.length} still to do.` : "Everything here is settled."}</p>}
-            </div>
+            {/* during the trip the day's own heading (TodayLive) is the page's heading */}
+            {view.phase !== "during" && (
+                <div className="prepare-head">
+                    <h2>{view.heading}</h2>
+                    {view.phase === "before" && <p className="muted">{open ? `${open} of ${todo.length} still to do.` : "Everything here is settled."}</p>}
+                </div>
+            )}
             {/* during the trip, today's plan as a live timeline (and, in development, "Play the trip" on any phase via #play) */}
             <TodayLive id={id} during={view.phase === "during"} />
             <ol className="prepare-list">
@@ -112,7 +118,7 @@ export default function Prepare({ id }: { id: string }) {
                         </span>
                         <div className="prepare-body">
                             <p className="prepare-title">{item.title}</p>
-                            <p className="prepare-detail">{item.detail}</p>
+                            {item.detail && <p className="prepare-detail">{item.detail}</p>}
                             {item.lines && (
                                 <ul className="prepare-lines">
                                     {item.lines.map((l) => (

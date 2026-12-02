@@ -40,7 +40,8 @@ The planning pipeline, in order:
   ahead with a "book by" date, entry rules and practical facts per country, a packing list by season, length and the
   plan's activities. Lines the traveler ticks off are kept in their browser (`components/Prepare.tsx`).
 - `lib/devClock.ts`: a pretend "today" and time of day for development (`clockNow`, `requestToday`, `tripNow` for the
-  trip's local date and minute), set on `/dev`; ignored in production. Every feature that only shows in some condition
+  trip's local date and minute), set on `/dev` or from the dev box under the nav (`components/DevBar.tsx`: pretend
+  date and time, Play the trip on and off, folds away); ignored in production. Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
   (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made
@@ -67,6 +68,13 @@ The planning pipeline, in order:
   otherwise it returns the open questions and refuses to start), then the planning tools; edits (`remove_stop`,
   `move_to_day`, `add_stop`, `set_day`, `budget_options`/`fit_budget`, `hotel_options`/`choose_hotel`) rebuild from
   `draft.state` with `buildTrip` (real transit, no Claude), save with the version check and report what moved.
+  Spending: `list_expenses`, `add_expense`, `edit_expense`, `delete_expense` go through the store's expense functions
+  (members too); `store.agentUser` names the token's owner in the trip's history. Settling up: `settle_up` (balances and
+  the fewest payments, `lib/settle.ts`), `record_payment`, `confirm_payment` (only the person who received it),
+  `undo_payment` (whoever recorded it, or the owner) go through the store's payment functions, the same rules as the
+  Money tab; recording a payment moves no money.
+- Typed revisions are replans around the change: time a change frees must be filled with new sights before meals and
+  the final check, unless `edit_trip` says `keep_free_time` (`tooThin` in `lib/planSession.ts`).
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
 
 ## Pages (`app/`)

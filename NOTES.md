@@ -154,3 +154,9 @@ One idea runs through it: **the scheduler describes the time to fill, Claude sup
 
 - `split_area` warnings (13 over the bench trips), mostly areas with more than one day of sights, such as Bangkok's old town. These splits are legitimate, so the warning may need a softer wording or a size check.
 - Not yet tested in a real Claude run: `edit_trip` revisions, the too-short-shortlist refusal, restaurant picks anchored to sights, and the `low` effort default.
+
+## Revisions fill the time they free (2026-12-02)
+
+- A typed revision that frees time (shorter visits, removed stops) now has to add sights near the free time before meals and the final check, the same rule as a new plan (`tooThin` in `lib/planSession.ts`). Claude sets `keep_free_time` on `edit_trip` only when the traveler asked for the time to stay free. The planner prompt treats a broad request as a replan of the days it touches.
+- Not yet tried in a real Claude run: whether Claude adds good sights in its first edit, and how many of the 4 `edit_trip` calls it needs.
+- The free edits (MCP `remove_stop`, the website's remove button, `/api/revise`) call no model, so they still only fill from spares already on the shortlist.

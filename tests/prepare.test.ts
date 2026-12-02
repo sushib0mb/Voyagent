@@ -139,7 +139,7 @@ describe("phaseView", () => {
     it("is the day at hand during the trip, with only the problems still ahead", () => {
         const v = phaseView(facts({ today: "2027-01-17", problems: [CLOSED, NO_DINNER] }));
         expect([v.tab, v.heading]).toEqual(["Today", "During the trip"]);
-        expect(v.items[0]).toMatchObject({ id: "today", title: "Day 3 of 3", anchor: "day-3" });
+        expect(v.items[0]).toMatchObject({ id: "today", title: "Day 3 of 3 on the Plan tab", anchor: "day-3" });
         expect(v.items[1]).toMatchObject({ id: "spent", done: false });
         // Jan 16's closed museum is behind; Jan 17's missing dinner is today
         expect(v.items.find((i) => i.id === "plan")).toMatchObject({ title: "Fix a problem on day 3" });

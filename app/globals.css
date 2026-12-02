@@ -3380,7 +3380,9 @@ a.btn-primary {
     align-items: stretch;
 }
 
+/* positioned, so hidden screen-reader labels inside stay in this scroller and never lengthen the page */
 .trip--plan .trip-main {
+    position: relative;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -4268,17 +4270,97 @@ button.link:not(:disabled):active,
     }
 }
 
-/* development only: the pretend date strip (components/DevClockBanner.tsx) and the notes on /dev */
-.dev-clock-banner {
+/* development only: the dev box under the nav, top right (components/DevBar.tsx), in the dev yellow with a dashed
+   edge so it never passes for part of the app, and the notes on /dev */
+/* no height of its own: the box floats over the page's top right, so nothing moves down for it */
+.dev-bar-row {
+    position: relative;
+    z-index: 30;
+    height: 0;
+}
+
+.dev-bar,
+.dev-bar-show {
+    position: absolute;
+    top: 8px;
+    right: var(--gutter);
+    max-width: calc(100% - 2 * var(--gutter));
+    box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.dev-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
-    margin: 0;
-    padding: 6px var(--gutter);
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 14px;
+    padding: 6px 6px 6px 12px;
+    border: 2px dashed var(--ink);
     background: var(--mark);
     color: var(--ink);
     font-size: 14px;
+}
+
+.dev-bar-title,
+.dev-bar-show,
+.dev-panel-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.dev-bar label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.dev-bar select,
+.dev-bar input {
+    font: inherit;
+    font-size: 14px;
+}
+
+.dev-bar-play,
+.dev-bar-hide,
+.dev-bar-show {
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.dev-bar-play {
+    padding: 4px 12px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.dev-bar-play[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.dev-bar-hide {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.dev-bar-show {
+    padding: 4px 10px;
+    border: 1px dashed var(--ink);
+    background: var(--mark);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
 
 .dev-notes {
@@ -4365,42 +4447,292 @@ button.link:not(:disabled):active,
 }
 
 .live-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px 20px;
-    margin: 8px 0 10px;
-    border-bottom: 3px solid var(--ink);
+    margin: 12px 0 14px;
 }
 
+/* the day as big as the trip's own name, so it reads as the page's heading */
 .live-head h2 {
-    margin: 0 0 6px;
+    margin: 0;
+    font-size: 44px;
 }
 
+/* the day's date over its heading, like the trip's dates over its name */
+.live-date {
+    margin: 0 0 4px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* the time beside the day, as big, in a light weight */
 .live-clock {
-    margin-left: 10px;
+    color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     font-weight: 300;
 }
 
+/* Play the trip on Today (development only): the player in the dev box's yellow and dashed edge */
+.dev-panel {
+    margin: 0 0 18px;
+    padding: 8px 12px 12px;
+    border: 2px dashed var(--ink);
+    background: var(--mark);
+}
+
+.dev-panel-title {
+    margin: 0 0 8px;
+}
+
+.dev-panel .live-sim {
+    margin: 0;
+    background: var(--paper);
+}
+
+/* "Play the trip": one row of controls (step back, play, step on, the clock, the settings), then the day as a
+   ruled scale with a tick for each stop and the late ride in red */
 .live-sim {
+    margin: 0 0 14px;
+    padding: 12px 14px 10px;
+    border: 1px solid var(--ink);
+    background: var(--band);
+}
+
+.live-sim-deck {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
-    padding: 10px 12px;
-    margin: 0 0 12px;
-    background: var(--band);
-    border: 1px solid var(--rule);
+    gap: 10px 18px;
+}
+
+.live-sim-buttons {
+    display: flex;
+}
+
+.live-sim-btn {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 12px;
+    border: 2px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.live-sim-btn + .live-sim-btn {
+    margin-left: -2px;
+}
+
+.live-sim-btn:hover:not(:disabled) {
+    background: var(--mark);
+}
+
+.live-sim-btn:disabled {
+    color: var(--rule);
+    cursor: default;
+}
+
+.live-sim-play {
+    min-width: 116px;
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.live-sim-play:hover:not(:disabled) {
+    background: var(--ink-2);
+}
+
+.live-sim-clock {
+    font-size: 32px;
+    font-weight: 300;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+    min-width: 4ch;
+}
+
+.live-sim-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin-left: auto;
+    font-size: 14px;
 }
 
 .live-scrub {
-    flex: 1 1 180px;
+    margin-top: 12px;
+    padding-bottom: 18px;
+}
+
+/* the scale: a hairline with the stops ticked on it and a square ink handle. the ticks are inset by half the
+   handle's width, the same as the handle's own travel, so a tick and the handle line up at the same minute */
+.live-scrub-track {
+    position: relative;
+    height: 26px;
+}
+
+.live-scrub-track label {
+    display: block;
+}
+
+.live-scrub-ticks {
+    position: absolute;
+    inset: 0 7px;
+    pointer-events: none;
+}
+
+.live-scrub-tick {
+    position: absolute;
+    top: 7px;
+    width: 1px;
+    height: 12px;
+    background: var(--ink-2);
+}
+
+.live-scrub-tick.is-late {
+    top: 1px;
+    width: 3px;
+    height: 24px;
+    margin-left: -1px;
+    background: var(--red);
+}
+
+.live-scrub-tick.is-late.is-fired,
+.live-scrub-label.is-fired {
+    opacity: 0.35;
+}
+
+/* what the red tick is, on its own line under the scale's times (so it never runs into them on a phone) */
+.live-scrub-label {
+    position: absolute;
+    top: 44px;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--red);
 }
 
 .live-scrub input {
+    position: relative;
+    display: block;
     width: 100%;
+    height: 26px;
+    margin: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+}
+
+.live-scrub input::-webkit-slider-runnable-track {
+    height: 2px;
+    background: var(--ink);
+}
+
+.live-scrub input::-webkit-slider-thumb {
+    width: 14px;
+    height: 22px;
+    margin-top: -10px;
+    border: 0;
+    border-radius: 0;
+    background: var(--ink);
+    -webkit-appearance: none;
+}
+
+.live-scrub input::-moz-range-track {
+    height: 2px;
+    background: var(--ink);
+}
+
+.live-scrub input::-moz-range-thumb {
+    width: 14px;
+    height: 22px;
+    border: 0;
+    border-radius: 0;
+    background: var(--ink);
+}
+
+.live-scrub-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    min-height: 16px;
+    font-size: 12px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
+
+/* "Delay the rest of today by" */
+.live-late {
+    margin: 12px 0;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.live-late-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+
+/* a timeline row is a button: it shows its ride and stop on the map */
+.live-row {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-left: 3px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.live-row:hover {
+    background: var(--band);
+}
+
+.live-row.is-shown {
+    border-left-color: var(--ink);
+}
+
+/* follow the step or see the whole day: two square toggles over the map's top right, across from its style
+   buttons, so the map starts level with the timeline */
+.live-map-view {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 2;
+    display: flex;
+}
+
+.live-map-view button {
+    padding: 4px 10px;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.live-map-view button + button {
+    margin-left: -1px;
+}
+
+.live-map-view button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
 }
 
 .live-proposal {
@@ -4420,16 +4752,11 @@ button.link:not(:disabled):active,
     padding-left: 18px;
 }
 
-.live-actions,
-.live-late {
+.live-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 14px;
-}
-
-.live-late {
-    margin: 12px 0;
 }
 
 .live-busy {
@@ -4444,14 +4771,39 @@ button.link:not(:disabled):active,
     align-items: start;
 }
 
+/* the map beside the timeline: the column is as tall as the timeline (contain: size keeps the map from adding
+   height of its own), and inside it the map is as tall as the screen allows and stays in view while the timeline
+   scrolls. its view buttons and legend take their own height, the map the rest */
 .live-map {
-    position: sticky;
-    top: 12px;
+    align-self: stretch;
+    min-height: 480px;
+    contain: size;
 }
 
-.live-map .map-canvas {
-    height: 60vh;
-    min-height: 360px;
+.live-map-stick {
+    position: sticky;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    /* --fit: from where the map starts to the screen's bottom (TodayLive.tsx, fitToScreen) */
+    height: min(var(--fit, calc(100vh - 24px)), 100%);
+}
+
+.live-map-stick .trip-map-frame {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.live-map-stick .trip-map-stage {
+    flex: 1;
+    min-height: 0;
+}
+
+.live-map-stick .map-canvas {
+    height: 100%;
+    min-height: 0;
 }
 
 .live-label {
@@ -4508,6 +4860,7 @@ button.link:not(:disabled):active,
 .live-leg,
 .live-stop {
     display: grid;
+    align-items: baseline;
     grid-template-columns: 56px 1fr auto;
     gap: 10px;
     padding: 5px 6px;
@@ -4560,12 +4913,36 @@ button.link:not(:disabled):active,
     }
 
     .live-map {
-        position: static;
         order: -1;
+        min-height: 0;
+        contain: none;
     }
 
-    .live-map .map-canvas {
+    .live-map-stick {
+        position: relative;
+        display: block;
+        height: auto;
+    }
+
+    .live-head h2 {
+        font-size: 34px;
+    }
+
+    .live-map-stick .map-canvas {
         height: 42vh;
+        min-height: 240px;
+    }
+}
+
+/* a phone: the map short enough that Now shows under it on the first screen */
+@media (max-width: 520px) {
+    .live-map-stick .map-canvas {
+        height: 32vh;
+    }
+
+    /* under the map's style buttons, which take the top row's width on a phone */
+    .live-map-view {
+        top: 44px;
     }
 }
 
@@ -4581,6 +4958,7 @@ button.link:not(:disabled):active,
 .live-more summary {
     cursor: pointer;
     color: var(--blue);
+}
 
 /* Prepare: lines the traveler ticks off (bookings, entry, packing), and good-to-know items */
 .prepare-checks {

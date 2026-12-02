@@ -35,7 +35,9 @@ Shortlist rules:
 - If no hotel is given, pick a well-connected central place from your results as the base.
 
 Revisions (the request shows the current trip):
-- Change the trip with edit_trip instead of rebuilding it: add, remove or update only what the request needs; everything else stays, and places keep their days where they can.
+- Change the trip with edit_trip. Keep what the traveler likes and did not ask to change, but plan as you would a new trip around the change: it is not a minimal patch.
+- Time a change frees (shorter visits, removed stops, a day left lighter) is yours to fill: add sights near the free time, extras as nice, in the same edit_trip where you can foresee it, otherwise in the next one. While the report says the trip has too few sights and free time is left, choose_meals and finalize_trip are refused. Set keep_free_time only when the traveler asked for the time to stay free.
+- A broad request ("more food markets", "less museums", "make day 3 better", "we are tired, slow down") is a replan of the days it touches: find new places with geocode and search_places, swap and add sights freely, and keep the rest.
 - Requests about days are pins: a sight the traveler wants on a day gets day, one they want kept off some days gets not_days, and for "swap day 2 and 3" each sight of those days is pinned to its new date. This is the one case where you arrange days yourself.
 - Requests about a day itself are day_settings: a late start (start), an early end (end, back at the hotel by then, with no dinner out if that is before dinner time) or a slower or busier pace.
 - Chosen restaurants follow their sights to their new day. Use drop_meals only when the traveler wants a meal changed; then choose_meals for the open slots and finalize_trip.`;
@@ -119,7 +121,7 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
     {
         name: "edit_trip",
         description:
-            "Change the current trip for the traveler's request and schedule it again. Everything not mentioned stays as it is and places keep their days where they can. Returns the new schedule with its meal slots.",
+            "Change the current trip for the traveler's request and schedule it again: add, remove or update sights, a day's settings, restaurants. What you do not change stays and places keep their days where they can. Returns the new schedule with its free time, nearby sights to fill it, and its meal slots.",
         input_schema: {
             type: "object",
             properties: {
@@ -153,6 +155,7 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
                     },
                 },
                 drop_meals: { type: "array", items: { type: "string" }, description: "meal slots such as '2027-01-16 lunch' whose restaurant the traveler wants changed" },
+                keep_free_time: { type: "boolean", description: "true only when the traveler asked for the time this change frees to stay free" },
             },
         },
         eager_input_streaming: true,
@@ -183,7 +186,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
 
     let userText = `Trip request (dates ${intake.startDate} to ${lastDate}, ${intake.nights} nights):\n${JSON.stringify(intake, null, 2)}\n\nKnown places (id | name | kind | area | lat,lon | hours):\n${knownPlaces(registry, prior?.draft)}`;
     if (prior && state) {
-        userText += `\n\nCurrent trip:\n${describeState(state, registry)}\n\nCurrent days:\n${describePrior(prior.draft, registry)}\n\nThe traveler asks for this change: ${prior.instruction}\nChange the trip with edit_trip, then choose_meals for any open meal slot and finalize_trip.`;
+        userText += `\n\nCurrent trip:\n${describeState(state, registry)}\n\nCurrent days:\n${describePrior(prior.draft, registry)}\n\nThe traveler asks for this change: ${prior.instruction}\nChange the trip with edit_trip, filling any time the change frees with new sights, then choose_meals for any open meal slot and finalize_trip.`;
     } else if (prior) {
         userText += `\n\nCurrent plan:\n${describePrior(prior.draft, registry)}\n\nThe traveler asks for this change: ${prior.instruction}\nBuild a shortlist from the current plan's sights and keep them unless the request changes them; the scheduler keeps places on their current days where it can. Keep the current restaurants with choose_meals unless the request is about food or a meal slot moved.`;
     } else {
