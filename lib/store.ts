@@ -373,7 +373,7 @@ export function createStore(db: SupabaseClient) {
             const { role, data: [t, p, m, e] } = await readAs(userId, id, read);
             for (const r of [t, p, m, e]) if (r.error) throw dbError(r.error);
             if (!t.data) throw notFound();
-            const trip = t.data as { intake: Intake | null; issues: { level: string }[] | null; timezone: string | null };
+            const trip = t.data as { intake: Intake | null; issues: { level: string; code: string; day?: string; message: string }[] | null; timezone: string | null };
             const intake = trip.intake;
             const currency = (intake?.currency ?? "").trim().toUpperCase();
             const today = pretendToday ?? tripToday(trip.timezone ?? "");
@@ -396,8 +396,7 @@ export function createStore(db: SupabaseClient) {
                 flights: Boolean(intake?.arrivalTime || intake?.departureTime),
                 budget: intake?.budget ?? 0,
                 currency,
-                errors: (trip.issues ?? []).filter((i) => i.level === "error").length,
-                warnings: (trip.issues ?? []).filter((i) => i.level === "warning").length,
+                problems: (trip.issues ?? []).filter((i) => i.level === "error").map((i) => ({ code: i.code, day: i.day ?? null, message: i.message })),
                 travelers: (intake?.adults ?? 1) + (intake?.kids ?? 0),
                 people: list.length,
                 members: m.count ?? 0,

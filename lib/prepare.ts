@@ -7,6 +7,14 @@ import type { Role } from "./store";
 
 export type TripTab = "plan" | "prepare" | "money" | "people";
 
+// one error the real-world check found, as stored with the plan (lib/types.ts, Issue)
+export interface Problem {
+    code: string;
+    // the trip day it is on, YYYY-MM-DD, when it belongs to one
+    day: string | null;
+    message: string;
+}
+
 export interface Payment {
     from: string;
     to: string;
@@ -25,8 +33,8 @@ export interface TripFacts {
     flights: boolean;
     budget: number;
     currency: string;
-    errors: number;
-    warnings: number;
+    // the check's errors (warnings are not shown to the traveler)
+    problems: Problem[];
     // how many are traveling, from the request
     travelers: number;
     // people on the trip's list (who expenses are paid by and shared between)
@@ -43,6 +51,8 @@ export interface CheckItem {
     id: string;
     title: string;
     detail: string;
+    // more lines under the detail, e.g. each problem in the plan
+    lines?: string[];
     done: boolean;
     tab: TripTab;
     // a place on that tab to go straight to, e.g. the Plan tab's "Choose your base" card
@@ -67,6 +77,56 @@ export function tripPhase(today: string, startDate: string, nights: number): Pha
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const dayNumber = (startDate: string, day: string) => Math.round((Date.parse(day) - Date.parse(startDate)) / 86_400_000) + 1;
+const shortDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+// the Plan tab's section for one day (components/Itinerary.tsx); the plan opens that day when linked to it
+export const dayAnchor = (n: number) => `day-${n}`;
+
+// the checker's message, said for the traveler: the checker words some of them for the planning agent
+// (place ids, instructions to add a restaurant), which mean nothing on the Prepare tab
+export function problemText(p: Problem): string {
+    const m = p.message.trim();
+    switch (p.code) {
+        case "closed":
+            return m.replace(/ is closed during ([\d:]+)-([\d:]+) \(hours: (.+)\)$/, " is closed when you would be there ($1–$2); its hours are $3");
+        case "missed_start":
+            return m.replace(/^(.+): planned for ([\d:]+) but arrives ([\d:]+)$/, "$1 is planned for $2, but you would only get there at $3");
+        case "misses_flight":
+            return `Too late for your flight: the plan ${m}`;
+        case "no_dinner":
+            return "No dinner is planned";
+        case "dinner_time":
+            return m.split(";")[0].replace(/^dinner at/, "Dinner at") + ", outside the usual dinner hours";
+        case "day_too_long":
+            return `The day runs long: ${m}`;
+        case "unknown_place":
+        case "unknown_hotel":
+            return "A stop could not be matched to a real place";
+        case "date_out_of_range":
+            return "A day falls outside the trip's dates";
+        default:
+            return m.charAt(0).toUpperCase() + m.slice(1);
+    }
+}
+
+// a problem with the day it is on, e.g. "Day 3 (Sun, Jan 17): No dinner is planned"
+export function problemLine(p: Problem, startDate: string): string {
+    if (!p.day || !startDate) return problemText(p);
+    return `Day ${dayNumber(startDate, p.day)} (${shortDate(p.day)}): ${problemText(p)}`;
+}
+
+function planItem(f: TripFacts): CheckItem {
+    const [first] = f.problems;
+    if (!first) return { id: "plan", title: "The plan passes the real-world check", detail: "Every leg and visit fits real transit and opening hours.", done: true, tab: "plan" };
+    // straight to the day of the first problem
+    const anchor = first.day && f.startDate ? dayAnchor(dayNumber(f.startDate, first.day)) : undefined;
+    const fix = "Change or remove the stop on the Plan tab, or ask for a change there.";
+    if (f.problems.length === 1)
+        return { id: "plan", title: first.day && f.startDate ? `Fix a problem on day ${dayNumber(f.startDate, first.day)}` : "Fix a problem in the plan", detail: `${problemText(first)}. ${fix}`, done: false, tab: "plan", anchor };
+    return { id: "plan", title: `Fix ${plural(f.problems.length, "problem")} in the plan`, detail: fix, lines: f.problems.map((p) => problemLine(p, f.startDate)), done: false, tab: "plan", anchor };
+}
+
 export const money = (n: number, currency: string) => `${n.toFixed(2)} ${currency}`;
 
 // the things to settle before leaving, in the order they matter. the plan, stay, flights and budget are the
@@ -75,17 +135,7 @@ export function checklist(f: TripFacts): CheckItem[] {
     const owner = f.role === "owner";
     const items: CheckItem[] = [];
     if (owner) {
-        items.push(
-            f.errors > 0
-                ? { id: "plan", title: `Fix ${plural(f.errors, "problem")} in the plan`, detail: "The real-world check found legs or visits that do not work as planned.", done: false, tab: "plan" }
-                : {
-                      id: "plan",
-                      title: "The plan passes the real-world check",
-                      detail: "Every leg and visit fits real transit and opening hours.",
-                      done: true,
-                      tab: "plan",
-                  },
-        );
+        items.push(planItem(f));
         items.push(
             f.hotel.trim()
                 ? { id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" }

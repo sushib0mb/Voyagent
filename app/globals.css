@@ -379,7 +379,7 @@ code {
     border-top: 1px solid var(--rule);
 }
 
-.prepare-list li {
+.prepare-list > li {
     display: grid;
     grid-template-columns: 26px 1fr auto;
     align-items: start;
@@ -399,7 +399,7 @@ code {
     font-weight: 700;
 }
 
-.prepare-list li.is-done .prepare-mark {
+.prepare-list > li.is-done .prepare-mark {
     background: var(--ink);
     color: var(--paper);
 }
@@ -409,13 +409,22 @@ code {
     font-weight: 700;
 }
 
-.prepare-list li.is-done .prepare-title {
+.prepare-list > li.is-done .prepare-title {
     font-weight: 400;
 }
 
 .prepare-detail {
     margin: 2px 0 0;
     color: var(--ink-2);
+}
+
+.prepare-lines {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+
+.prepare-lines li {
+    margin: 2px 0;
 }
 
 .prepare-go {

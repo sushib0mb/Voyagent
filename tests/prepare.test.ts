@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BASE_ANCHOR, checklist, nextStep, tripPhase, type TripFacts } from "../lib/prepare";
 
+const CLOSED = { code: "closed", day: "2027-01-16", message: "Isabella Stewart Gardner Museum is closed during 10:00-11:30 (hours: Tu-Su 11:00-17:00)" };
+const NO_DINNER = { code: "no_dinner", day: "2027-01-17", message: 'no dinner stop; add a restaurant with meal "dinner" starting 18:00-20:30' };
+
 // a three-day trip for two, Jan 15-17 2027, fully set up
 const facts = (over: Partial<TripFacts> = {}): TripFacts => ({
     role: "owner",
@@ -11,8 +14,7 @@ const facts = (over: Partial<TripFacts> = {}): TripFacts => ({
     flights: true,
     budget: 1000,
     currency: "USD",
-    errors: 0,
-    warnings: 0,
+    problems: [],
     travelers: 2,
     people: 2,
     members: 1,
@@ -43,7 +45,7 @@ describe("checklist", () => {
     });
 
     it("lists what is open, with where to do it", () => {
-        const items = checklist(facts({ errors: 2, hotel: " ", flights: false, budget: 0, people: 1 }));
+        const items = checklist(facts({ problems: [CLOSED, NO_DINNER], hotel: " ", flights: false, budget: 0, people: 1 }));
         expect(items.filter((i) => !i.done).map((i) => [i.id, i.tab])).toEqual([
             ["plan", "plan"],
             ["stay", "plan"],
@@ -68,7 +70,25 @@ describe("checklist", () => {
     });
 
     it("shows a member only what they can act on", () => {
-        expect(checklist(facts({ role: "viewer", errors: 3, budget: 0 })).map((i) => i.id)).toEqual(["people"]);
+        expect(checklist(facts({ role: "viewer", problems: [CLOSED], budget: 0 })).map((i) => i.id)).toEqual(["people"]);
+    });
+});
+
+describe("plan problems", () => {
+    it("names a single problem with its day and links to that day", () => {
+        const item = checklist(facts({ problems: [CLOSED] }))[0];
+        expect(item).toMatchObject({ title: "Fix a problem on day 2", tab: "plan", anchor: "day-2", done: false });
+        expect(item.detail).toMatch(/^Isabella Stewart Gardner Museum is closed when you would be there \(10:00–11:30\); its hours are Tu-Su 11:00-17:00\./);
+    });
+
+    it("lists every problem in the traveler's words, never the agent's", () => {
+        const item = checklist(facts({ problems: [CLOSED, NO_DINNER] }))[0];
+        expect(item.title).toBe("Fix 2 problems in the plan");
+        expect(item.lines).toEqual([
+            "Day 2 (Sat, Jan 16): Isabella Stewart Gardner Museum is closed when you would be there (10:00–11:30); its hours are Tu-Su 11:00-17:00",
+            "Day 3 (Sun, Jan 17): No dinner is planned",
+        ]);
+        expect(nextStep(facts({ problems: [CLOSED] }))).toEqual({ text: "Fix a problem on day 2", tab: "plan", anchor: "day-2" });
     });
 });
 

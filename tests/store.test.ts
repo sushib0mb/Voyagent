@@ -97,7 +97,7 @@ describe("trip store", () => {
         const ALEX = "p-alex";
         const { db, queries } = fakeDb([
             { data: { user_id: USER }, error: null },
-            { data: { intake: intake(), issues: [{ level: "error" }, { level: "warning" }, { level: "warning" }], timezone: "America/New_York" }, error: null },
+            { data: { intake: intake(), issues: [{ level: "error", code: "no_dinner", day: "2027-01-15", message: "no dinner stop" }, { level: "warning", code: "lunch_time", message: "late lunch" }], timezone: "America/New_York" }, error: null },
             { data: [{ id: ALEX, name: "Alex", user_id: USER }, { id: SAM, name: "Sam", user_id: null }], error: null },
             { data: null, error: null, count: 1 } as Result,
             { data: [{ amount: "80", currency: "usd", day: "2027-01-15", paid_by: ALEX, shared_with: null }], error: null },
@@ -105,7 +105,7 @@ describe("trip store", () => {
         const f = await createStore(db).facts(USER, TRIP);
         expect(queries[1].calls.find((c) => c[0] === "select")![1]).not.toMatch(/draft|registry|days/);
         expect(queries[4].calls.find((c) => c[0] === "select")![1]).not.toMatch(/receipt/);
-        expect(f).toMatchObject({ role: "owner", startDate: "2027-01-15", errors: 1, warnings: 2, people: 2, members: 1, expenses: 1 });
+        expect(f).toMatchObject({ role: "owner", startDate: "2027-01-15", problems: [{ code: "no_dinner", day: "2027-01-15", message: "no dinner stop" }], people: 2, members: 1, expenses: 1 });
         expect(f.payments).toEqual([{ from: "Sam", to: "Alex", amount: 40 }]);
     });
 

@@ -57,6 +57,22 @@ export default function TripView({ id, initial }: Props) {
     const actions = useHeadActions();
 
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
+
+    // a link to one day (#day-3, e.g. from a problem on the Prepare tab) opens that day once the plan is here
+    const loaded = plan !== null;
+    useEffect(() => {
+        if (!loaded) return;
+        const fromLink = () => {
+            const m = /^#day-(\d+)$/.exec(window.location.hash);
+            if (!m) return;
+            setDay(Number(m[1]) - 1);
+            setFocus(null);
+            requestAnimationFrame(() => document.getElementById(`day-${m[1]}`)?.scrollIntoView({ block: "start" }));
+        };
+        fromLink();
+        window.addEventListener("hashchange", fromLink);
+        return () => window.removeEventListener("hashchange", fromLink);
+    }, [loaded]);
     const fail = (e: unknown) => addLog(failureText(e));
 
     // loads the saved trip, which also makes it the one later saves update

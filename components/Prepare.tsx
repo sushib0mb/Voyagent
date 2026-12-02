@@ -61,6 +61,13 @@ export default function Prepare({ id }: { id: string }) {
                         <div className="prepare-body">
                             <p className="prepare-title">{item.title}</p>
                             <p className="prepare-detail">{item.detail}</p>
+                            {item.lines && (
+                                <ul className="prepare-lines">
+                                    {item.lines.map((l) => (
+                                        <li key={l}>{l}</li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
                         {!item.done && (
                             <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
