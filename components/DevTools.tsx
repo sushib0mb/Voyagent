@@ -114,6 +114,25 @@ export default function DevTools() {
             await keep(await checkPlan(intake, draft, registry), true);
         });
 
+    // the running-late demo in one click: the Boston sample saved as a new trip, the clock at 11:30 on day 2 and the
+    // Today tab open. a 30 minute delay there pushes two sights to day 4, and day 4 then loses one of its own, so the
+    // re-plan's "Moved or left out" box shows a move and a sight left out, each with its keep/move/leave-out menu
+    const runningLateDemo = () =>
+        act(async () => {
+            if (!saved.available) throw new Error("the demo opens a saved trip's Today tab, which needs Supabase");
+            const boston = SAMPLES.find((s) => s.name === "boston") ?? SAMPLES[0];
+            const { intake, draft, registry } = upcoming(boston, new Date().toISOString().slice(0, 10));
+            setLog([`checking the ${boston.name} sample plan for the running-late demo, no claude call`]);
+            const plan = await checkPlan(intake, draft, registry);
+            saved.startNew();
+            const result = await saved.save(plan);
+            if (!result) return addLog("not saved; see the status above");
+            setPretendTime("11:30");
+            setPretendToday(addDays(intake.startDate, 1));
+            addLog("pretending it is day 2 at 11:30: on Today, press Re-plan the rest of today (30 min)");
+            router.push(`/trips/${result.id}/prepare`);
+        });
+
     // a trip as an agent's start_trip leaves it: the request and the known places, no plan yet. the Plan tab then
     // says the agent is still planning
     const emptyTrip = (sample: Sample) =>
@@ -209,6 +228,20 @@ export default function DevTools() {
                 An agent&apos;s edit showing up live: open a trip in another tab and press reschedule below; the edits over MCP save the same way. The
                 elicitation form needs a real MCP client with a session (not the stateless /api/mcp).
             </p>
+
+            <h2>See a condition: running late</h2>
+            <ul className="dev-conditions">
+                <li>
+                    <button type="button" disabled={busy || !saved.available} onClick={runningLateDemo}>
+                        Running late: moved and left out
+                    </button>
+                    <span>
+                        a new Boston trip, day 2 at 11:30 on the Today tab. Press &quot;Re-plan the rest of today&quot; at 30 min (about a minute): Old North Church
+                        and Skinny House move to day 4 and Massachusetts State House is left out of day 4. Change their menus (e.g. leave Skinny House out, keep
+                        the State House on day 4) and &quot;Re-plan with my changes&quot;. Uses real timetables, so the exact moves can vary
+                    </span>
+                </li>
+            </ul>
 
             <h2>See a condition: before-trip help</h2>
             <p>
