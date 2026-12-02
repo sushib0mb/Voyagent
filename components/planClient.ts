@@ -33,6 +33,8 @@ export const DEFAULT_INTAKE: Intake = {
     carDailyRate: 60,
     pace: "normal",
     interests: "temples, museums, ramen",
+    // one city unless the traveler adds more
+    moreCities: [],
 };
 
 // a plan and the trip request it was made for. the draft carries the state it was built from, when it has one

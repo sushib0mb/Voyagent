@@ -10,6 +10,7 @@ import { announceDates, announceSaved, useHeadActions } from "@/components/TripP
 import BudgetEditor from "@/components/BudgetEditor";
 import ChangePlan from "@/components/ChangePlan";
 import ChooseBase from "@/components/ChooseBase";
+import { isMultiCity } from "@/lib/cities";
 import FlightsCard, { type Flights } from "@/components/FlightsCard";
 import type { Focus } from "@/components/TripMap";
 import { listExpenses } from "@/components/moneyClient";
@@ -323,7 +324,7 @@ export default function TripView({ id, initial }: Props) {
             ) : (
                 <div className="trip-body" ref={body}>
                     <div className="trip-main">
-                        {!viewer && !hotelChosen(plan.intake) && <ChooseBase plan={plan} busy={busy} onOptions={setHotels} onPick={chooseHotel} />}
+                        {!viewer && !hotelChosen(plan.intake) && !isMultiCity(plan.intake) && <ChooseBase plan={plan} busy={busy} onOptions={setHotels} onPick={chooseHotel} />}
                         {!viewer && <FlightsCard key={`${plan.intake.arrivalTime}|${plan.intake.departureTime}`} intake={plan.intake} busy={busy} onSave={changeFlights} />}
                         <Itinerary
                             reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}

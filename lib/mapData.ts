@@ -1,7 +1,7 @@
 import { dayColor, readableText, shade } from "./colors";
 import { haversineKm } from "./distance";
 import { stopNames } from "./names";
-import { minToHhmm } from "./time";
+import { minToHhmm, travelTime } from "./time";
 import type { Evaluation, Leg, Place, Registry, Segment, TimedDay } from "./types";
 
 // turns an evaluated plan into what the map draws: route lines, stop markers and the steps of a day.
@@ -67,7 +67,7 @@ function rideTitle(s: Segment) {
 
 export function legSummary(l: Leg, name: (id: string) => string) {
     const how = l.mode === "transit" && l.lines.length ? `${l.mode} (${l.lines.join(", ")})` : l.mode;
-    return `${minToHhmm(l.departMin)} ${how} ${Math.round(l.minutes)} min · ${name(l.fromId)} → ${name(l.toId)}`;
+    return `${minToHhmm(l.departMin)} ${how} ${travelTime(l.minutes)} · ${name(l.fromId)} → ${name(l.toId)}`;
 }
 
 function line(path: Pos[], props: Record<string, string | number | number[]>): GeoJSON.Feature {
@@ -149,14 +149,18 @@ export function buildMapData(evaluation: Evaluation, registry: Registry, hotelId
         });
     });
 
-    const hotel = registry[hotelId];
-    if (hotel) {
-        markers.push({ key: "hotel", kind: "hotel", day: -1, stop: -1, label: "H", lat: hotel.lat, lon: hotel.lon, color: "#111111", title: `Hotel: ${hotel.name}`, offset: [0, 0] });
+    // a trip of several cities has a hotel in each later city too (HOTEL1, ...) and the airports or stations of
+    // each move (LEAVE1, REACH1, ...; lib/cities.ts)
+    const cityIds = (prefix: string) => Object.keys(registry).filter((id) => new RegExp(`^${prefix}\\d+$`).test(id)).sort();
+    for (const [i, id] of [hotelId, ...cityIds("HOTEL")].entries()) {
+        const hotel = registry[id];
+        if (!hotel) continue;
+        markers.push({ key: i ? `hotel-${id}` : "hotel", kind: "hotel", day: -1, stop: -1, label: "H", lat: hotel.lat, lon: hotel.lon, color: "#111111", title: `Hotel: ${hotel.name}`, offset: [0, 0] });
         if (!single) coords.push([hotel.lon, hotel.lat]);
     }
     // arrival and departure are often the same airport, one marker is enough
     const airports: Place[] = [];
-    for (const a of [registry.ARR, registry.DEP]) if (a && !airports.some((q) => q.lat === a.lat && q.lon === a.lon)) airports.push(a);
+    for (const a of [registry.ARR, registry.DEP, ...[...cityIds("LEAVE"), ...cityIds("REACH")].map((id) => registry[id])]) if (a && !airports.some((q) => q.lat === a.lat && q.lon === a.lon)) airports.push(a);
     for (const a of airports) {
         markers.push({ key: `airport:${a.id}`, kind: "airport", day: -1, stop: -1, label: "✈", lat: a.lat, lon: a.lon, color: "#6b7280", title: a.name, offset: [0, 0] });
     }

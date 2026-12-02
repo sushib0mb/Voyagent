@@ -4,7 +4,7 @@
 // has not said "On my way" for that ride. it lasts a while (LATE_FOR) and gives way to the next ride's warning
 
 import { daySteps } from "./mapData";
-import { minToHhmm } from "./time";
+import { minToHhmm, travelTime } from "./time";
 import type { Leg, TimedDay } from "./types";
 
 // minutes ahead of a ride's departure the warning starts; a walk has no train to catch, so it warns later
@@ -87,7 +87,7 @@ export function leaveText(a: LeaveAlert, day: TimedDay, hotelId: string, name: (
     const dest = stop ? `${stop.name}${stop.meal ? ` (${stop.meal})` : ""}` : a.home ? "the hotel" : name(leg.toId);
     const from = leg.fromId === hotelId ? " from the hotel" : "";
     const how = ride(leg);
-    const length = leg.mode === "transit" ? `, ${Math.round(leg.minutes)} min` : "";
+    const length = leg.mode === "transit" ? `, ${travelTime(leg.minutes)}` : "";
     return { head, to: `for ${dest}${from}`, detail: `Leave by ${minToHhmm(a.leaveBy)} · ${how}${length}` };
 }
 

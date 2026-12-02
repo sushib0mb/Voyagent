@@ -4,7 +4,7 @@
 
 import { haversineKm } from "./distance";
 import { daySteps } from "./mapData";
-import { addDays, minToHhmm } from "./time";
+import { addDays, minToHhmm, travelTime } from "./time";
 import type { DaySetting, Draft, DraftStop, Leg, Registry, TimedDay, TripState } from "./types";
 
 type Pos = [number, number];
@@ -131,11 +131,11 @@ export function travelerPosition(day: TimedDay, registry: Registry, minute: numb
 
 // the ride in words: "Green Line E toward Heath Street, then walk" or "walk"
 export function rideText(leg: Leg): string {
-    if (leg.mode === "walk") return `walk ${Math.max(1, Math.round(leg.minutes))} min`;
-    if (leg.mode === "drive") return `drive ${Math.round(leg.minutes)} min`;
-    if (leg.mode === "taxi") return `taxi ${Math.round(leg.minutes)} min`;
+    if (leg.mode === "walk") return `walk ${travelTime(Math.max(1, leg.minutes))}`;
+    if (leg.mode === "drive") return `drive ${travelTime(leg.minutes)}`;
+    if (leg.mode === "taxi") return `taxi ${travelTime(leg.minutes)}`;
     const rides = (leg.segments ?? []).filter((s) => s.mode !== "WALK" && s.mode !== "walk");
-    if (!rides.length) return leg.lines.length ? leg.lines.join(", ") : `transit ${Math.round(leg.minutes)} min`;
+    if (!rides.length) return leg.lines.length ? leg.lines.join(", ") : `transit ${travelTime(leg.minutes)}`;
     return rides.map((s) => `${s.short || s.line || s.mode.toLowerCase()}${s.headsign ? ` toward ${s.headsign}` : ""}`).join(", then ");
 }
 

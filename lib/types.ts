@@ -28,6 +28,28 @@ export interface Intake {
     carDailyRate: number;
     pace: Pace;
     interests: string;
+    // the cities after the first, in order (lib/cities.ts). `destination`, `hotel` and `lodgingNight` are the first
+    // city's, `nights` is the whole trip, and the flights in and out are the whole trip's. missing or empty: one city
+    moreCities?: CityStop[];
+}
+
+export type CityTravel = "flight" | "train" | "bus" | "drive";
+
+// a later city of a trip that visits several, and how the traveler gets there from the city before
+export interface CityStop {
+    destination: string;
+    nights: number;
+    // a hotel, station or area; "" for the city centre
+    hotel: string;
+    lodgingNight?: number | null;
+    travel: CityTravel;
+    // the airport or station the move leaves from and reaches; "" for the hotel (a drive)
+    leaveFrom: string;
+    leaveTime: string;
+    arriveAt: string;
+    arriveTime: string;
+    // what the move costs everyone; null when not known yet
+    travelCost?: number | null;
 }
 
 export interface Place {
@@ -85,6 +107,8 @@ export interface DraftDay {
     stops: DraftStop[];
     // one line from the scheduler on why the day looks like it does
     reason?: string;
+    // the day a trip moves to its next city: the stops before this index are in the city it leaves
+    moveAt?: number;
 }
 
 export interface Draft {
@@ -92,6 +116,8 @@ export interface Draft {
     local_costs: LocalCosts;
     days: DraftDay[];
     summary: string;
+    // a trip of several cities: the hotel of each city after the first (hotel_place_id is the first city's)
+    hotels?: string[];
     // what the plan was built from, saved with it so edits rebuild the days instead of patching them. missing on
     // plans from before it existed and on drafts edited stop by stop, which then rebuild from their days
     state?: TripState;
@@ -143,6 +169,8 @@ export interface Shortlist {
     apart?: string[][];
     days?: DaySetting[];
     summary: string;
+    // a trip of several cities: the hotel of each city after the first, as in Draft.hotels
+    hotels?: string[];
 }
 
 // a restaurant chosen for a meal. it remembers the places it sits between, so when the days change (a revision,
@@ -186,7 +214,8 @@ export interface SavedTimes {
     transitFactor: number;
 }
 
-export type LegMode = "walk" | "transit" | "drive" | "taxi";
+// "flight", "train" and "bus" are only the move between two cities, on the times the traveler gave
+export type LegMode = "walk" | "transit" | "drive" | "taxi" | "flight" | "train" | "bus";
 export type DataSource = "timetable" | "routed" | "estimate";
 
 // one ride or walk inside a transit leg, as transitous returns it
@@ -223,6 +252,8 @@ export interface Leg {
     geometry: [number, number][];
     segments?: Segment[];
     note?: string;
+    // the move from one city of the trip to the next (lib/legs.ts), on the traveler's own times
+    move?: boolean;
 }
 
 export interface TimedStop {

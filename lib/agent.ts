@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { haversineKm } from "./distance";
 import { findAirport, geocode, searchPlaces } from "./geo";
+import { moreCities } from "./cities";
 import type { Draft, Intake, Place, Registry } from "./types";
 
 // what the planner shares with any claude flow: the model call, token accounting, and the place search tools
@@ -71,7 +73,7 @@ export class UsageTotals {
     }
 }
 
-const GeocodeInput = z.object({ query: z.string().min(1) });
+const GeocodeInput = z.object({ query: z.string().min(1), near_place_id: z.string().optional() });
 const SearchInput = z.object({
     near_place_id: z.string(),
     keyword: z.string().min(2),
@@ -80,8 +82,8 @@ const SearchInput = z.object({
 export const SEARCH_TOOLS: Anthropic.Beta.BetaTool[] = [
     {
         name: "geocode",
-        description: "Find places by name or address (a landmark, a neighborhood, a hotel, a specific restaurant). Returns up to 5 places with ids, coordinates and opening hours when known. Results are biased toward the destination.",
-        input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+        description: "Find places by name or address (a landmark, a neighborhood, a hotel, a specific restaurant). Returns up to 5 places with ids, coordinates and opening hours when known. Results are biased toward the destination, or toward near_place_id when given (on a trip of several cities, CITY1, CITY2... for the later cities).",
+        input_schema: { type: "object", properties: { query: { type: "string" }, near_place_id: { type: "string" } }, required: ["query"] },
         eager_input_streaming: true,
     },
     {
@@ -117,7 +119,9 @@ export function placeLine(p: Place, coords = true) {
 export function knownPlaces(registry: Registry, plan?: Draft) {
     const all = Object.values(registry);
     if (!plan) return all.map((p) => placeLine(p)).join("\n");
-    const keep = new Set(["ARR", "DEP", plan.hotel_place_id, ...plan.days.flatMap((d) => d.stops.map((s) => s.place_id))]);
+    const keep = new Set(["ARR", "DEP", plan.hotel_place_id, ...(plan.hotels ?? []), ...plan.days.flatMap((d) => d.stops.map((s) => s.place_id))]);
+    // a trip of several cities: each city's centre, hotel and move stops (lib/cities.ts)
+    for (const id of Object.keys(registry)) if (/^(CITY|HOTEL|LEAVE|REACH)\d+$/.test(id)) keep.add(id);
     // the destination itself was found first, search_places and geocode bias toward it
     if (all[0]) keep.add(all[0].id);
     return all.filter((p) => keep.has(p.id)).map((p) => placeLine(p)).join("\n");
@@ -142,7 +146,45 @@ export async function prepareRegistry(intake: Intake, log: (m: string) => void):
         log(`finding hotel ${intake.hotel}`);
         for (const h of await geocode(intake.hotel, center)) registry[h.id] = h;
     }
+    await prepareCities(intake, registry, center, log);
     return registry;
+}
+
+// a trip of several cities (lib/cities.ts): each later city's centre and hotel, and the airport or station each
+// move leaves from and reaches, under the fixed ids CITY<k>, HOTEL<k>, LEAVE<k> and REACH<k>
+async function prepareCities(intake: Intake, registry: Registry, first: Place, log: (m: string) => void) {
+    if (!moreCities(intake).length) return;
+    const centres: Place[] = [first];
+    registry.CITY0 = { ...first, id: "CITY0" };
+    for (const [i, c] of moreCities(intake).entries()) {
+        const k = i + 1;
+        log(`finding ${c.destination}`);
+        const centre = (await geocode(c.destination))[0];
+        if (!centre) throw new Error(`could not find "${c.destination}"`);
+        centres.push(centre);
+        registry[`CITY${k}`] = { ...centre, id: `CITY${k}` };
+        const hotel = c.hotel.trim() ? (await geocode(c.hotel, centre))[0] : undefined;
+        if (c.hotel.trim() && !hotel) log(`could not find hotel ${c.hotel}; using the centre of ${c.destination}`);
+        registry[`HOTEL${k}`] = { ...(hotel ?? centre), id: `HOTEL${k}` };
+        // a flight between airports, a train or bus between stations; "" is the hotel itself
+        const stop = async (name: string, near: Place, alias: string) => {
+            if (!name.trim()) return;
+            // the trip's own airports are often the same ones (fly into LAS, later leave LAS for SFO)
+            const same = [registry.ARR && intake.arrivalAirport, registry.DEP && intake.departureAirport].indexOf(name.trim());
+            const known = c.travel === "flight" && same >= 0 ? [registry.ARR, registry.DEP][same] : undefined;
+            if (known && haversineKm(known, near) < 80) {
+                registry[alias] = { ...known, id: alias };
+                return;
+            }
+            log(`finding ${name}`);
+            // a failed lookup never stops the trip: the move then leaves from or reaches the hotel
+            const hit = await (c.travel === "flight" ? findAirport(name.trim(), near) : geocode(name.trim(), near).then((h) => h[0])).catch(() => undefined);
+            if (hit) registry[alias] = { ...hit, id: alias };
+            else log(`could not find ${name}; the move uses the hotel instead`);
+        };
+        await stop(c.leaveFrom, centres[k - 1], `LEAVE${k}`);
+        await stop(c.arriveAt, centre, `REACH${k}`);
+    }
 }
 
 // the airports again after the traveler changed their flights: looked up near the trip's base, dropped when the
@@ -215,7 +257,7 @@ export async function runSearch(
     if (call.name === "geocode") {
         const input = GeocodeInput.parse(call.input);
         log(`geocode "${input.query}"`);
-        const center = Object.values(registry)[0];
+        const center = (input.near_place_id && registry[input.near_place_id]) || Object.values(registry)[0];
         const hits = await geocode(input.query, center);
         for (const h of hits) registry[h.id] = h;
         return { text: hits.length ? hits.map((p) => placeLine(p)).join("\n") : "no results", error: false };

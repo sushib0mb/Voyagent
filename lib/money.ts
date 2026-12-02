@@ -1,3 +1,4 @@
+import { cityLegs, isMultiCity, legIntake, nightRate } from "./cities";
 import type { Draft, Evaluation, Intake, Issue, LocalCosts, Registry, TripState } from "./types";
 
 // what a trip costs: what was spent (the traveler's expenses), what the plan expects, and how to bring the rest
@@ -36,7 +37,13 @@ export function stayNight(intake: Intake, local?: Partial<LocalCosts>): { rate: 
 }
 
 // what the trip costs before any sight: the nights and the flights
-export function fixedCosts(intake: Intake, local?: Partial<LocalCosts>) {
+export function fixedCosts(intake: Intake, local?: Partial<LocalCosts>): { lodging: number; lodgingNight: number; lodgingEstimated: boolean; flights: number } {
+    // several cities: each city's nights at its own price, and the moves between them with the flights
+    if (isMultiCity(intake)) {
+        const parts = cityLegs(intake).map((_, k) => fixedCosts(legIntake(intake, k), local));
+        const lodging = parts.reduce((a, p) => a + p.lodging, 0);
+        return { lodging, lodgingNight: intake.nights > 0 ? lodging / intake.nights : 0, lodgingEstimated: parts.some((p) => p.lodgingEstimated), flights: parts.reduce((a, p) => a + p.flights, 0) };
+    }
     const night = stayNight(intake, local);
     return { lodging: night.rate * intake.nights, lodgingNight: night.rate, lodgingEstimated: night.estimated, flights: intake.flightsCost ?? 0 };
 }
@@ -107,8 +114,10 @@ function plannedDay(intake: Intake, evaluation: Evaluation, i: number): Record<C
     for (const s of day.stops) out[s.meal ? "food" : "activity"] += s.cost;
     for (const l of day.legs) out.transport += l.cost;
     if (intake.getAround === "car") out.transport += intake.carDailyRate;
-    if (i < intake.nights) out.lodging += typeof intake.lodgingNight === "number" ? intake.lodgingNight : (evaluation.totals.lodgingNight ?? 0);
+    if (i < intake.nights) out.lodging += nightRate(intake, day.date, evaluation.totals.lodgingNight ?? 0);
     if (i === 0) out.flights += intake.flightsCost ?? 0;
+    // a move between cities on its day
+    if (isMultiCity(intake)) for (const [k, leg] of cityLegs(intake).slice(1).entries()) if (leg.startDate === day.date) out.flights += intake.moreCities![k].travelCost ?? 0;
     return out;
 }
 

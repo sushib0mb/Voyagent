@@ -4,6 +4,7 @@ import { callModel, knownPlaces, MEALS_MODEL, modelClient, prepareRegistry, runS
 import { chooseRestaurants } from "./mealAgent";
 import { DEFAULT_LIMITS, describeState, PlanSession, type ToolOut } from "./planSession";
 import { withAsk } from "./profile";
+import { cityLegs, isMultiCity } from "./cities";
 import { addDays } from "./time";
 import type { Draft, Intake, Prior, Registry, StreamEvent } from "./types";
 
@@ -210,10 +211,19 @@ function describePrior(draft: Draft, registry: Registry) {
         .join("\n");
 }
 
+// a trip of several cities: which days are where, and how to find each city's sights
+function citiesNote(intake: Intake) {
+    if (!isMultiCity(intake)) return "";
+    const legs = cityLegs(intake)
+        .map((l) => `${l.destination} ${l.startDate} to ${l.endDate}${l.index ? ` (centre CITY${l.index}, hotel HOTEL${l.index})` : ""}`)
+        .join("; ");
+    return `\n\nSeveral cities: ${legs}. A moving day has the morning in one city and the evening in the next. Find each later city's sights with geocode near_place_id CITY<k>, and put every city's sights in one shortlist with enough for each city's own days; each sight is planned in its nearest city. hotel_place_id is the first city's hotel; the later cities' hotels are fixed.`;
+}
+
 // the request and the places known so far, the start of the first message
 export function firstMessage(intake: Intake, registry: Registry, plan?: Draft) {
     const lastDate = addDays(intake.startDate, intake.nights);
-    return `Trip request (dates ${intake.startDate} to ${lastDate}, ${intake.nights} nights):\n${JSON.stringify(intake)}\n\nKnown places (id | name | kind | area | lat,lon | hours):\n${knownPlaces(registry, plan)}`;
+    return `Trip request (dates ${intake.startDate} to ${lastDate}, ${intake.nights} nights):\n${JSON.stringify(intake)}${citiesNote(intake)}\n\nKnown places (id | name | kind | area | lat,lon | hours):\n${knownPlaces(registry, plan)}`;
 }
 
 // `profile`: what the traveler's earlier trips show (lib/profile.ts profileText), background for a new trip

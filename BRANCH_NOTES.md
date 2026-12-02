@@ -1,3 +1,35 @@
+# Several cities in one trip (claude/multi-city)
+
+**Why.** A real trip (Las Vegas, then a flight to San Francisco) could not be planned: a trip had one destination,
+one hotel and one time zone.
+
+**What changed.** `Intake.moreCities` lists the cities after the first, each with its nights, hotel, nightly price
+and the move from the city before (flight, train, bus or drive; the airport or station and local times; its price).
+`nights` stays the whole trip; the first city gets what the later ones leave. `lib/cities.ts` (pure) cuts a trip
+into one-city trips: each city's own dates, hotel and budget share, with the move out as its departure and the move
+in as its arrival. `lib/legs.ts` runs the unchanged scheduler and checker once per city (`schedule` and
+`evaluatePlan` hand a multi-city trip to it) and joins the results: the moving day has the morning in one city, the
+move as a leg on the traveler's times (`Leg.move`), and the evening in the next (`DraftDay.moveAt` marks the cut,
+`Draft.hotels` the later hotels). Every sight goes to its nearest city. The budget counts each city's nights at its
+own price and the moves with the flights; the over-budget check runs once for the whole trip. The places of the
+cities are found when the trip starts under fixed ids (`CITY<k>`, `HOTEL<k>`, `LEAVE<k>`, `REACH<k>`;
+`prepareCities` in `lib/agent.ts`); an airport the trip already uses is not looked up again, and a failed lookup falls
+back to the hotel. MCP `start_trip` takes `more_cities` (optional: left out, one city) and refuses cities whose
+nights or times do not fit; `find_place` takes `city`; the planner's `geocode` takes `near_place_id`. The form has a
+"More cities" section. The Plan page shows the ride to the airport, the move and the arrival as rows on a moving
+day; the map shows every city's hotel and airports. The trip is named "Las Vegas → San Francisco". The store keeps
+`moreCities` (it was stripped before).
+
+**Left out.** "Choose your base" (hotel help) is for one-city trips only (hidden, and MCP `hotel_options` refuses).
+The trip has one time zone, the first city's: right for cities in the same zone, but Today, leave-now and the dates
+would use the first city's clock across zones. Before-trip help reads the first city's country. The planner's
+estimate of a typical night is one figure for every city. On the map the move is drawn as a straight dashed line.
+
+**Test.** `npm test` (`tests/cities.test.ts`). `/dev` "Load Las Vegas → San Francisco" (built by
+`npx tsx bench/multiCitySample.ts` with the free map data and real transit, no Claude): day 3 shows the Flamingo,
+Harry Reid airport, the 13:00 flight, SFO, Union Square, then Golden Gate Bridge. `/trips/new` "More cities": add a
+city and give it all the nights to see the form refuse.
+
 # The budget is the whole trip (main)
 
 **Why.** A budget that left out food, the stay and flights did not match what a traveler means by "the budget".

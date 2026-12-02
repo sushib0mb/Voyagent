@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { photoFor, unsplash, type CityPhoto } from "@/components/cityPhotos";
+import { tripCities } from "@/lib/cities";
 import { addDays } from "@/lib/time";
 import type { Intake } from "@/lib/types";
 
@@ -15,7 +16,7 @@ export default function TripHeader({ intake }: { intake: Intake }) {
     const [seen, setSeen] = useState<CityPhoto[]>([photo]);
     if (!seen.includes(photo)) setSeen([...seen, photo]);
 
-    const place = intake.destination.trim();
+    const place = intake.destination.trim() && tripCities(intake);
     const travelers = intake.adults + intake.kids;
     const facts = [
         intake.nights === 0 ? "a day trip" : `${intake.nights} night${intake.nights === 1 ? "" : "s"}`,

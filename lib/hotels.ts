@@ -1,4 +1,4 @@
-import { addDays } from "./time";
+import { addDays, travelTime } from "./time";
 import type { Draft, Intake, Place, Registry, TripState } from "./types";
 
 // choosing where to stay when the traveler named no hotel. pure and safe in the browser: the search and the
@@ -57,5 +57,5 @@ export function withHotel(plan: { intake: Intake; draft: Draft; registry: Regist
 
 // "about 18 min" or "about ~18 min" when part of it is the rough estimate
 export function hotelMinutes(o: HotelOption) {
-    return `${o.estimated ? "~" : ""}${Math.round(o.avgMin)} min`;
+    return `${o.estimated ? "~" : ""}${travelTime(o.avgMin)}`;
 }

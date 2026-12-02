@@ -1,12 +1,12 @@
 import { z } from "zod";
-import type { Intake } from "./types";
+import type { CityStop, Intake } from "./types";
 
 // the questions a trip starts from, in one place: the website's form (components/TripForm.tsx) takes its labels,
 // hints and choices from here, and the MCP server asks an outside agent's user the same questions, by
 // elicitation or through start_trip (lib/mcp/server.ts). the table is keyed by every field of Intake, so a field
 // added to the request without a question here does not compile. pure, safe in the browser
 
-export type QuestionKind = "text" | "date" | "time" | "count" | "number" | "currency" | "choice" | "yesno";
+export type QuestionKind = "text" | "date" | "time" | "count" | "number" | "currency" | "choice" | "yesno" | "cities";
 
 export interface Choice {
     value: string;
@@ -62,7 +62,15 @@ export const HOTEL_HELP_CHOICES: Choice[] = [
 const TABLE: Table = {
     destination: { field: "destination", label: "where to", ask: "Where are you going?", hint: "a city, e.g. Lisbon", kind: "text", max: 200 },
     startDate: { field: "start_date", label: "first day", ask: "What is the first day of the trip?", hint: "YYYY-MM-DD", kind: "date" },
-    nights: { field: "nights", label: "nights", ask: "How many nights?", kind: "count", min: 0, max: 14, suggest: 3 },
+    nights: { field: "nights", label: "nights", ask: "How many nights, for the whole trip?", kind: "count", min: 0, max: 14, suggest: 3 },
+    moreCities: {
+        field: "more_cities",
+        label: "more cities",
+        ask: "Is it one city, or several? For each city after the first: its name, nights there, hotel, and how you get there from the city before (flight, train, bus or drive) with the airport or station and the local times you leave and arrive.",
+        hint: "the first city is `destination` and takes the nights the later cities leave; the trip's own flights land in the first city and leave from the last",
+        kind: "cities",
+        blank: "one city only",
+    },
     arrivalAirport: {
         field: "arrival_airport",
         label: "arrive at",
@@ -186,6 +194,7 @@ const ORDER: (keyof Intake)[] = [
     "destination",
     "startDate",
     "nights",
+    "moreCities",
     "arrivalAirport",
     "arrivalTime",
     "departureAirport",
@@ -214,8 +223,9 @@ export const question = <K extends keyof Intake>(key: K) => ({ key, ...TABLE[key
 const asked = (q: Question, a: Partial<Intake>) => !q.when || q.when(a);
 
 // the questions still to ask, given the answers so far
+// the cities are never missing: left out, the trip is the one destination it names
 export function missingQuestions(answers: Partial<Intake>): Question[] {
-    return QUESTIONS.filter((q) => asked(q, answers) && answers[q.key] === undefined);
+    return QUESTIONS.filter((q) => q.kind !== "cities" && asked(q, answers) && answers[q.key] === undefined);
 }
 
 // a complete request once nothing is missing
@@ -223,7 +233,8 @@ export function toIntake(answers: Partial<Intake>): Intake | null {
     if (missingQuestions(answers).length) return null;
     const out: Record<string, unknown> = {};
     for (const q of QUESTIONS) {
-        if (asked(q, answers)) out[q.key] = answers[q.key];
+        if (q.kind === "cities") out[q.key] = answers[q.key] ?? [];
+        else if (asked(q, answers)) out[q.key] = answers[q.key];
         else if (q.otherwise !== undefined) out[q.key] = q.otherwise;
     }
     const intake = out as unknown as Intake;
@@ -252,11 +263,42 @@ function schemaOf(q: Question): z.ZodType {
             return z.enum(q.choices!.map((c) => c.value) as [string, ...string[]]);
         case "yesno":
             return z.boolean();
+        case "cities":
+            return z.array(cityShape).max(5);
     }
 }
 
+// a later city as an agent sends it. no nulls in here: an unknown price is left out, which some clients handle
+// better than a nullable number
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/, "HH:MM");
+const cityShape = z.object({
+    destination: z.string().min(1).max(200).describe("the city"),
+    nights: z.number().int().min(0).max(14).describe("nights in this city"),
+    hotel: z.string().max(300).describe('a hotel, station or area; "" for the city centre'),
+    lodging_per_night: z.number().min(0).optional().describe("what the stay here costs a night, for everyone; leave out when not known"),
+    travel: z.enum(["flight", "train", "bus", "drive"]).describe("how the traveler gets here from the city before"),
+    leave_from: z.string().max(200).describe('the airport or station the move leaves from; "" to leave from the hotel (a drive)'),
+    leave_time: hhmm.describe("local time the move leaves, on the first day in this city"),
+    arrive_at: z.string().max(200).describe('the airport or station it reaches; "" to go straight to the hotel'),
+    arrive_time: hhmm.describe("local time it arrives, the same day"),
+    travel_cost: z.number().min(0).optional().describe("what the move costs, for everyone; leave out when not known"),
+});
+
+const toCity = (c: z.infer<typeof cityShape>): CityStop => ({
+    destination: c.destination,
+    nights: c.nights,
+    hotel: c.hotel,
+    lodgingNight: c.lodging_per_night ?? null,
+    travel: c.travel,
+    leaveFrom: c.leave_from,
+    leaveTime: c.leave_time,
+    arriveAt: c.arrive_at,
+    arriveTime: c.arrive_time,
+    travelCost: c.travel_cost ?? null,
+});
+
 // what a blank answer is sent as: "" for text, null for a number
-const blankAs = (q: Question) => (q.kind === "number" ? "null" : '""');
+const blankAs = (q: Question) => (q.kind === "number" ? "null" : q.kind === "cities" ? "[]" : '""');
 const describe = (q: Question) => [q.ask, q.hint, q.blank && `${blankAs(q)} means ${q.blank}`].filter(Boolean).join(" ");
 
 // start_trip's arguments: every question by its field name, all optional
@@ -265,7 +307,11 @@ export const answerShape = Object.fromEntries(QUESTIONS.map((q) => [q.field, sch
 // the agent's arguments (by field name) as answers (by Intake key); unknown fields are ignored
 export function fromFields(args: Record<string, unknown>): Partial<Intake> {
     const out: Record<string, unknown> = {};
-    for (const q of QUESTIONS) if (args[q.field] !== undefined) out[q.key] = args[q.field];
+    for (const q of QUESTIONS) {
+        const v = args[q.field];
+        if (v === undefined) continue;
+        out[q.key] = q.kind === "cities" && Array.isArray(v) ? v.map((c) => (cityShape.safeParse(c).success ? toCity(c) : c)) : v;
+    }
     return out as Partial<Intake>;
 }
 
@@ -273,7 +319,7 @@ export function fromFields(args: Record<string, unknown>): Partial<Intake> {
 export function questionLine(q: Question) {
     const choices = q.choices ? ` choices: ${q.choices.map((c) => `${q.kind === "yesno" ? c.value === "yes" : c.value} (${c.label}${c.hint ? `: ${c.hint}` : ""})`).join(", ")}.` : "";
     const suggest = q.suggest !== undefined ? ` suggested: ${JSON.stringify(q.suggest)}.` : "";
-    const blank = q.blank ? ` ${q.kind === "number" ? "null" : '"" (empty)'} means ${q.blank}.` : "";
+    const blank = q.blank ? ` ${q.kind === "number" ? "null" : q.kind === "cities" ? "[] (empty list)" : '"" (empty)'} means ${q.blank}.` : "";
     const hint = q.hint && !q.choices ? ` (${q.hint})` : "";
     return `- ${q.field}: ${q.ask}${hint}${choices}${suggest}${blank}`;
 }
@@ -309,6 +355,8 @@ function primitive(q: Question): Primitive {
             return { type: "string", ...base, oneOf: q.choices!.map((c) => ({ const: c.value, title: c.hint ? `${c.label}: ${c.hint}` : c.label })), ...(typeof q.suggest === "string" ? { default: q.suggest } : {}) };
         case "yesno":
             return { type: "boolean", ...base, ...(typeof q.suggest === "boolean" ? { default: q.suggest } : {}) };
+        case "cities":
+            throw new Error("a list of cities is not a form field");
     }
 }
 
@@ -319,6 +367,8 @@ export function elicitSchema(open: Question[], answers: Partial<Intake>): Elicit
     const properties: Record<string, Primitive> = {};
     const required: string[] = [];
     for (const q of open) {
+        // a list of cities cannot go in a flat form: the agent passes it, and the form leaves it at one city
+        if (q.kind === "cities") continue;
         properties[q.field] = primitive(q);
         if (!q.blank && !q.when) required.push(q.field);
     }
@@ -333,8 +383,10 @@ export function elicitSchema(open: Question[], answers: Partial<Intake>): Elicit
 export function fromForm(content: Record<string, unknown>, shown: ElicitSchema): Partial<Intake> {
     const answers = fromFields(content);
     for (const q of QUESTIONS) {
-        if (!shown.properties[q.field] || answers[q.key] !== undefined) continue;
-        if (q.blank) (answers as Record<string, unknown>)[q.key] = q.kind === "number" ? null : "";
+        if (answers[q.key] !== undefined) continue;
+        // the cities are never in the form: still unanswered after it means one city
+        if (q.kind === "cities") (answers as Record<string, unknown>)[q.key] = [];
+        else if (shown.properties[q.field] && q.blank) (answers as Record<string, unknown>)[q.key] = q.kind === "number" ? null : "";
     }
     return answers;
 }

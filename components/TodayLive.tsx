@@ -16,7 +16,7 @@ import { lateBy as lateFor, leaveAlert, leaveText, takenBy } from "@/lib/leaveNo
 import { daySteps } from "@/lib/mapData";
 import type { Expense } from "@/lib/money";
 import { paidAt } from "@/lib/paid";
-import { minToHhmm } from "@/lib/time";
+import { minToHhmm, travelTime } from "@/lib/time";
 import type { TimedDay } from "@/lib/types";
 
 // the map needs the browser
@@ -579,7 +579,7 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                     </>
                                 )}
                                 {rideText(nextStop.leg)}
-                                {nextStop.leg.mode === "transit" && `, ${Math.round(nextStop.leg.minutes)} min`}
+                                {nextStop.leg.mode === "transit" && `, ${travelTime(nextStop.leg.minutes)}`}
                             </p>
                             <LeaveReminders {...reminders} />
                         </section>

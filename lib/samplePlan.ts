@@ -1,6 +1,7 @@
 import bangkok from "./samples/bangkok.json";
 import boston from "./samples/boston.json";
 import tokyo from "./samples/tokyo.json";
+import vegasSf from "./samples/vegas-sf.json";
 import type { Draft, Intake, Registry, TripState } from "./types";
 
 // fixed trips for the public sample page and the dev buttons, checked and routed like a real plan but never sent to claude.
@@ -18,4 +19,4 @@ export interface Sample {
 
 // json imports type tuples like bbox as plain arrays, so they need the cast. the state goes in the draft, where
 // saved trips keep it, so removing a stop rebuilds the days like on a real plan
-export const SAMPLES: Sample[] = ([tokyo, bangkok, boston] as unknown as Sample[]).map((s) => ({ ...s, draft: { ...s.draft, state: s.draft.state ?? s.state } }));
+export const SAMPLES: Sample[] = ([tokyo, bangkok, boston, vegasSf] as unknown as Sample[]).map((s) => ({ ...s, draft: { ...s.draft, state: s.draft.state ?? s.state } }));
