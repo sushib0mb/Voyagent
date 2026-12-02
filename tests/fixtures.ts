@@ -23,7 +23,7 @@ export const intake = (over: Partial<Intake> = {}): Intake => ({
     ...over,
 });
 
-const place = (id: string, name: string, kind: string, lat: number, lon: number, openingHours?: string): Place => ({ id, name, kind, lat, lon, openingHours, source: "nominatim" });
+export const place = (id: string, name: string, kind: string, lat: number, lon: number, openingHours?: string): Place => ({ id, name, kind, lat, lon, openingHours, source: "nominatim" });
 
 export const HOTEL = place("hotel", "Back Bay Hotel", "tourism=hotel", 42.3503, -71.0753);
 export const MFA = place("mfa", "Museum of Fine Arts", "tourism=museum", 42.3394, -71.0942, "Mo-Su 10:00-17:00");

@@ -19,10 +19,12 @@ against real transit, hours and budget). Everything after planning works without
 | Flights after planning | "Add your flights" on Prepare opens a card on the Plan page (`#flights`); the airports are found again and the first and last days rebuilt for free. | `components/FlightsCard.tsx`, `/api/revise` (`airports: true`), `refreshAirports` in `lib/agent.ts` |
 | Hotel help | When no hotel was given, "Choose your base" offers three hotels near the plan's sights, ranked by average transit minutes to them; picking one rebuilds the plan for free. No prices or ratings (the free map data has none). | `lib/hotels.ts`, `lib/hotelSearch.ts`, `components/ChooseBase.tsx`, `app/api/hotels` |
 | Live trip | During the trip, Today shows the day as a live timeline: now, next stop with the line and leave-by time, what is left. "Running late by 15/30/45/60 min · Re-plan from now" rebuilds the rest of today from where the traveler is (stops already made stay as they happened), shown as a preview and saved only on "Keep". | `lib/live.ts`, `components/TodayLive.tsx`, `DaySetting.done` / `DaySetting.from` in the scheduler |
-| Play the trip (demo) | Development only (`#play` on Today, or `/dev`): runs a day on a fast clock, the map dot moves along each ride, and a late bus triggers the re-plan so an audience sees it happen. Changes nothing unless "Keep" is pressed. | `components/TodayLive.tsx`, `lib/live.ts` |
+| Play the trip (demo) | Development only (`#play` on Today, the dev box, or `/dev`): runs a day on a fast clock, the map dot moves along each ride, and a late bus triggers the re-plan so an audience sees it happen. A player (step arrows, a marker for the late ride on its time scale) shows only to developers and hides with the dev box. Changes nothing unless "Keep" is pressed. | `components/TodayLive.tsx`, `lib/live.ts` |
+| Revisions fill the time they free | A typed revision ("cut museum time", "slow down day 3") is a replan around the change: time it frees must be filled with new sights before `choose_meals` and `finalize_trip` are allowed, unless `edit_trip` sets `keep_free_time` because the traveler asked. The refusal stops once the `edit_trip` calls run out, so a run never gets stuck. Broad requests are replans of the days they touch. | `lib/planSession.ts` (`tooThin`, `THIN_REVISION`), `lib/planner.ts` (prompt), `tests/planSession.test.ts` |
 | Mark as paid | Each settle-up line ("Sam pays Alex 40") has "Mark as paid"; the person who received it confirms it from their account; whoever recorded it (or the owner) can undo it. Balances count the payments made. Needs migration 0006. | `lib/settle.ts`, `lib/store.ts` (payments), `app/api/trips/[id]/payments/**`, `components/Expenses.tsx` |
-| MCP as the main way in | `start_trip` asks the same questions as the website form (from one list, `lib/intakeQuestions.ts`), by elicitation when the client can, otherwise it returns the open questions. Edits over MCP (`remove_stop`, `move_to_day`, `add_stop`, `set_day`, `budget_options`/`fit_budget`, `hotel_options`/`choose_hotel`) rebuild for free and say what moved. | `lib/mcp/server.ts`, `lib/intakeQuestions.ts`, `lib/changes.ts` |
-| Dev conditions | `/dev` "See a condition": pretend dates and times of day (before, during day 2 at 11:30, after), over budget, a shared expense, booking deadlines ahead or passed, summer and wet-season samples, hotel help, Play the trip. A yellow strip shows while a pretend date is set. | `lib/devClock.ts`, `components/DevTools.tsx`, `components/DevClockBanner.tsx` |
+| MCP as the main way in | `start_trip` asks the same questions as the website form (from one list, `lib/intakeQuestions.ts`), by elicitation when the client can, otherwise it returns the open questions. Edits over MCP (`remove_stop`, `move_to_day`, `add_stop`, `set_day`, `budget_options`/`fit_budget`, `hotel_options`/`choose_hotel`) rebuild for free and say what moved. Spending and settling up over MCP too: `list_expenses`, `add_expense`, `edit_expense`, `delete_expense`, `settle_up`, `record_payment`, `confirm_payment`, `undo_payment`, through the same store functions and rules as the Money tab (members included; `store.agentUser` names the token's owner in History). | `lib/mcp/server.ts`, `lib/intakeQuestions.ts`, `lib/changes.ts` |
+| Dev conditions | `/dev` "See a condition": pretend dates and times of day (before, during day 2 at 11:30, after), over budget, a shared expense, booking deadlines ahead or passed, summer and wet-season samples, hotel help, Play the trip. On the Prepare/Today tab a dev box sets a pretend date and time and turns Play the trip on and off; it folds away to a small tab (remembered in the browser). It replaced the old yellow strip. | `lib/devClock.ts`, `components/DevTools.tsx`, `components/DevBar.tsx` |
+| Presentation polish | Landing text written for travelers; Prepare grouped into to do, done and lists; My trips as a list or cards; a shorter guest sign-in; a site footer (not inside a trip); a README with screenshots (`docs/screenshots/`), a Tokyo tour and a diagram of how a plan is made. | `app/page.tsx`, `components/Prepare.tsx`, `app/trips/page.tsx`, `components/SiteFooter.tsx`, `README.md` |
 | Cleaner Plan page | Only real problems get a footnote mark; estimated ride times show a "~". Save and Cancel are a matched pair of real buttons everywhere. | `components/Itinerary.tsx`, `app/globals.css` (`.btn-secondary`) |
 
 ### From the earlier round (still current)
@@ -51,7 +53,7 @@ against real transit, hours and budget). Everything after planning works without
 
 ## Testing
 
-- `npm test` (231 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
+- `npm test` (237 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
   pass on `main` as merged.
 - **Never run real Claude plans without the project owner's OK**: they cost money. Nothing added in this round calls
   Claude.
@@ -79,6 +81,9 @@ History.
 - A real deployment (`DEPLOY.md`), and an edit from Claude Desktop over MCP showing up live.
 - Live trip on a car trip, on the arrival or departure day with flights, and on a trip whose plan has no saved state.
 - Before-trip help for Tokyo and Bangkok in the browser (covered by tests only).
+- Revisions filling the time they free, in a real Claude run (needs the owner's OK): does the first `edit_trip` add good
+  sights, how many of the 4 calls does it use, and is `keep_free_time` set only when asked.
+- The MCP expense and payment tools from a real client (Claude Desktop), with a member's token as well as the owner's.
 
 ## Decisions waiting on the owner
 
@@ -134,6 +139,10 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 - The head's Next step behaves oddly on a trip whose plan is still empty.
 - Re-plan from now takes about a minute (every leg of every day is re-checked) and can nudge later days a little.
 - Removing a stop already made today does nothing (it lives in the day's `done`, not the shortlist).
+- Removing a sight (the website's remove button, MCP `remove_stop`) now fills free time the shortlist has no spares
+  for with nearby sights from the free map search (`lib/sightFill.ts`, `buildTrip`'s `fillSights`), as extras, with
+  "entry price not known" (they count 0 in the budget). Tested with mocks only, never against the real map search or
+  in the browser. The other free edits (move, day settings, budget, hotel, running late) do not fill.
 - Before-trip ticks do not follow the traveler to another device (would need a table).
 - Smaller: hide "Continue with Google" while Google is off; undo from History (before/after is already stored); an
   editor role for members who should change the plan.

@@ -206,8 +206,8 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
     // the free rebuild, the same path as the website's edits (/api/revise): the days are arranged again from the
     // edited state with real transit, open meals get a nearby restaurant, no model is called. saved over the
     // version just loaded, so a change made elsewhere in the meantime gets a 409 instead of being overwritten
-    async function rebuild(trip: Trip, registry: Registry, state: TripState, signal: AbortSignal, what: string, intake: Intake = trip.intake) {
-        const built = await slow(() => buildTrip(intake, state, registry, { previous: trip.draft, fillMeals: true, signal }));
+    async function rebuild(trip: Trip, registry: Registry, state: TripState, signal: AbortSignal, what: string, intake: Intake = trip.intake, fillSights = false) {
+        const built = await slow(() => buildTrip(intake, state, registry, { previous: trip.draft, fillMeals: true, fillSights, signal }));
         const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake, draft: built.draft, evaluation: built.evaluation, registry }));
         return summary(trip, built.draft, built.evaluation, registry, saved.version, what, built.adjustments);
     }
@@ -430,11 +430,16 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         {
             title: "Remove a stop",
             description:
-                "Remove one stop from the saved plan. A sight leaves the trip and the days are arranged again (the others keep their days where they can); a restaurant is replaced by another one nearby. Re-checked with real transit and saved; returns what moved.",
-            inputSchema: { trip_id: tripId, day: date, index: stopIndex },
+                "Remove one stop from the saved plan. A sight leaves the trip and the days are arranged again (the others keep their days where they can); free time it leaves that no other sight on the shortlist can fill gets nearby sights from the map, unless keep_free_time. A restaurant is replaced by another one nearby. Re-checked with real transit and saved; returns what moved and what was added.",
+            inputSchema: {
+                trip_id: tripId,
+                day: date,
+                index: stopIndex,
+                keep_free_time: z.boolean().optional().describe("true only when the traveler wants the time this frees to stay free"),
+            },
             annotations: { destructiveHint: true },
         },
-        run(async ({ trip_id, day, index }: { trip_id: string; day: string; index: number }, signal) => {
+        run(async ({ trip_id, day, index, keep_free_time }: { trip_id: string; day: string; index: number; keep_free_time?: boolean }, signal) => {
             const { trip, registry } = await load(trip_id);
             const stop = stopAt(savedPlan(trip), day, index);
             const state = trip.draft.state;
@@ -445,8 +450,10 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const { list, meals, rejected = [] } = state;
             const next: TripState = stop.meal
                 ? { ...state, meals: meals.filter((m) => !(m.date === day && m.kind === stop.meal)), rejected: [...rejected, stop.place_id] }
-                : { ...state, list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) } };
-            return rebuild(trip, registry, next, signal, stop.meal ? `replaced ${nameOf(stop, registry)} (${stop.meal} on ${day})` : `removed ${nameOf(stop, registry)}`);
+                : // rejected too, so filling the time it frees never brings it back
+                  { ...state, list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) }, rejected: [...rejected, stop.place_id] };
+            const what = stop.meal ? `replaced ${nameOf(stop, registry)} (${stop.meal} on ${day})` : `removed ${nameOf(stop, registry)}`;
+            return rebuild(trip, registry, next, signal, what, trip.intake, !stop.meal && !keep_free_time);
         }),
     );
 

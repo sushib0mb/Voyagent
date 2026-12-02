@@ -186,9 +186,10 @@ export default function TripView({ id, initial }: Props) {
         const name = stop.name_en ?? plan.registry[stop.place_id]?.name ?? stop.place_id;
         const next: TripState = stop.meal
             ? { list, meals: meals.filter((m) => !(m.date === date && m.kind === stop.meal)), rejected: [...rejected, stop.place_id] }
-            : { list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) }, meals, rejected };
+            : // a removed sight is rejected too, so filling the time it frees never brings it back
+              { list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) }, meals, rejected: [...rejected, stop.place_id] };
         addLog(stop.meal ? `finding another place for ${stop.meal} instead of ${name}` : `removing ${name} and arranging the days again`);
-        revisePlan(plan, next)
+        revisePlan(plan, next, { fillSights: !stop.meal })
             .then(({ adjustments, ...p }) => {
                 setPlan(p);
                 addLog(...adjustments);

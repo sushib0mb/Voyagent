@@ -160,3 +160,10 @@ One idea runs through it: **the scheduler describes the time to fill, Claude sup
 - A typed revision that frees time (shorter visits, removed stops) now has to add sights near the free time before meals and the final check, the same rule as a new plan (`tooThin` in `lib/planSession.ts`). Claude sets `keep_free_time` on `edit_trip` only when the traveler asked for the time to stay free. The planner prompt treats a broad request as a replan of the days it touches.
 - Not yet tried in a real Claude run: whether Claude adds good sights in its first edit, and how many of the 4 `edit_trip` calls it needs.
 - The free edits (MCP `remove_stop`, the website's remove button, `/api/revise`) call no model, so they still only fill from spares already on the shortlist.
+
+## Removing a sight fills the time it frees, for free (2026-12-02)
+
+- When removing a sight leaves free time and the shortlist is short (`pool.short` and `gaps`, the same test as `tooThin`), `buildTrip` with `fillSights` searches the free map data around the stop before each of the 3 largest gaps (museum, attraction, park, gallery, viewpoint) and adds the best as "nice" extras: notable or with a website first, then nearest, readable names only, never one already on the trip or rejected. Visit length comes from the kind (`visitMinutes`). Then the days are arranged again, so the scheduler decides where they fit.
+- A removed sight now goes on `rejected`, so the fill never brings it back.
+- On for the website's remove button and MCP `remove_stop` (which takes `keep_free_time` to skip it); off for every other free edit and for the planner, where Claude fills the time itself.
+- Open: entry prices are unknown (counted as 0); the search costs up to 15 Nominatim requests per edit; not yet tried against the real map search.
