@@ -155,11 +155,11 @@ export default function People({ id }: { id: string }) {
                                     {renaming?.id === p.id ? (
                                         <form className="people-rename" onSubmit={saveName}>
                                             <input className="input" value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ id: p.id, name: e.target.value })} aria-label="name" autoFocus />
-                                            <button type="submit" className="link" disabled={busy}>
-                                                save
+                                            <button type="submit" className="btn-primary btn-small" disabled={busy}>
+                                                Save
                                             </button>
-                                            <button type="button" className="link" onClick={() => setRenaming(null)}>
-                                                cancel
+                                            <button type="button" className="btn-secondary btn-small" onClick={() => setRenaming(null)}>
+                                                Cancel
                                             </button>
                                         </form>
                                     ) : (

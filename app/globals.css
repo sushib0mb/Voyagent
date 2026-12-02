@@ -1438,6 +1438,31 @@ textarea.input {
     font-size: 14px;
 }
 
+/* the quiet half of a Save / Cancel pair: the same size and weight as the primary beside it, outlined on paper,
+   so the pair reads as two real choices rather than a button and a footnote */
+.btn-secondary {
+    min-height: 48px;
+    padding: 0 24px;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-secondary:hover:not(:disabled) {
+    background: var(--band);
+}
+
+.btn-secondary.btn-small {
+    min-height: 36px;
+    padding: 0 16px;
+    font-size: 14px;
+}
+
 /* the email confirmation step after creating an account */
 .check-email {
     display: grid;
@@ -3063,13 +3088,15 @@ a.btn-primary {
 .budget-edit {
     display: inline-flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 8px;
+    align-items: center;
+    gap: 6px 8px;
 }
 
-.budget-edit .link {
+/* compact, to sit beside the short budget field in the trip's head */
+.budget-edit .btn-small {
+    min-height: 32px;
+    padding: 0 12px;
     font-size: 13px;
-    font-weight: 400;
 }
 
 .budget-edit .input {
@@ -3307,7 +3334,7 @@ a.btn-primary {
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
 }
 
 .expenses-recap {
@@ -3523,6 +3550,7 @@ a.btn-primary {
    unfold instead of jumping; a page fades in. all of it is off for people who ask for reduced motion ---- */
 button,
 .btn-primary,
+.btn-secondary,
 .trip-tabs a,
 .day-index button,
 .input,
@@ -3537,7 +3565,8 @@ a {
 }
 
 button:not(:disabled):active,
-.btn-primary:not(:disabled):active {
+.btn-primary:not(:disabled):active,
+.btn-secondary:not(:disabled):active {
     transform: translateY(1px) scale(0.985);
 }
 
@@ -4280,7 +4309,10 @@ button.link:not(:disabled):active,
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 14px;
+    gap: 8px 10px;
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
 }
 
 @media (max-width: 640px) {

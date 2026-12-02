@@ -29,11 +29,11 @@ export default function BudgetEditor({ value, currency, onSave, disabled }: { va
         >
             <input className="input input--short" type="number" min={0} step={10} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="budget" autoFocus />
             <span>{currency}</span>
-            <button type="submit" className="link" disabled={!ok}>
-                save
+            <button type="submit" className="btn-primary btn-small" disabled={!ok}>
+                Save
             </button>
-            <button type="button" className="link" onClick={() => setDraft(null)}>
-                cancel
+            <button type="button" className="btn-secondary btn-small" onClick={() => setDraft(null)}>
+                Cancel
             </button>
         </form>
     );

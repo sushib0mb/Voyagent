@@ -75,10 +75,14 @@ export default function FlightsCard({ intake, busy, onSave }: Props) {
                     <button type="submit" className="btn-primary btn-small" disabled={busy || half || same}>
                         Rearrange the days
                     </button>
-                    <button type="button" className="link" onClick={() => setOpen(false)}>
-                        cancel
+                    <button type="button" className="btn-secondary btn-small" onClick={() => setOpen(false)}>
+                        Cancel
                     </button>
-                    {half && <span className="muted">Give each flight both its airport and its time.</span>}
+                    {half ? (
+                        <span className="muted">Give each flight both its airport and its time.</span>
+                    ) : (
+                        same && <span className="muted">Change a time or an airport to rearrange the days.</span>
+                    )}
                 </div>
             </form>
         </section>

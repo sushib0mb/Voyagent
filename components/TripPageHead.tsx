@@ -166,8 +166,8 @@ export default function TripPageHead({ id }: { id: string }) {
                                 <button type="submit" className="btn-primary btn-small" disabled={busy || !editing.trim()}>
                                     Save
                                 </button>
-                                <button type="button" className="link" onClick={() => (setEditing(null), setError(null))}>
-                                    cancel
+                                <button type="button" className="btn-secondary btn-small" onClick={() => (setEditing(null), setError(null))}>
+                                    Cancel
                                 </button>
                             </form>
                         ) : (

@@ -639,8 +639,8 @@ function ExpenseForm({
                 <button type="submit" className="btn-primary" disabled={busy || !ok}>
                     {submitLabel}
                 </button>
-                <button type="button" className="link" onClick={onCancel}>
-                    cancel
+                <button type="button" className="btn-secondary" onClick={onCancel}>
+                    Cancel
                 </button>
             </div>
         </form>
