@@ -57,7 +57,8 @@ The planning pipeline, in order:
   trip's local date and minute), set on `/dev` or from the dev drawer on every page (`components/DevBar.tsx`: a small yellow
   pull tab on the right edge, showing the faked date and time, opens a panel with the pretend date (the trip's days on a
   trip page) and time, a reset to the real ones, a link to `/dev` and, on Prepare/Today, Play the trip; open or folded is
-  remembered, folded hides the player); ignored in production. Every feature that only shows in some condition
+  remembered, folded hides the player); ignored in production unless the browser is in demo mode (`/demo`, the
+  `voyagent-demo` cookie; DEMO.md: resets the demo account's trips, signs in, replays a recorded Tokyo plan). Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
   (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made
@@ -117,7 +118,7 @@ The planning pipeline, in order:
 
 `/` landing, `/account` the profile (sign-in, name, email, password, a short "what Voyagent knows about you" with the full page at `/account/learned`, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
 `/trips/[id]` the trip with tabs Plan, `/prepare` (named Prepare, Today or Wrap up by the trip's phase), `/expenses` (labelled Money) and `/people` (people, invite links, members, then the History; `/history` redirects there), `/join` an invite link (sign-in only),
-`/connect` forwards to `/account#connect`, `/dev` development-only sample trips and tools (404 in production).
+`/connect` forwards to `/account#connect`, `/dev` sample trips and tools (development or demo mode), `/demo` the class demo's switch (not linked).
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
 `TripView.tsx`, `TripMap.tsx`, `Itinerary.tsx`. Styling is deliberately minimal.

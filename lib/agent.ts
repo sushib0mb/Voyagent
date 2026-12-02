@@ -216,6 +216,32 @@ export async function callModel(
     signal?: AbortSignal,
     model = MODEL,
 ) {
+    // a connection dropped mid-turn (flaky wifi) is tried again, twice at most; the cached prefix keeps a retry cheap
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await modelTurn(client, system, tools, messages, signal, model);
+        } catch (e) {
+            if (attempt >= 2 || signal?.aborted || !droppedConnection(e)) throw explained(e);
+        }
+    }
+}
+
+function droppedConnection(e: unknown): boolean {
+    if (e instanceof Anthropic.APIUserAbortError) return false;
+    if (e instanceof Anthropic.APIConnectionError) return true;
+    const text = e instanceof Error ? `${e.message} ${String((e as { cause?: unknown }).cause ?? "")}` : "";
+    return !(e instanceof Anthropic.APIError) && /terminated|ECONNRESET|socket hang up|fetch failed/i.test(text);
+}
+
+// the api's own message instead of the raw json body
+function explained(e: unknown): unknown {
+    if (!(e instanceof Anthropic.APIError)) return e;
+    const body = e.error as { error?: { message?: string } } | undefined;
+    const hint = e.status === 401 ? " (the API key was rejected; if it is yours, check it on the Account page)" : "";
+    return new Error(`Claude API ${e.status ?? ""}: ${body?.error?.message ?? e.message}${hint}`);
+}
+
+function modelTurn(client: Anthropic, system: string, tools: Anthropic.Beta.BetaToolUnion[], messages: Anthropic.Beta.BetaMessageParam[], signal: AbortSignal | undefined, model: string) {
     signal?.throwIfAborted();
     const stream = client.beta.messages.stream(
         {
@@ -231,15 +257,7 @@ export async function callModel(
         // a traveler who closes the page stops the run instead of paying for it
         { signal },
     );
-    return stream.finalMessage().catch((e: unknown) => {
-        // surface the api's own message instead of the raw json body
-        if (e instanceof Anthropic.APIError) {
-            const body = e.error as { error?: { message?: string } } | undefined;
-            const hint = e.status === 401 ? " (the API key was rejected; if it is yours, check it on the Account page)" : "";
-            throw new Error(`Claude API ${e.status ?? ""}: ${body?.error?.message ?? e.message}${hint}`);
-        }
-        throw e;
-    });
+    return stream.finalMessage();
 }
 
 function checkCredentials() {

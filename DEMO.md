@@ -1,0 +1,51 @@
+# Class demo
+
+Demo mode is a switch at **/demo**, which nothing on the site links to. Start demo resets the demo traveler's trips,
+signs the browser in as them and turns on the developer tools and the recorded Tokyo plan, in that browser only. The
+whole trip can be shown in a few minutes without waiting on Claude. It works the same with `npm run dev`, with
+`npm run build` and `npm start`, and on the deployed site.
+
+## Set up once
+
+1. In `.env.local`, set an email, password and name for the demo traveler (`DEMO_EMAIL`, `DEMO_PASSWORD`,
+   `DEMO_NAME`) and for a friend (`DEMO_FRIEND_...`), as in `.env.local.example`. The emails can be made up, since
+   nothing is sent to them. To use the demo on the deployed site, add the same settings in Vercel.
+2. For the class, run the site with `npm run build`, then `npm start`. Pages open at once; `npm run dev` pauses on
+   each page the first time.
+3. Rehearse once on the same machine, picking the same hotel you'll pick in class. The first time, picking a hotel
+   takes over a minute while every ride is looked up. The answers are cached on disk, so it's quicker after that.
+
+## The walk-through
+
+1. Open **/demo** in a private window and press **Start demo**. It takes a few seconds, then the landing page opens,
+   signed in as the demo traveler. My trips now has:
+   - **Past:** Bangkok, about three weeks ago, settled with your friend
+   - **Now:** Boston, on its second day today, with spending shared with Sam
+   - **Ahead:** Las Vegas and San Francisco, in about five weeks
+   - **Shared with you:** your friend's Paris trip, in about three weeks
+2. **New trip.** Type Tokyo, **20 Jan 2027**, **3 nights**, and leave **staying near** empty (answer yes to help
+   choosing). Leave the rest as it is. Press Plan trip: the planning log plays back in about 20 seconds, then the
+   trip opens.
+3. **Plan tab.** "Choose your base" shows three hotels with their average ride to the sights. Pick one; the days are
+   rebuilt around it with real transit.
+4. **Prepare tab.** The checklist, book-ahead dates, entry rules and packing.
+5. **On the trip.** Open the yellow **Dev** tab on the right, pick **Day 2** as today and set a time such as 11:30.
+   The tab becomes **Today**. Press **Play the trip**, then Play the day, to run the day on a fast clock with the
+   late train and "Running late".
+6. **Wrap up.** In the Dev tab, pick **The day after the trip**, then press **Add sample spending**: a stay, tickets,
+   meals and rides paid by you and Sam. It opens Money.
+7. **Money** shows spending against the plan and who owes whom. **People** shows Sam, invite links and the history.
+
+Press Start demo again (on /demo) to reset everything between rehearsals. **Exit demo** signs out and turns the
+tools off. Typing a different trip than step 2's plans for real with Claude, and costs money.
+
+## Behind the switch
+
+- `lib/devClock.ts`: demo mode is a `voyagent-demo` cookie in the browser. The dev tools show in development or with
+  the cookie; the server honours the pretend date and plays the Tokyo recording only for requests that carry it.
+- `lib/demoSeed.ts`: the reset. The trips are kept already checked in `lib/demoTrips.json`, so a reset only writes
+  rows. `npm run demo:seed` runs the same reset from the command line.
+- `lib/demo.ts` and `lib/demoReplay.ts`: the Tokyo recording and its replay.
+- `npm run demo:record` plans the Tokyo trip once with Claude (about $0.25) and saves it to `lib/demoTokyo.json`. Do
+  this only if the trip or the planner changes. `npx tsx demo/paris.ts`, then `npx tsx demo/fixtures.ts`, rebuild the
+  saved trips (free).

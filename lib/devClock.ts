@@ -1,7 +1,8 @@
 // a pretend "today" for development, so features that depend on the date (a trip's phase: the next step, the
 // recap, the settle-up, which trips are over) can be seen without waiting for a trip's dates. set on /dev or from the
 // dev drawer's pull tab on every page (components/DevBar.tsx), kept in this browser,
-// sent to the server as a header on every signed-in request. ignored entirely in production
+// sent to the server as a header on every signed-in request. ignored in production, except in a browser that turned
+// demo mode on (/demo, for the class presentation)
 
 import { momentAt } from "./live";
 
@@ -14,7 +15,37 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENT = "voyagent-dev-today";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const devClockAvailable = process.env.NODE_ENV !== "production";
+export const devBuild = process.env.NODE_ENV !== "production";
+
+// demo mode, for the class presentation: a cookie this browser sets on /demo, so the dev tools and the recorded Tokyo
+// plan work on the live site too. it only changes what this browser sees: the pretend date and the replay
+export const DEMO_COOKIE = "voyagent-demo";
+const DEMO_EVENT = "voyagent-demo";
+
+export function demoOn(): boolean {
+    if (typeof document === "undefined") return false;
+    return document.cookie.split(/;\s*/).includes(`${DEMO_COOKIE}=1`);
+}
+
+export function setDemo(on: boolean) {
+    document.cookie = on ? `${DEMO_COOKIE}=1; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax` : `${DEMO_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    window.dispatchEvent(new Event(DEMO_EVENT));
+}
+
+export function onDemo(f: () => void): () => void {
+    window.addEventListener(DEMO_EVENT, f);
+    return () => window.removeEventListener(DEMO_EVENT, f);
+}
+
+// the dev tools in this browser: always in development, otherwise in demo mode
+export function devToolsOn(): boolean {
+    return devBuild || demoOn();
+}
+
+// the server's side: a request from a browser in demo mode, or any request in development
+export function demoRequest(req: Request): boolean {
+    return devBuild || (req.headers.get("cookie") ?? "").split(/;\s*/).includes(`${DEMO_COOKIE}=1`);
+}
 
 // "Play the trip" on the Today tab (components/TodayLive.tsx), turned on and off from the dev drawer (components/DevBar.tsx)
 export const PLAY_HASH = "#play";
@@ -49,7 +80,7 @@ export function onDevTools(f: () => void): () => void {
 
 // the pretend date, YYYY-MM-DD, or null for the real one
 export function pretendToday(): string | null {
-    if (!devClockAvailable || typeof window === "undefined") return null;
+    if (typeof window === "undefined" || !devToolsOn()) return null;
     try {
         const v = window.localStorage.getItem(KEY);
         return v && DATE.test(v) ? v : null;
@@ -59,7 +90,7 @@ export function pretendToday(): string | null {
 }
 
 export function setPretendToday(date: string | null) {
-    if (!devClockAvailable) return;
+    if (!devToolsOn()) return;
     try {
         if (date && DATE.test(date)) window.localStorage.setItem(KEY, date);
         else window.localStorage.removeItem(KEY);
@@ -72,7 +103,7 @@ export function setPretendToday(date: string | null) {
 // the pretend time of day, HH:MM, or null for the real one. it applies in the trip's own time zone (lib/live.ts,
 // momentAt), so 14:00 means 14:00 in Boston whatever the computer's zone
 export function pretendTime(): string | null {
-    if (!devClockAvailable || typeof window === "undefined") return null;
+    if (typeof window === "undefined" || !devToolsOn()) return null;
     try {
         const v = window.localStorage.getItem(TIME_KEY);
         return v && TIME.test(v) ? v : null;
@@ -82,7 +113,7 @@ export function pretendTime(): string | null {
 }
 
 export function setPretendTime(time: string | null) {
-    if (!devClockAvailable) return;
+    if (!devToolsOn()) return;
     try {
         if (time && TIME.test(time)) window.localStorage.setItem(TIME_KEY, time);
         else window.localStorage.removeItem(TIME_KEY);
@@ -115,9 +146,9 @@ export function clockNow(): Date {
     return d ? new Date(`${d}T12:00:00Z`) : new Date();
 }
 
-// the server's side: the pretend date a request carries, outside production only
+// the server's side: the pretend date a request carries, in development or demo mode only
 export function requestToday(req: Request): string | undefined {
-    if (!devClockAvailable) return undefined;
+    if (!demoRequest(req)) return undefined;
     const v = req.headers.get(DEV_TODAY_HEADER);
     return v && DATE.test(v) ? v : undefined;
 }

@@ -14,8 +14,13 @@ export function upcoming(sample: Sample, today: string): Sample {
 // a sample moved by whole weeks (weekdays, and so opening hours, still fit), e.g. half a year on to see it in the
 // other season (/dev)
 export function shiftWeeks(sample: Sample, weeks: number): Sample {
-    if (!weeks) return sample;
-    const move = (date: string) => addDays(date, weeks * 7);
+    return shiftDays(sample, weeks * 7);
+}
+
+// a sample moved by any number of days; weekdays change, so a plan's opening hours may no longer fit (the demo seed)
+export function shiftDays(sample: Sample, days: number): Sample {
+    if (!days) return sample;
+    const move = (date: string) => addDays(date, days);
     return {
         ...sample,
         intake: { ...sample.intake, startDate: move(sample.intake.startDate) },

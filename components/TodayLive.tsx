@@ -10,7 +10,7 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { PayLink } from "@/components/Itinerary";
 import { listExpenses } from "@/components/moneyClient";
 import { planChanges } from "@/lib/changes";
-import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
+import { devToolsHidden, devToolsOn, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
 import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
 import { lateBy as lateFor, leaveAlert, leaveText, takenBy } from "@/lib/leaveNow";
 import { daySteps } from "@/lib/mapData";
@@ -31,7 +31,7 @@ const onHash = (f: () => void) => {
     window.addEventListener("hashchange", f);
     return () => window.removeEventListener("hashchange", f);
 };
-const playing = () => devClockAvailable && window.location.hash === PLAY_HASH;
+const playing = () => devToolsOn() && window.location.hash === PLAY_HASH;
 
 // the live clock moves on by itself; a pretend date or time set on /dev moves it at once
 function useMinuteTick(): number {

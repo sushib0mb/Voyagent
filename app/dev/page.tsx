@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import DevTools from "@/components/DevTools";
+import DevGate from "@/components/DevGate";
 
 export const metadata: Metadata = { title: "Dev tools" };
 
-// development only: sample plans and planner tools that never call claude
+// sample plans and planner tools that never call claude: in development, or in a browser in demo mode
 export default function DevPage() {
-    if (process.env.NODE_ENV !== "development") notFound();
-    return <DevTools />;
+    return <DevGate />;
 }

@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSyncExternalStore } from "react";
 import AccountNav from "@/components/AccountNav";
 import Logo from "@/components/Logo";
+import { devBuild, devToolsOn, onDemo } from "@/lib/devClock";
 
 // the masthead: a solid ink bar with the wordmark and the main pages, the open one underlined. it is the one dark
 // band in the app, so it never reads as the ruled heads of the pages below it
 export function NavBar({ path }: { path: string }) {
+    // the Dev link: in development, or in a browser in demo mode
+    const tools = useSyncExternalStore(onDemo, devToolsOn, () => devBuild);
     // someone opening an invite sees only the mark: signing in and the shared trip come first, the rest of the app later
     if (path.startsWith("/join"))
         return (
@@ -20,7 +24,7 @@ export function NavBar({ path }: { path: string }) {
     const links = [
         // a new trip is started from My trips (or the landing), so the form counts as part of it
         { href: "/trips", label: "My trips", on: path === "/trips" || path.startsWith("/trips/") },
-        ...(process.env.NODE_ENV === "development" ? [{ href: "/dev", label: "Dev", on: path === "/dev" }] : []),
+        ...(tools ? [{ href: "/dev", label: "Dev", on: path === "/dev" }] : []),
     ];
     return (
         // on the landing the bar floats over the photo instead of sitting above it

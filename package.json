@@ -15,6 +15,8 @@
     "bench:revisions": "tsx bench/revisions.ts",
         "bench:tokens": "tsx bench/tokens.ts",
     "samples": "tsx bench/samples.ts",
+        "demo:record": "tsx demo/record.ts",
+        "demo:seed": "tsx --conditions=react-server demo/seed.ts",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
   },
   "dependencies": {

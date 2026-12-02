@@ -1,10 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { tripHead } from "@/components/shareClient";
-import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, setDevToolsHidden, setPretendTime, setPretendToday } from "@/lib/devClock";
+import { addExpense, listExpenses } from "@/components/moneyClient";
+import { readJson } from "@/components/planClient";
+import { addPerson, listPeople, tripHead } from "@/components/shareClient";
+import { sampleSpending } from "@/lib/demoSpending";
+import type { Trip } from "@/lib/store";
+import { authedFetch } from "@/lib/supabase/browser";
+import { devBuild, devToolsHidden, devToolsOn, onDemo, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, setDevToolsHidden, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { addDays } from "@/lib/time";
 
 // development only, for building and presenting: a small yellow pull tab on every page, fixed on the right edge of
@@ -14,7 +19,8 @@ import { addDays } from "@/lib/time";
 // Wrap up; elsewhere any date) and the time of day, resets both to the real ones, links to /dev and, on the trip's
 // Prepare/Today page, turns "Play the trip" on and off.
 // the drawer starts folded; open or folded is remembered in this browser, and folding it hides the player too
-// (components/TodayLive.tsx; a day keeps playing). Escape or × folds it. never shown in production
+// (components/TodayLive.tsx; a day keeps playing). Escape or × folds it. on a trip's pages it also adds sample spending
+// (lib/demoSpending.ts) for Money and People. never shown in production, except in demo mode (/demo, lib/devClock.ts)
 
 const onHash = (f: () => void) => {
     window.addEventListener("hashchange", f);
@@ -27,15 +33,18 @@ const tabDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateStri
 
 export default function DevBar() {
     const path = usePathname();
+    const router = useRouter();
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
     const hidden = useSyncExternalStore(onDevTools, devToolsHidden, () => true);
     const play = useSyncExternalStore(onHash, readPlay, () => false);
+    const tools = useSyncExternalStore(onDemo, devToolsOn, () => devBuild);
     // a trip's pages (not the new trip form): the trip's days to pick from
     const tripId = path.match(/^\/trips\/([^/]+)(?:\/|$)/)?.[1] ?? null;
     const onTrip = tripId !== null && tripId !== "new";
     const onPrepare = onTrip && /^\/trips\/[^/]+\/prepare$/.test(path);
     const [dates, setDates] = useState<{ id: string; startDate: string; nights: number } | null>(null);
+    const [filling, setFilling] = useState<string | null>(null);
     const panelId = useId();
     const tabRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLElement>(null);
@@ -43,7 +52,7 @@ export default function DevBar() {
     const moved = useRef(false);
 
     useEffect(() => {
-        if (!devClockAvailable || !onTrip || !tripId) return;
+        if (!tools || !onTrip || !tripId) return;
         let live = true;
         tripHead(tripId)
             .then((h) => live && h.startDate && setDates({ id: tripId, startDate: h.startDate, nights: h.nights }))
@@ -51,7 +60,7 @@ export default function DevBar() {
         return () => {
             live = false;
         };
-    }, [tripId, onTrip]);
+    }, [tripId, onTrip, tools]);
 
     useEffect(() => {
         if (!moved.current) return;
@@ -71,7 +80,7 @@ export default function DevBar() {
         return () => document.removeEventListener("keydown", onKey);
     }, [hidden]);
 
-    if (!devClockAvailable) return null;
+    if (!tools) return null;
 
     const toggle = (hide: boolean) => {
         moved.current = true;
@@ -99,6 +108,26 @@ export default function DevBar() {
             window.dispatchEvent(new HashChangeEvent("hashchange"));
         } else {
             window.location.hash = PLAY_HASH;
+        }
+    };
+
+    // Sam on the trip and the plan's spending up to the pretend date (the whole trip without one), then Money
+    const fillSpending = async () => {
+        if (!tripId) return;
+        setFilling("adding...");
+        try {
+            if ((await listExpenses(tripId)).length) throw new Error("this trip already has spending");
+            const trip = await readJson<Trip>(await authedFetch(`/api/trips/${encodeURIComponent(tripId)}`));
+            let folks = await listPeople(tripId);
+            if (folks.length < 2) folks = [...folks, await addPerson(tripId, "Sam")];
+            // a few at a time: one by one takes half a minute
+            const all = sampleSpending(trip, folks, today ?? undefined);
+            for (let i = 0; i < all.length; i += 6) await Promise.all(all.slice(i, i + 6).map((e) => addExpense(tripId, e)));
+            setFilling(null);
+            router.push(`/trips/${tripId}/expenses`);
+            router.refresh();
+        } catch (e) {
+            setFilling(e instanceof Error ? e.message : String(e));
         }
     };
 
@@ -148,6 +177,14 @@ export default function DevBar() {
                         </button>
                     )}
                 </div>
+                {onTrip && (
+                    <div className="dev-bar-actions">
+                        <button type="button" className="dev-bar-reset" onClick={() => void fillSpending()} disabled={filling === "adding..."}>
+                            Add sample spending
+                        </button>
+                        {filling && <span className="dev-bar-note">{filling}</span>}
+                    </div>
+                )}
                 <Link href="/dev" className="dev-bar-link">
                     All developer shortcuts on /dev
                 </Link>

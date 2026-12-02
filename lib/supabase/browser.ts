@@ -212,6 +212,12 @@ export async function signInWithPassword(email: string, password: string) {
     check(error);
 }
 
+// signs in with a session the server made: the class demo's account (/demo)
+export async function enterServerSession(tokens: { access_token: string; refresh_token: string }) {
+    const { error } = await supabaseBrowser().auth.setSession(tokens);
+    check(error);
+}
+
 // whether the supabase project has google sign-in turned on, asked once per page load. null when it could not
 // be told, so the button stays and a click explains
 let googleAsked: Promise<boolean | null> | undefined;

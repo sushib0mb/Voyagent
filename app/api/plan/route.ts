@@ -1,7 +1,8 @@
 import { chooseKey, readUserKey, redact, serverKeys } from "@/lib/apiKey";
 import { admit, errorResponse } from "@/lib/auth";
 import { planLimiter } from "@/lib/limits";
-import { requestToday } from "@/lib/devClock";
+import { demoRequest, requestToday } from "@/lib/devClock";
+import { matchesDemo, REPLAY_MS } from "@/lib/demo";
 import { runPlanner } from "@/lib/planner";
 import { plannerProfile } from "@/lib/travelerProfile";
 import type { Intake, Prior, StreamEvent } from "@/lib/types";
@@ -28,6 +29,29 @@ export async function POST(req: Request) {
         return errorResponse(e);
     }
 
+    let body: Body;
+    try {
+        body = (await req.json()) as Body;
+    } catch {
+        release();
+        return Response.json({ error: "the request body is not json" }, { status: 400 });
+    }
+
+    // the class demo's trip, typed into the form: its recorded plan played back, no claude and no key needed
+    if (demoRequest(req) && !body.prior && matchesDemo(body.intake)) {
+        const { replayStream } = await import("@/lib/demoReplay");
+        const stream = replayStream(req.signal);
+        let held = true;
+        const free = () => {
+            if (!held) return;
+            held = false;
+            release();
+        };
+        req.signal.addEventListener("abort", free, { once: true });
+        setTimeout(free, REPLAY_MS + 1000);
+        return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" } });
+    }
+
     // whose api key pays for this run; the user's key is only ever held for this request
     const sent = readUserKey(req);
     const key = sent === undefined ? null : chooseKey(sent, serverKeys());
@@ -35,14 +59,6 @@ export async function POST(req: Request) {
         release();
         if (!key) return Response.json({ error: "the API key sent with this request is not valid; save it again on the Account page" }, { status: 400 });
         return Response.json({ error: key.reason }, { status: key.status });
-    }
-
-    let body: Body;
-    try {
-        body = (await req.json()) as Body;
-    } catch {
-        release();
-        return Response.json({ error: "the request body is not json" }, { status: 400 });
     }
 
     // stops the run, and the tokens it spends, when the traveler leaves or the connection drops
