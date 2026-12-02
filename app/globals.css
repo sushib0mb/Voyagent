@@ -4206,3 +4206,26 @@ button.link:not(:disabled):active,
     flex: none;
     margin-top: 1px;
 }
+
+/* ---- /dev: shortcuts to states that only show in some conditions (also on claude/dev-conditions) --------- */
+
+.dev-conditions {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0 16px;
+    padding: 0;
+    list-style: none;
+}
+
+.dev-conditions li {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 14px;
+}
+
+@media (max-width: 640px) {
+    .dev-conditions li {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

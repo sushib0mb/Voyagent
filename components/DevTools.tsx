@@ -5,6 +5,7 @@ import { useState } from "react";
 import TripView from "@/components/TripView";
 import { checkPlan, failureText, readJson, statusText, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
 import { upcoming } from "@/lib/sampleDates";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Registry } from "@/lib/types";
@@ -67,6 +68,22 @@ export default function DevTools() {
             await keep(await checkPlan(intake, draft, registry), true);
         });
 
+    // a trip as an agent's start_trip leaves it: the request and the known places, no plan yet. the Plan tab then
+    // says the agent is still planning
+    const emptyTrip = (sample: Sample) =>
+        act(async () => {
+            const { intake, draft, registry } = upcoming(sample, new Date().toISOString().slice(0, 10));
+            const known = Object.fromEntries(Object.entries(registry).filter(([id]) => id === "ARR" || id === "DEP" || id === draft.hotel_place_id));
+            const empty: Plan = {
+                intake,
+                draft: { hotel_place_id: "", local_costs: draft.local_costs, days: [], summary: "" },
+                evaluation: { days: [], issues: [], totals: { activities: 0, transport: 0, car: 0, total: 0, budget: intake.budget }, timezone: "", transitCalls: 0 },
+                registry: known,
+            };
+            setLog([`a ${intake.destination} trip with no plan yet, as start_trip leaves it`]);
+            await keep(empty, true);
+        });
+
     // the selected saved trip, or the sample on screen when saving is off. opening it makes it the trip saves update
     async function target(): Promise<Plan> {
         if (!saved.available) {
@@ -112,9 +129,6 @@ export default function DevTools() {
                         <button type="button" disabled={busy} onClick={() => loadSample(s)}>
                             Load {s.intake.destination}
                         </button>
-                        <button type="button" disabled={busy} onClick={() => loadSample(s, true)}>
-                            without a hotel
-                        </button>
                         <span>
                             {s.intake.nights + 1} days, {s.intake.pace} pace: {s.intake.interests}
                         </span>
@@ -122,6 +136,33 @@ export default function DevTools() {
                 ))}
             </ul>
             {busy && <p role="status">Working: checking against transit timetables and opening hours can take a minute.</p>}
+
+            <h2>See a condition: hotel help and agents</h2>
+            <p>States that otherwise need a real plan or an agent connected over MCP. Nothing here calls Claude.</p>
+            <ul className="dev-conditions">
+                {SAMPLES.map((s) => (
+                    <li key={s.name}>
+                        <button type="button" disabled={busy} onClick={() => loadSample(s, true)}>
+                            {s.intake.destination} without a hotel
+                        </button>
+                        <span>the sample with its hotel cleared and help asked for: the Plan tab&apos;s &quot;Choose your base&quot; card (it times three hotels by transit, about a minute), and &quot;Choose where to stay&quot; on Prepare</span>
+                    </li>
+                ))}
+                <li>
+                    <button type="button" disabled={busy || !saved.available} onClick={() => emptyTrip(SAMPLES[0])}>
+                        Trip an agent just started
+                    </button>
+                    <span>saved with no plan, as MCP start_trip leaves it: the Plan tab&apos;s &quot;No plan yet&quot; message</span>
+                </li>
+            </ul>
+            <details className="dev-notes">
+                <summary>What start_trip asks an agent&apos;s user before planning</summary>
+                <pre className="log">{QUESTIONS.map(questionLine).join("\n")}</pre>
+            </details>
+            <p className="muted">
+                An agent&apos;s edit showing up live: open a trip in another tab and press reschedule below; the edits over MCP save the same way. The
+                elicitation form needs a real MCP client with a session (not the stateless /api/mcp).
+            </p>
 
             <h2>Trip tools</h2>
             {saved.available && (
