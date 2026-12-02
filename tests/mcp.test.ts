@@ -305,6 +305,16 @@ describe("mcp server", () => {
         expect(undone.text).toContain("undid pay2");
         expect(undone.text).toContain("Sam pays Ana 30.00 USD");
         expect(mem.payments.map((p) => p.id)).toEqual(["pay1"]);
+        expect((await call("settle_up", { trip_id: id })).text).toContain("status: Not settled: 1 payment still to make.");
+
+        // Sam pays the last 30: even, but settled only once Ana confirms it
+        const last = (await call("record_payment", { trip_id: id, from: FRIEND, to: ME, amount: 30 })).text.match(/recorded (\S+):/)![1];
+        expect((await call("settle_up", { trip_id: id })).text).toContain("status: Even, but 1 payment waits for the person who received it to confirm.");
+        await call("confirm_payment", { trip_id: id, payment_id: last });
+        expect((await call("settle_up", { trip_id: id })).text).toContain("status: Settled: everyone is even and every payment is confirmed.");
+        // a taxi added afterwards opens it again
+        await call("add_expense", { trip_id: id, amount: 10, category: "transport", note: "taxi" });
+        expect((await call("settle_up", { trip_id: id })).text).toContain("status: Not settled: 1 payment still to make.");
         // someone else's trip is not found
         const other = await connect(OTHER, mem.store);
         expect((await other.call("settle_up", { trip_id: id })).isError).toBe(true);

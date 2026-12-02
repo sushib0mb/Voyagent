@@ -70,6 +70,25 @@ without calling the model, and its picks checked through the session (stand-in c
 - The MCP server's replies are unchanged except that `placeLine` is shared (same text as before).
 
 ---
+# Close the trip: settled, and the split as CSV (branch `claude/close-trip-d352a4`)
+
+Cut from `main` at e13af5a. No database change (no new migration). Nothing here calls Claude.
+
+| Area | Change | Where |
+|---|---|---|
+| Settled | `closing()`: **none** (fewer than two people, or nothing shared), **open** (a payment still to make, or an expense with no payer), **waiting** (even, but a recorded payment is not confirmed by whoever received it), **settled**. Derived from people, expenses and payments every time, never stored: an expense added, changed or removed after settling makes it open again, with the new payments to make. Payments in another currency neither count nor hold it open. | `lib/closeTrip.ts`, `tests/closeTrip.test.ts` |
+| Where it shows | Money: heading "Settled" and a green line, or the waiting line. Wrap up's settle-up item ("Settle up: 2 payments to confirm", "Say who paid for 1 expense", "The trip is settled") and the head's next step ("Settled: download the final split"), both linking to `#settle-up` on Money (`TripFacts.closing` from `store.facts`). My trips: "Over · settled" / "Over · not settled" on trips that are over (`store.settleStates`: three batched reads for all of them in `GET /api/trips`; left out if more than 5000 expenses). MCP `settle_up`: a first `status:` line. | `components/Expenses.tsx`, `lib/prepare.ts`, `lib/store.ts`, `app/api/trips/route.ts`, `app/trips/page.tsx`, `lib/mcp/server.ts` |
+| Download the split (CSV) | On Money under the settle-up, built in the browser (no route: the page already holds only what the viewer may read): the status, every expense (date, what, category, amount, currency, paid by, shared by), each person's paid, share, sent, received and balance, the payments with "confirmed DATE" or "waiting for X to confirm", and "Still to pay" when open. UTF-8 BOM, CRLF, RFC 4180 quoting, and text cells starting with = + - @ prefixed with ' so Excel never runs them as formulas. | `splitCsv` in `lib/closeTrip.ts`, `components/Expenses.tsx` |
+| Dev | `/dev` "See a condition: dates and budget": **A settled trip** adds Sam and a shared expense if needed, records and confirms every payment the settle-up asks for, pretends a day after the trip and opens Money at the settle-up. | `components/DevTools.tsx` |
+
+**Checked in the browser** (dev server on 3007, guest, Tokyo sample): "A settled trip" then Money (Settled, the
+confirmed payment, the download: the file named `tokyo-split.csv`, starting with the bytes EF BB BF, with every
+section); Wrap up (done "The trip is settled") and the head ("Settled: download the final split"); My trips
+("Over · settled"); a 10 USD taxi paid by Sam added afterwards turned it back to "Settle up: Trip owner pays Sam 5.00".
+`npm test` (277), `tsc`, `eslint`, `next build`.
+
+**Open:** a payee with no account (e.g. "Sam") can never confirm, so a payment to them keeps the trip "waiting";
+the owner might confirm for people with no account. The CSV is not offered over MCP.
 
 # Live trip: Today as a live timeline, running late, and "Play the trip" (branch `claude/live-trip`)
 

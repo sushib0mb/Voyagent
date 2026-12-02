@@ -6,6 +6,7 @@ import { CATEGORIES, tripToday, type Category, type Expense } from "./money";
 import { planSights } from "./beforeTrip";
 import type { TripFacts } from "./prepare";
 import type { PastTrip } from "./profile";
+import { closing, type SettleState } from "./closeTrip";
 import { settle, type Person, type Settled } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
@@ -102,6 +103,9 @@ export interface TripSummary {
     destination: string;
     startDate: string;
     nights: number;
+    currency: string;
+    // on a trip that is over: whether it is settled (lib/closeTrip.ts); set by GET /api/trips
+    settle?: SettleState;
 }
 
 // what the signed-in user may do with a trip: the owner changes it, a viewer (invited through a link) only reads
@@ -263,6 +267,7 @@ const summary = (r: Pick<TripRow, "id" | "title" | "version" | "updated_at" | "i
     destination: r.intake?.destination ?? "",
     startDate: r.intake?.startDate ?? "",
     nights: r.intake?.nights ?? 0,
+    currency: (r.intake?.currency ?? "").trim().toUpperCase(),
 });
 
 const saved = (row: { id: string; version: number; updated_at: string }): SavedVersion => ({ id: row.id, version: row.version, updatedAt: row.updated_at });
@@ -394,6 +399,38 @@ export function createStore(db: SupabaseClient) {
             return rows.map((r) => ({ id: r.id, title: r.title, intake: r.intake, draft: r.draft, registry: r.registry, spent: spent.get(r.id) }));
         },
 
+        // whether each of these trips is settled, in three reads for all of them. the trips must come from this user's
+        // own list() and listShared(), which is what lets them be read here. a trip whose expenses may not all have
+        // been read is left out rather than shown settled
+        async settleStates(trips: TripSummary[]): Promise<Record<string, SettleState>> {
+            const ids = trips.map((t) => t.id).filter((id) => UUID.test(id));
+            if (!ids.length) return {};
+            const LIMIT = 5000;
+            const [p, e, pay] = await Promise.all([
+                people().select("id, name, user_id, trip_id").in("trip_id", ids).order("created_at", { ascending: true }).limit(LIMIT),
+                expenses().select("trip_id, amount, currency, paid_by, shared_with").in("trip_id", ids).limit(LIMIT),
+                payments().select(`trip_id, ${PAYMENT_FIELDS}`).in("trip_id", ids).limit(LIMIT),
+            ]);
+            // before migrations 0004/0006 there are no people or payments: nothing to show, and My trips still lists
+            if (p.error || e.error || (e.data ?? []).length >= LIMIT) return {};
+            const by = <T extends { trip_id: string }>(rows: T[]) => {
+                const m = new Map<string, T[]>();
+                for (const r of rows) m.set(r.trip_id, [...(m.get(r.trip_id) ?? []), r]);
+                return m;
+            };
+            const folks = by((p.data ?? []) as { id: string; name: string; user_id: string | null; trip_id: string }[]);
+            const spent = by((e.data ?? []) as { trip_id: string; amount: number | string; currency: string; paid_by: string | null; shared_with: string[] | null }[]);
+            const paid = by(pay.error ? [] : ((pay.data ?? []) as (PaymentRow & { trip_id: string })[]));
+            const out: Record<string, SettleState> = {};
+            for (const t of trips) {
+                const list = (folks.get(t.id) ?? []).map((r) => ({ id: r.id, name: r.name, userId: r.user_id }));
+                const made = (paid.get(t.id) ?? []).map(paymentOut);
+                const ex = (spent.get(t.id) ?? []).map((r) => ({ amount: Number(r.amount), currency: r.currency, paidBy: r.paid_by, sharedWith: r.shared_with }));
+                out[t.id] = closing(list.length, settle(list, ex, t.currency, made), made, t.currency).state;
+            }
+            return out;
+        },
+
         // trips other people shared with this user, newest first
         async listShared(userId: string): Promise<TripSummary[]> {
             const { data: rows, error: e1 } = await members().select("trip_id").eq("user_id", userId).limit(100);
@@ -475,7 +512,8 @@ export function createStore(db: SupabaseClient) {
                 sharedWith: r.shared_with,
             }));
             const names = new Map(list.map((x) => [x.id, x.name]));
-            const owed = list.length > 1 ? settle(list, spent, currency, made).transfers.map((x) => ({ from: names.get(x.from) ?? "someone", to: names.get(x.to) ?? "someone", amount: x.amount })) : [];
+            const settlement = settle(list, spent, currency, made);
+            const owed = list.length > 1 ? settlement.transfers.map((x) => ({ from: names.get(x.from) ?? "someone", to: names.get(x.to) ?? "someone", amount: x.amount })) : [];
             return {
                 role,
                 today,
@@ -492,6 +530,7 @@ export function createStore(db: SupabaseClient) {
                 expenses: spent.length,
                 spentToday: spent.filter((x) => x.day === today && x.currency.toUpperCase() === currency).reduce((a, x) => a + x.amount, 0),
                 payments: owed,
+                closing: closing(list.length, settlement, made, currency),
                 destination: intake?.destination ?? "",
                 timezone: trip.timezone ?? "",
                 lat: typeof lat === "number" && Number.isFinite(lat) ? lat : null,

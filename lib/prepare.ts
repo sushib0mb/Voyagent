@@ -3,6 +3,7 @@
 
 import { addDays } from "./time";
 import { bookings, countryName, degrees, packingList, practicalLines, weatherFor, whereIs, type PlanSight } from "./beforeTrip";
+import { SETTLE_ANCHOR, type Closing } from "./closeTrip";
 import type { Phase } from "./money";
 import type { Role } from "./store";
 
@@ -46,6 +47,8 @@ export interface TripFacts {
     spentToday: number;
     // the fewest payments that settle the trip, by name
     payments: Payment[];
+    // whether the trip is settled: everyone even and every payment confirmed (lib/closeTrip.ts)
+    closing: Closing;
     // for the before-trip help (lib/beforeTrip.ts): where the trip goes, the plan's time zone and the base's
     // latitude (the season when the city is not in the tables), the sights in the plan, and what shapes the packing
     destination: string;
@@ -300,25 +303,44 @@ function duringItems(f: TripFacts): CheckItem[] {
     return items;
 }
 
+// the settle-up after the trip: the payments still to make, then each one confirmed, then the trip is closed
+function settleItem(f: TripFacts): CheckItem {
+    const c = f.closing;
+    const at = { tab: "money" as const, anchor: SETTLE_ANCHOR };
+    if (f.payments.length)
+        return {
+            id: "settle",
+            title: `Settle up: ${plural(f.payments.length, "payment")} to make`,
+            detail: "The fewest payments that even everyone out:",
+            lines: f.payments.map((p) => `${p.from} pays ${p.to} ${money(p.amount, f.currency)}`),
+            done: false,
+            ...at,
+        };
+    switch (c.state) {
+        case "open":
+            return { id: "settle", title: `Say who paid for ${plural(c.unassigned, "expense")}`, detail: "Expenses with no payer are left out of the settle-up until someone is set as having paid.", done: false, ...at };
+        case "waiting":
+            return {
+                id: "settle",
+                title: c.unconfirmed === 1 ? "Settle up: 1 payment to confirm" : `Settle up: ${c.unconfirmed} payments to confirm`,
+                detail: "Everyone is even. Whoever received each payment confirms it on the Money tab, and the trip is settled.",
+                done: false,
+                ...at,
+            };
+        case "settled":
+            return { id: "settle", title: "The trip is settled", detail: "Everyone is even and every payment is confirmed. Download the final split from the Money tab.", done: true, ...at };
+        default:
+            return { id: "settle", title: "Nothing to settle up", detail: "Nobody has paid for anything shared yet.", done: true, tab: "money" };
+    }
+}
+
 function afterItems(f: TripFacts): CheckItem[] {
     const items: CheckItem[] = [
         f.expenses > 0
             ? { id: "expenses", title: `${plural(f.expenses, "expense")} recorded`, detail: "Anything missing can still be added on the Money tab.", done: true, tab: "money" }
             : { id: "expenses", title: "Add what you spent", detail: "The recap and the settle-up are worked out from the expenses.", done: false, tab: "money" },
     ];
-    if (f.people > 1)
-        items.push(
-            f.payments.length
-                ? {
-                      id: "settle",
-                      title: `Settle up: ${plural(f.payments.length, "payment")} to make`,
-                      detail: "The fewest payments that even everyone out:",
-                      lines: f.payments.map((p) => `${p.from} pays ${p.to} ${money(p.amount, f.currency)}`),
-                      done: false,
-                      tab: "money",
-                  }
-                : { id: "settle", title: "Everyone is settled up", detail: "Nobody owes anyone anything for this trip.", done: true, tab: "money" },
-        );
+    if (f.people > 1) items.push(settleItem(f));
     if (f.expenses > 0) items.push({ id: "recap", title: "See your trip recap", detail: "Spent against the budget and the plan, day by day, and the biggest expenses.", done: false, tab: "money" });
     return items;
 }
@@ -336,6 +358,10 @@ export function nextStep(f: TripFacts): NextStep | null {
     if (phase === "after") {
         const [first, ...rest] = f.payments;
         if (first) return { text: `Settle up: ${first.from} pays ${first.to} ${money(first.amount, f.currency)}${rest.length ? ` and ${plural(rest.length, "more payment")}` : ""}`, tab: "money" };
+        const c = f.closing;
+        if (f.people > 1 && c.state === "open" && c.unassigned) return { text: `Say who paid for ${plural(c.unassigned, "expense")}`, tab: "money" };
+        if (f.people > 1 && c.state === "waiting") return { text: `Settle up: ${plural(c.unconfirmed, "payment")} to confirm`, tab: "money", anchor: SETTLE_ANCHOR };
+        if (f.people > 1 && c.state === "settled") return { text: "Settled: download the final split", tab: "money", anchor: SETTLE_ANCHOR };
         return f.expenses > 0 ? { text: "See your trip recap", tab: "money" } : { text: "Add what you spent to see the recap", tab: "money" };
     }
     if (phase === "during") {

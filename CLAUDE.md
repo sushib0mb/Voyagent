@@ -68,6 +68,10 @@ The planning pipeline, in order:
 - `lib/settle.ts`: each person's balance on a shared trip and the fewest payments that settle it, counting the
   settle-up payments already made (`trip_payments`, migration 0006; `app/api/trips/[id]/payments`): "Mark as paid"
   records one, the person who received it confirms it from their account, whoever recorded it (or the owner) undoes it.
+- `lib/closeTrip.ts` (pure): whether a shared trip is settled (`closing`: everyone even after the payments recorded,
+  and each one confirmed; derived, never stored, so a later expense opens it again) and the final split as CSV
+  (`splitCsv`, built in the browser from the Money tab, BOM and formula-safe cells). Shown on Money, Wrap up, the head's
+  next step (`TripFacts.closing`), My trips (`store.settleStates`, trips that are over) and MCP `settle_up`.
 - `lib/invites.ts`: invite-link tokens (hash only). Sharing: `access()` / `membership()` in `lib/store.ts`; members add,
   edit and delete expenses, only the owner changes the plan and sharing. History: `trip_activity` (migration 0005).
 - `components/SessionSwitch.tsx`: a sign-in arriving in the address is never used for another account without asking.

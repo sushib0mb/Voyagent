@@ -127,3 +127,40 @@ Street, 18 min". That needs the reminder to come from the server, not from a pag
 - Quiet hours and a per-trip off switch.
 - The dev clock: the server's pretend date exists (`requestToday`), but a pretend time of day does not; the job would
   need its own way to be tried in development.
+
+## Location-aware leave-now reminders
+
+*Added 2026-12-02. **Status:** not built. Today's leave-now reminders (`lib/leaveNow.ts`) are clock-only: "late" means
+the leave-by time passed and the traveler has not pressed "On my way". Builds on the push reminders above for the
+page-closed case.*
+
+### The idea
+
+The phone knows where the traveler is, so the reminder can know too. Still at the museum with 5 minutes until the
+train and the station 12 minutes' walk away: "Leave now, you will miss the 14:05 otherwise", or straight to "Re-plan
+the rest of today". Already walking toward the station: no nagging, and "On my way" ticks itself. Left early: the next
+stop's warning can come sooner.
+
+### What it would need
+
+- **The browser's location**, asked for with a button (never on page load), only during the trip and only on Today:
+  `navigator.geolocation.watchPosition` with low accuracy (cell and wifi are enough for "still at the museum"), stopped
+  when the page is hidden. Kept in the page only, never sent to the server or saved, unless push needs it (below).
+- **Where the traveler is against the plan**: the distance to the stop they should be at and to the ride's start
+  (the places' coordinates are in the registry), and a live walk time from there (`lib/routing.ts`, or a straight-line
+  estimate at walking pace with the project's walk factor) to tell "still on time" from "will miss it".
+- **Pure rules in `lib/leaveNow.ts`**, tested: "left" when more than about 150 m from the stop and moving toward the
+  next one (this replaces "On my way"); "will miss it" when the walk from here is longer than the time to departure;
+  never late for the ride back to the hotel, as now.
+- **With the page closed**: needs the push reminders above, plus the position reaching the server (a background
+  location permission on Android; on iPhone a web page cannot get one, so there it stays page-open only). This is the
+  costly part, and the privacy one.
+- **A /dev shortcut**: a pretend position next to the dev clock (the dev drawer), "at the stop" / "on the way" /
+  "far away", so it can be seen without walking around.
+
+### Open questions
+
+- Whether the gain is worth asking for location at all, or whether the page-open version is enough for the demo.
+- Battery: how often to read the position (every minute near a leave-by time, rarely otherwise).
+- Privacy wording for the permission prompt, and what a shared trip's other travelers see (nothing, most likely).
+- Indoors and underground the position is poor: fall back to the clock-only rules when accuracy is low.

@@ -22,6 +22,7 @@ const facts = (over: Partial<TripFacts> = {}): TripFacts => ({
     expenses: 0,
     spentToday: 0,
     payments: [],
+    closing: { state: "none", toPay: 0, unconfirmed: 0, unassigned: 0 },
     // no destination or sights: the before-trip help adds only its packing list
     destination: "",
     timezone: "",
@@ -154,7 +155,20 @@ describe("phaseView", () => {
             ["recap", false],
         ]);
         expect(v.items[1].lines).toEqual(["Sam pays Alex 40.00 USD"]);
-        expect(phaseView(facts({ today: "2027-01-20", expenses: 3 })).items[1]).toMatchObject({ title: "Everyone is settled up", done: true });
+        expect(phaseView(facts({ today: "2027-01-20", expenses: 3 })).items[1]).toMatchObject({ title: "Nothing to settle up", done: true });
+    });
+
+    it("waits for each payment to be confirmed, then shows the trip as settled", () => {
+        const after = (closing: TripFacts["closing"]) => facts({ today: "2027-01-20", expenses: 3, closing });
+        const waiting = after({ state: "waiting", toPay: 0, unconfirmed: 2, unassigned: 0 });
+        expect(phaseView(waiting).items[1]).toMatchObject({ title: "Settle up: 2 payments to confirm", done: false, anchor: "settle-up" });
+        expect(nextStep(waiting)).toEqual({ text: "Settle up: 2 payments to confirm", tab: "money", anchor: "settle-up" });
+        const settled = after({ state: "settled", toPay: 0, unconfirmed: 0, unassigned: 0 });
+        expect(phaseView(settled).items[1]).toMatchObject({ title: "The trip is settled", done: true });
+        expect(nextStep(settled)).toEqual({ text: "Settled: download the final split", tab: "money", anchor: "settle-up" });
+        const noPayer = after({ state: "open", toPay: 0, unconfirmed: 0, unassigned: 1 });
+        expect(phaseView(noPayer).items[1]).toMatchObject({ title: "Say who paid for 1 expense", done: false });
+        expect(nextStep(noPayer)?.text).toBe("Say who paid for 1 expense");
     });
 });
 

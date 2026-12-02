@@ -25,7 +25,8 @@ function departs(date: string) {
     return { weekday: f({ weekday: "short" }), date: f({ month: "short", day: "numeric" }) };
 }
 
-// where the trip stands today: still ahead, under way (the row in hand, marked yellow) or over
+// where the trip stands today: still ahead, under way (the row in hand, marked yellow) or over, and then settled
+// up or not
 function status(trip: TripSummary, now: string): { text: string; on?: boolean } {
     if (!trip.startDate) return { text: "No dates yet" };
     if (!now) return { text: "" };
@@ -34,6 +35,9 @@ function status(trip: TripSummary, now: string): { text: string; on?: boolean } 
     if (until === 1) return { text: "Tomorrow" };
     const day = 1 - until;
     if (day <= trip.nights + 1) return { text: `Day ${day} of ${trip.nights + 1}`, on: true };
+    // a shared trip that is over says whether everyone has settled up (lib/closeTrip.ts)
+    if (trip.settle === "settled") return { text: "Over · settled" };
+    if (trip.settle === "open" || trip.settle === "waiting") return { text: "Over · not settled" };
     return { text: "Over" };
 }
 

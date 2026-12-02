@@ -24,6 +24,7 @@ against real transit, hours and budget). Everything after planning works without
 | Play the trip (demo) | Development only (`#play` on Today, the dev box, or `/dev`): runs a day on a fast clock, the map dot moves along each ride, and a late bus triggers the re-plan so an audience sees it happen. A player (step arrows, a marker for the late ride on its time scale) shows only to developers and hides with the dev box. Changes nothing unless "Keep" is pressed. | `components/TodayLive.tsx`, `lib/live.ts` |
 | Revisions fill the time they free | A typed revision ("cut museum time", "slow down day 3") is a replan around the change: time it frees must be filled with new sights before `choose_meals` and `finalize_trip` are allowed, unless `edit_trip` sets `keep_free_time` because the traveler asked. The refusal stops once the `edit_trip` calls run out, so a run never gets stuck. Broad requests are replans of the days they touch. | `lib/planSession.ts` (`tooThin`, `THIN_REVISION`), `lib/planner.ts` (prompt), `tests/planSession.test.ts` |
 | Mark as paid | Each settle-up line ("Sam pays Alex 40") has "Mark as paid"; the person who received it confirms it from their account; whoever recorded it (or the owner) can undo it. Balances count the payments made. Needs migration 0006. | `lib/settle.ts`, `lib/store.ts` (payments), `app/api/trips/[id]/payments/**`, `components/Expenses.tsx` |
+| Close the trip | A shared trip is **settled** once everyone's balance is zero and every recorded payment is confirmed by whoever received it. Worked out from the data each time (no column, no migration), so an expense added, changed or removed afterwards simply opens it again, with the payments still owed shown as usual; an expense with no payer keeps it open. Shown on Money (heading "Settled" and a green line, or "waiting for a payment to be confirmed"), on Wrap up and in the head's next step ("Settled: download the final split"), on My trips for trips that are over ("Over · settled" / "Over · not settled", three batched reads in `GET /api/trips`), and as the first line of MCP `settle_up`. **Download the split (CSV)** on Money, built in the browser: every expense (date, what, category, amount, currency, paid by, shared by), each person's totals and balance, the payments with their status, and what is still to pay; UTF-8 BOM for Excel, CRLF, quoted cells, and text cells starting with = + - @ prefixed with ' so a spreadsheet never runs them. `/dev` "A settled trip" records and confirms every payment on the picked trip and opens Money after the trip. | `lib/closeTrip.ts` (pure: `closing`, `splitCsv`), `components/Expenses.tsx`, `lib/prepare.ts` (`settleItem`), `store.facts` / `store.settleStates`, `lib/mcp/server.ts` |
 | MCP as the main way in | `start_trip` asks the same questions as the website form (from one list, `lib/intakeQuestions.ts`), by elicitation when the client can, otherwise it returns the open questions. Edits over MCP (`remove_stop`, `move_to_day`, `add_stop`, `set_day`, `budget_options`/`fit_budget`, `hotel_options`/`choose_hotel`) rebuild for free and say what moved. Spending and settling up over MCP too: `list_expenses`, `add_expense`, `edit_expense`, `delete_expense`, `settle_up`, `record_payment`, `confirm_payment`, `undo_payment`, through the same store functions and rules as the Money tab (members included; `store.agentUser` names the token's owner in History). | `lib/mcp/server.ts`, `lib/intakeQuestions.ts`, `lib/changes.ts` |
 | Dev conditions | A small yellow DEV pull tab on the right edge of every page (development only) opens the dev drawer: pretend date (the trip's days on a trip page) and time, a reset, a link to `/dev`, and Play the trip on Prepare/Today; it starts folded, and the player shows only while it is open. `/dev` "See a condition": pretend dates and times of day (before, during day 2 at 11:30, after), over budget, a shared expense, booking deadlines ahead or passed, summer and wet-season samples, hotel help, Play the trip. | `lib/devClock.ts`, `components/DevTools.tsx`, `components/DevBar.tsx` |
 | Presentation polish | Landing text written for travelers; Prepare grouped into to do, done and lists; My trips as a list or cards; a shorter guest sign-in; a site footer (not inside a trip); a README with screenshots (`docs/screenshots/`), a Tokyo tour and a diagram of how a plan is made. | `app/page.tsx`, `components/Prepare.tsx`, `app/trips/page.tsx`, `components/SiteFooter.tsx`, `README.md` |
@@ -55,7 +56,7 @@ against real transit, hours and budget). Everything after planning works without
 
 ## Testing
 
-- `npm test` (260 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
+- `npm test` (309 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
   pass on `main` as merged.
 - **Never run real Claude plans without the project owner's OK**: they cost money. Nothing added in this round calls
   Claude.
@@ -141,7 +142,7 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 5. **The estimate-then-verify scheduler**: days are arranged with estimated travel times and only checked against real
    transit afterwards. Handle the case where the estimate turns out wrong more gracefully (no idle gaps, no stops
    dropped without saying why).
-6. **Model cost**: the free cuts are on branch `claude/model-cost-db03c8` (about $0.40 to $0.30 per plan, estimated
+6. **Model cost**: the free cuts are merged (about $0.40 to $0.30 per plan, estimated
    with `npm run bench:tokens`; see `BRANCH_NOTES.md`), with `PLANNER_MEALS_MODEL` to move restaurant picks to Haiku
    (about $0.21). Left: the evidence run with `PLANNER_MEALS_MODEL=claude-haiku-5-5` and a cheaper `PLANNER_MODEL`, to
    see whether quality holds (it calls Claude: the owner's OK first), then choose the defaults.
@@ -149,14 +150,16 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 
 **Finishing the trip flow**
 
-8. **Close the trip**: a "settled" state once every payment is confirmed, and an export of the final split (CSV).
-9. ~~**"I paid" on each stop**~~ **done** on branch `claude/i-paid-d3700b` (`lib/paid.ts`): "I paid" under a stop on
-   Plan and Today opens the Money tab's form filled in; a stop paid for shows "✓ paid 24 USD" linking to the expense.
-   `/dev` "A stop already paid". Open: a meal is saved as "other", which counts against the budget, while the budget
-   says meals are outside it (food was dropped as a category in migration 0003); a meal held at a sight shares its
-   place id, so paying one marks both as paid.
-10. ~~**Leave-now reminders**~~: done on branch `claude/leave-now-01cdc3` (see "Leave-now reminders" above). True push
-    reminders (the page closed) are written up in `FUTURE_PLANS.md`.
+8. ~~**Close the trip**~~: done (see "Close the trip" above). Left: a payment whose payee has no account can never
+   be confirmed, so such a trip stays "waiting" (the owner could confirm for a person with no account); the CSV is
+   not offered over MCP.
+9. ~~**"I paid" on each stop**~~: done (`lib/paid.ts`): "I paid" under a stop on Plan and Today opens the Money tab's
+   form filled in; a stop paid for shows "✓ paid 24 USD" linking to the expense. `/dev` "A stop already paid". Open:
+   a meal is saved as "other", which counts against the budget, while the budget says meals are outside it (food was
+   dropped as a category in migration 0003); a meal held at a sight shares its place id, so paying one marks both as
+   paid. Decide: hide "I paid" on meals, or bring back a food category kept outside the budget (a migration).
+10. ~~**Leave-now reminders**~~: done (see "Leave-now reminders" above): clock-based, no location. True push reminders
+    and location-aware reminders are written up in `FUTURE_PLANS.md`.
 11. **Bulk expenses by chat** ("taxi 24 split with Sam, museum 40 for all" becomes several expenses) and **exchange
     rates** for expenses in another currency.
 12. **Add and move on the website**: MCP has `add_stop` and `move_to_day`, the Plan page only removes. Both would also
