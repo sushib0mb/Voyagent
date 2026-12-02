@@ -1,3 +1,4 @@
+import type { TripFacts } from "@/lib/prepare";
 import type { Invite, Member, TripHead } from "@/lib/store";
 import type { Person } from "@/lib/settle";
 import { authedFetch } from "@/lib/supabase/browser";
@@ -14,6 +15,9 @@ async function done(res: Response) {
 
 // the trip's title and the user's role on it, without the plan
 export const tripHead = async (tripId: string) => readJson<TripHead>(await authedFetch(`${trip(tripId)}?only=head`));
+
+// what the checklist and the next step need (lib/prepare.ts)
+export const tripFacts = async (tripId: string) => readJson<TripFacts>(await authedFetch(`${trip(tripId)}?only=facts`));
 
 // the owner's new name for the trip
 export const renameTrip = async (tripId: string, title: string) => done(await authedFetch(trip(tripId), send("PATCH", { title })));

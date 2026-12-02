@@ -32,6 +32,7 @@ The planning pipeline, in order:
 - `lib/limits.ts`: in-memory rate limits, per server process.
 - `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
 - `lib/liveTrip.ts`: keeps an open trip page current (Realtime push plus a light version check).
+- `lib/prepare.ts`: the trip's phase (before, during, after), the before-trip checklist and the one next step the trip's head shows on every tab; `store.facts` (`GET /api/trips/[id]?only=facts`) reads what it needs without the plan.
 - `lib/settle.ts`: each person's balance on a shared trip and the fewest payments that settle it.
 - `lib/invites.ts`: invite-link tokens (hash only). Sharing: `access()` / `membership()` in `lib/store.ts`; members add,
   edit and delete expenses, only the owner changes the plan and sharing. History: `trip_activity` (migration 0005).
@@ -43,7 +44,7 @@ The planning pipeline, in order:
 ## Pages (`app/`)
 
 `/` landing, `/account` the profile (sign-in, name, email, password, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
-`/trips/[id]` the trip with tabs `/expenses`, `/people` (people, invite links, members) and `/history`, `/join` an invite link (sign-in only),
+`/trips/[id]` the trip with tabs Plan, `/prepare` (the before-trip checklist), `/expenses` (labelled Money) and `/people` (people, invite links, members, then the History; `/history` redirects there), `/join` an invite link (sign-in only),
 `/connect` forwards to `/account#connect`, `/dev` development-only sample trips and tools (404 in production).
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),

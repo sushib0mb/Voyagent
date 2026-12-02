@@ -313,6 +313,123 @@ code {
     box-shadow: inset 0 -4px 0 var(--ink);
 }
 
+/* the one thing to do next, at the right end of the tabs on every page of the trip */
+.trip-tabs a.trip-next {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    margin-left: auto;
+    color: var(--ink);
+    font-size: 15px;
+}
+
+.trip-next-label {
+    flex: none;
+    padding: 1px 6px;
+    background: var(--mark);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.trip-next-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.trip-tabs a.trip-next:hover .trip-next-text {
+    text-decoration: underline;
+}
+
+/* phones: the next step takes its own line above the tabs */
+@media (max-width: 640px) {
+    .trip-tabs {
+        flex-wrap: wrap;
+        gap: 18px;
+    }
+
+    .trip-tabs a.trip-next {
+        order: -1;
+        flex-basis: 100%;
+        margin: 0 0 4px;
+        padding: 0;
+    }
+}
+
+/* the Prepare tab: the checklist before the trip */
+.prepare {
+    max-width: 760px;
+}
+
+.prepare-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 20px;
+    margin: 8px 0 14px;
+}
+
+.prepare-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--rule);
+}
+
+.prepare-list li {
+    display: grid;
+    grid-template-columns: 26px 1fr auto;
+    align-items: start;
+    gap: 14px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.prepare-mark {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-top: 2px;
+    border: 2px solid var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.prepare-list li.is-done .prepare-mark {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.prepare-title {
+    margin: 0;
+    font-weight: 700;
+}
+
+.prepare-list li.is-done .prepare-title {
+    font-weight: 400;
+}
+
+.prepare-detail {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+}
+
+.prepare-go {
+    padding-top: 2px;
+    white-space: nowrap;
+}
+
+/* the trip's history, under its people */
+.people-history {
+    margin-top: 40px;
+    padding-top: 8px;
+    border-top: 3px solid var(--ink);
+}
+
 /* the plan's own actions, on the right of the head: what is saving, the budget, the change button */
 .trip-bar {
     display: flex;

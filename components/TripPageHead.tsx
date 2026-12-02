@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { failureText } from "@/components/planClient";
-import { renameTrip, tripHead } from "@/components/shareClient";
+import { renameTrip, tripFacts, tripHead } from "@/components/shareClient";
 import { remember, remembered } from "@/components/tabCache";
 import { isMissing } from "@/components/TripMissing";
+import { nextStep, type NextStep, type TripTab } from "@/lib/prepare";
 import type { TripHead } from "@/lib/store";
 import { savingAvailable } from "@/lib/supabase/browser";
 import { tripDates, tripName } from "@/lib/tripName";
@@ -51,12 +52,30 @@ export default function TripPageHead({ id }: { id: string }) {
     // no such trip, or not shared with this user: the tab shows TripMissing, and the head steps aside
     const [missing, setMissing] = useState(false);
 
+    // one tab per part of the trip: the plan, getting ready, money, and who is on it (with its history)
+    const hrefs: Record<TripTab, string> = { plan: `/trips/${id}`, prepare: `/trips/${id}/prepare`, money: `/trips/${id}/expenses`, people: `/trips/${id}/people` };
     const tabs = [
-        { href: `/trips/${id}`, label: "Plan" },
-        { href: `/trips/${id}/expenses`, label: "Expenses" },
-        { href: `/trips/${id}/people`, label: "People" },
-        { href: `/trips/${id}/history`, label: "History" },
+        { href: hrefs.plan, label: "Plan" },
+        { href: hrefs.prepare, label: "Prepare" },
+        { href: hrefs.money, label: "Money" },
+        { href: hrefs.people, label: "People" },
     ];
+    // the one thing to do next, read again whenever the tab changes, so it follows what was just done there
+    const [next, setNext] = useState<NextStep | null>(() => remembered<NextStep | null>(`next:${id}`) ?? null);
+    useEffect(() => {
+        if (!savingAvailable) return;
+        let live = true;
+        tripFacts(id)
+            .then((f) => {
+                const step = nextStep(f);
+                remember(`next:${id}`, step);
+                if (live) setNext(step);
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [id, path]);
     const tab = tabs.find((t) => t.href === path)?.label ?? "";
 
     useEffect(() => {
@@ -159,6 +178,12 @@ export default function TripPageHead({ id }: { id: string }) {
                         {t.label}
                     </Link>
                 ))}
+                {next && (
+                    <Link href={hrefs[next.tab]} className="trip-next">
+                        <span className="trip-next-label">Next</span>
+                        <span className="trip-next-text">{next.text}</span>
+                    </Link>
+                )}
             </nav>
         </header>
     );

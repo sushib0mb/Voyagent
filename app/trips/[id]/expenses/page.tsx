@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Expenses from "@/components/Expenses";
 
-export const metadata: Metadata = { title: "Expenses" };
+export const metadata: Metadata = { title: "Money" };
 
 // a trip's money: expenses with receipt photos, spending against the plan, re-planning the rest of the trip to
 // stay within the budget, and a recap once the trip is over

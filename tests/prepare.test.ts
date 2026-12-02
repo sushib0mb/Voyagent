@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { checklist, nextStep, tripPhase, type TripFacts } from "../lib/prepare";
+
+// a three-day trip for two, Jan 15-17 2027, fully set up
+const facts = (over: Partial<TripFacts> = {}): TripFacts => ({
+    role: "owner",
+    today: "2027-01-01",
+    startDate: "2027-01-15",
+    nights: 2,
+    hotel: "Omni Parker House",
+    flights: true,
+    budget: 1000,
+    currency: "USD",
+    errors: 0,
+    warnings: 0,
+    travelers: 2,
+    people: 2,
+    members: 1,
+    expenses: 0,
+    spentToday: 0,
+    payments: [],
+    ...over,
+});
+
+describe("tripPhase", () => {
+    it("is before, during (first to last day) and after", () => {
+        expect(tripPhase("2027-01-14", "2027-01-15", 2)).toBe("before");
+        expect(tripPhase("2027-01-15", "2027-01-15", 2)).toBe("during");
+        expect(tripPhase("2027-01-17", "2027-01-15", 2)).toBe("during");
+        expect(tripPhase("2027-01-18", "2027-01-15", 2)).toBe("after");
+    });
+
+    it("treats a trip with no dates as still being planned", () => {
+        expect(tripPhase("2027-01-18", "", 2)).toBe("before");
+    });
+});
+
+describe("checklist", () => {
+    it("is all done for a trip that is set up", () => {
+        const items = checklist(facts());
+        expect(items.map((i) => i.id)).toEqual(["plan", "stay", "flights", "budget", "people"]);
+        expect(items.every((i) => i.done)).toBe(true);
+    });
+
+    it("lists what is open, with where to do it", () => {
+        const items = checklist(facts({ errors: 2, hotel: " ", flights: false, budget: 0, people: 1 }));
+        expect(items.filter((i) => !i.done).map((i) => [i.id, i.tab])).toEqual([
+            ["plan", "plan"],
+            ["stay", "plan"],
+            ["flights", "plan"],
+            ["budget", "money"],
+            ["people", "people"],
+        ]);
+        expect(items[0].title).toBe("Fix 2 problems in the plan");
+    });
+
+    it("asks for companions only when more than one travels", () => {
+        expect(checklist(facts({ travelers: 1, people: 1 })).some((i) => i.id === "people")).toBe(false);
+    });
+
+    it("shows a member only what they can act on", () => {
+        expect(checklist(facts({ role: "viewer", errors: 3, budget: 0 })).map((i) => i.id)).toEqual(["people"]);
+    });
+});
+
+describe("nextStep", () => {
+    it("points at the first open item before the trip", () => {
+        expect(nextStep(facts({ hotel: "", budget: 0 }))).toEqual({ text: "Choose where to stay", tab: "plan" });
+    });
+
+    it("counts down once everything is settled", () => {
+        expect(nextStep(facts())).toEqual({ text: "Ready to go: the trip starts in 14 days", tab: "prepare" });
+        expect(nextStep(facts({ today: "2027-01-14" }))?.text).toBe("Ready to go: the trip starts tomorrow");
+    });
+
+    it("asks for today's spending during the trip", () => {
+        expect(nextStep(facts({ today: "2027-01-16" }))).toEqual({ text: "Day 2 of 3: add what you spend today", tab: "money" });
+        expect(nextStep(facts({ today: "2027-01-16", spentToday: 42.5 }))?.text).toBe("Day 2 of 3: 42.50 USD spent today");
+    });
+
+    it("settles up after the trip, then shows the recap", () => {
+        const after = facts({ today: "2027-01-20", expenses: 4 });
+        expect(nextStep({ ...after, payments: [{ from: "Sam", to: "Alex", amount: 40 }, { from: "Kim", to: "Alex", amount: 12 }] })).toEqual({
+            text: "Settle up: Sam pays Alex 40.00 USD and 1 more payment",
+            tab: "money",
+        });
+        expect(nextStep(after)).toEqual({ text: "See your trip recap", tab: "money" });
+        expect(nextStep({ ...after, expenses: 0 })?.text).toBe("Add what you spent to see the recap");
+    });
+});

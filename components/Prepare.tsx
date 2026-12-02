@@ -1,0 +1,75 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { failureText } from "@/components/planClient";
+import { tripFacts } from "@/components/shareClient";
+import { checklist, tripPhase, type TripFacts, type TripTab } from "@/lib/prepare";
+import { savingAvailable } from "@/lib/supabase/browser";
+import { remember, remembered } from "./tabCache";
+import TripMissing, { isMissing, MISSING } from "./TripMissing";
+
+// getting ready for the trip: what is settled and what is still open, each with a link to where it is done
+
+const TAB_NAMES: Record<TripTab, string> = { plan: "Plan", prepare: "Prepare", money: "Money", people: "People" };
+
+export default function Prepare({ id }: { id: string }) {
+    const [facts, setFacts] = useState<TripFacts | null>(() => remembered<TripFacts>(`facts:${id}`) ?? null);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!savingAvailable) return;
+        let live = true;
+        tripFacts(id)
+            .then((f) => {
+                remember(`facts:${id}`, f);
+                if (live) setFacts(f);
+            })
+            .catch((e: unknown) => live && setError(isMissing(e) ? MISSING : failureText(e).replace(/^error: /, "")));
+        return () => {
+            live = false;
+        };
+    }, [id]);
+
+    if (error === MISSING) return <TripMissing />;
+    if (error) return <p className="alert">Could not load the checklist: {error}</p>;
+    if (!facts) return <p className="muted">Loading the checklist...</p>;
+
+    const items = checklist(facts);
+    const open = items.filter((i) => !i.done).length;
+    const phase = tripPhase(facts.today, facts.startDate, facts.nights);
+    const hrefs: Record<TripTab, string> = { plan: `/trips/${id}`, prepare: `/trips/${id}/prepare`, money: `/trips/${id}/expenses`, people: `/trips/${id}/people` };
+
+    return (
+        <div className="prepare">
+            <div className="prepare-head">
+                <h2>Before you go</h2>
+                <p className="muted">
+                    {phase !== "before"
+                        ? "The trip has started; this is what was settled beforehand."
+                        : open
+                          ? `${open} of ${items.length} still to do.`
+                          : "Everything here is settled."}
+                </p>
+            </div>
+            <ol className="prepare-list">
+                {items.map((item) => (
+                    <li key={item.id} className={item.done ? "is-done" : undefined}>
+                        <span className="prepare-mark" aria-label={item.done ? "done" : "to do"}>
+                            {item.done ? "✓" : ""}
+                        </span>
+                        <div className="prepare-body">
+                            <p className="prepare-title">{item.title}</p>
+                            <p className="prepare-detail">{item.detail}</p>
+                        </div>
+                        {!item.done && (
+                            <Link href={hrefs[item.tab]} className="prepare-go">
+                                {TAB_NAMES[item.tab]} →
+                            </Link>
+                        )}
+                    </li>
+                ))}
+            </ol>
+        </div>
+    );
+}

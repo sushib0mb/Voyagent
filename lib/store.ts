@@ -2,8 +2,9 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ApiError } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
-import { CATEGORIES, type Expense } from "./money";
-import type { Person } from "./settle";
+import { CATEGORIES, tripToday, type Expense } from "./money";
+import type { TripFacts } from "./prepare";
+import { settle, type Person } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
 // saved trips. this is the only module that talks to the database: it runs with the secret key, which
@@ -355,6 +356,53 @@ export function createStore(db: SupabaseClient) {
             if (!data) throw notFound();
             const r = data as { id: string; title: string; version: number; updated_at: string; intake: Intake | null };
             return { role, id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at, startDate: r.intake?.startDate ?? "", nights: r.intake?.nights ?? 0 };
+        },
+
+        // what the checklist and the next step need (lib/prepare.ts): the request, the check's issues, counts of
+        // people and members, and the expenses' amounts without their receipt links
+        async facts(userId: string, id: string): Promise<TripFacts> {
+            const read = () =>
+                Promise.all([
+                    trips().select("intake, issues:evaluation->issues, timezone:evaluation->>timezone").eq("id", id).maybeSingle(),
+                    people().select("id, name, user_id").eq("trip_id", id).order("created_at", { ascending: true }),
+                    members().select("user_id", { count: "exact", head: true }).eq("trip_id", id),
+                    expenses().select("amount, currency, day, paid_by, shared_with").eq("trip_id", id).limit(MAX_EXPENSES_PER_TRIP),
+                ]);
+            const { role, data: [t, p, m, e] } = await readAs(userId, id, read);
+            for (const r of [t, p, m, e]) if (r.error) throw dbError(r.error);
+            if (!t.data) throw notFound();
+            const trip = t.data as { intake: Intake | null; issues: { level: string }[] | null; timezone: string | null };
+            const intake = trip.intake;
+            const currency = (intake?.currency ?? "").trim().toUpperCase();
+            const today = tripToday(trip.timezone ?? "");
+            const list = ((p.data ?? []) as { id: string; name: string; user_id: string | null }[]).map((r) => ({ id: r.id, name: r.name, userId: r.user_id }));
+            const spent = ((e.data ?? []) as { amount: number | string; currency: string; day: string | null; paid_by: string | null; shared_with: string[] | null }[]).map((r) => ({
+                amount: Number(r.amount),
+                currency: r.currency,
+                day: r.day,
+                paidBy: r.paid_by,
+                sharedWith: r.shared_with,
+            }));
+            const names = new Map(list.map((x) => [x.id, x.name]));
+            const payments = list.length > 1 ? settle(list, spent, currency).transfers.map((x) => ({ from: names.get(x.from) ?? "someone", to: names.get(x.to) ?? "someone", amount: x.amount })) : [];
+            return {
+                role,
+                today,
+                startDate: intake?.startDate ?? "",
+                nights: intake?.nights ?? 0,
+                hotel: intake?.hotel ?? "",
+                flights: Boolean(intake?.arrivalTime || intake?.departureTime),
+                budget: intake?.budget ?? 0,
+                currency,
+                errors: (trip.issues ?? []).filter((i) => i.level === "error").length,
+                warnings: (trip.issues ?? []).filter((i) => i.level === "warning").length,
+                travelers: (intake?.adults ?? 1) + (intake?.kids ?? 0),
+                people: list.length,
+                members: m.count ?? 0,
+                expenses: spent.length,
+                spentToday: spent.filter((x) => x.day === today && x.currency.toUpperCase() === currency).reduce((a, x) => a + x.amount, 0),
+                payments,
+            };
         },
 
         async create(userId: string, input: TripInput): Promise<SavedVersion> {

@@ -17,8 +17,8 @@ function today() {
 }
 
 // one saved trip as a postcard: the destination's photo, the name, the dates. the whole card opens the trip; the
-// delete button sits above that link
-function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete?: () => void }) {
+// delete button sits above that link. a trip that is over opens on its money (recap and settle-up), the rest on the plan
+function TripCard({ trip, over, onDelete }: { trip: TripSummary; over?: boolean; onDelete?: () => void }) {
     const photo = photoFor(trip.destination || trip.title);
     const days = trip.nights + 1;
     return (
@@ -28,7 +28,7 @@ function TripCard({ trip, onDelete }: { trip: TripSummary; onDelete?: () => void
             </div>
             <div className="trip-card-body">
                 <h2>
-                    <Link href={`/trips/${trip.id}`} className="trip-card-link">
+                    <Link href={over ? `/trips/${trip.id}/expenses` : `/trips/${trip.id}`} className="trip-card-link">
                         {tripName(trip.title)}
                     </Link>
                 </h2>
@@ -72,7 +72,7 @@ export default function TripsPage() {
     const grid = (trips: TripSummary[]) => (
         <ul className="trip-cards">
             {trips.map((t) => (
-                <TripCard key={t.id} trip={t} onDelete={() => deleteTrip(t.id, tripName(t.title))} />
+                <TripCard key={t.id} trip={t} over={trips === past} onDelete={() => deleteTrip(t.id, tripName(t.title))} />
             ))}
         </ul>
     );
