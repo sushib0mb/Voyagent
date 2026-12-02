@@ -361,20 +361,25 @@ describe("mcp server", () => {
         expect(moved.text).toContain("changes:");
         expect(where(MFA.id)).toEqual([to]);
         expect(trip().draft.state!.list.items.find((i) => i.place_id === MFA.id)!.day).toBe(to);
+        // moving it is the traveler's choice, which the traveler profile counts (the planner's must-sees do not)
+        expect(trip().draft.state!.list.items.find((i) => i.place_id === MFA.id)!.by).toBe("traveler");
 
         // remove: the sight leaves the shortlist
         const g = where(CONSTITUTION.id)[0];
         const gi = trip().draft.days.find((d) => d.date === g)!.stops.findIndex((s) => s.place_id === CONSTITUTION.id);
-        const removed = await call("remove_stop", { trip_id: id, day: g, index: gi });
+        const removed = await call("remove_stop", { trip_id: id, day: g, index: gi, said: "  ships are not  our thing " });
         expect(removed.text).toContain("dropped USS Constitution");
         expect(where(CONSTITUTION.id)).toEqual([]);
         expect(trip().draft.state!.list.items.some((i) => i.place_id === CONSTITUTION.id)).toBe(false);
+        // the traveler's reason, in their words, is kept with the trip for the profile
+        expect(trip().draft.state!.asks).toEqual([{ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), text: "ships are not our thing", via: "agent" }]);
 
         // add: a place found by name, pinned to its day
         await call("find_place", { trip_id: id, query: "Old State" });
         const added = await call("add_stop", { trip_id: id, day: dates[1], place_id: OLD_STATE.id, duration_min: 60, cost_per_person: 15 });
         expect(added.text).toContain(`added Old State House on ${dates[1]}`);
         expect(where(OLD_STATE.id)).toEqual([dates[1]]);
+        expect(trip().draft.state!.list.items.find((i) => i.place_id === OLD_STATE.id)!.by).toBe("traveler");
 
         // a day's own settings
         const late = await call("set_day", { trip_id: id, day: dates[1], start: "11:00", pace: "relaxed" });

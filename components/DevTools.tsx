@@ -142,10 +142,14 @@ export default function DevTools() {
             if (!saved.available) throw new Error("the profile learns from saved trips, which needs Supabase");
             const today = new Date().toISOString().slice(0, 10);
             setLog(["saving two past trips for the profile, no claude call"]);
-            for (const [name, weeks] of [["boston", 20], ["tokyo", 40]] as const) {
+            const trips = [
+                { name: "boston", weeks: 20, said: { text: "skip the churches, more museums instead", via: "web" as const } },
+                { name: "tokyo", weeks: 40, said: { text: "we have seen enough shrines, and mornings are slow for us", via: "agent" as const } },
+            ];
+            for (const { name, weeks, said } of trips) {
                 const sample = SAMPLES.find((s) => s.name === name);
                 if (!sample) continue;
-                const ahead = withTravelerEdits(upcoming(sample, today));
+                const ahead = withTravelerEdits(upcoming(sample, today), said);
                 const checked = await checkPlan(ahead.intake, ahead.draft, ahead.registry);
                 const back = Math.ceil((Date.parse(ahead.intake.startDate) - Date.parse(today)) / (7 * 86400000)) + weeks;
                 const past = shiftWeeks({ ...ahead, draft: checked.draft }, -back);
@@ -274,8 +278,8 @@ export default function DevTools() {
                         Two past trips for the profile
                     </button>
                     <span>
-                        saves Boston and Tokyo as trips that are over, with the churches and shrines removed, museums kept as must-sees, day 2 started at
-                        10:30 and day 3 slowed down, then opens the Profile page. A new plan reads those lines (two checks, about two minutes)
+                        saves Boston and Tokyo as trips that are over, with the churches and shrines removed, museums kept by the traveler, day 2 started at
+                        10:30, day 3 slowed down and a change asked for in their own words (one typed, one from an agent), then opens the Profile page. A new plan reads those lines (two checks, about two minutes)
                     </span>
                 </li>
             </ul>

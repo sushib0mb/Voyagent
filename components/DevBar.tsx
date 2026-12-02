@@ -1,16 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { tripHead } from "@/components/shareClient";
 import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, setDevToolsHidden, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { addDays } from "@/lib/time";
 
-// development only, for building and presenting: a box floating over the trip's Prepare/Today page under the nav,
-// top right, in the dev yellow so it never passes for part of the app; other pages do not show it. it sets the
-// pretend date (a week before, each day, the day after, so the tab turns from Prepare to Today to Wrap up) and the
-// time of day, and turns "Play the trip" on and off.
-// the × folds it to a small tab (and hides the player with it), remembered in this browser. never shown in production
+// development only, for building and presenting: a small yellow pull tab on every page, fixed on the right edge of
+// the screen above the bottom corner, in the dev yellow so it never passes for part of the app. it reads "Dev", or
+// "Dev · Dec 4 11:30" while the clock is faked. clicking it opens a drawer that sets the pretend date (on a trip's
+// pages a pick of the trip's days: a week before, each day, the day after, so the tab turns from Prepare to Today to
+// Wrap up; elsewhere any date) and the time of day, resets both to the real ones, links to /dev and, on the trip's
+// Prepare/Today page, turns "Play the trip" on and off.
+// the drawer starts folded; open or folded is remembered in this browser, and folding it hides the player too
+// (components/TodayLive.tsx; a day keeps playing). Escape or × folds it. never shown in production
 
 const onHash = (f: () => void) => {
     window.addEventListener("hashchange", f);
@@ -19,19 +23,27 @@ const onHash = (f: () => void) => {
 const readPlay = () => window.location.hash === PLAY_HASH;
 
 const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const tabDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export default function DevBar() {
     const path = usePathname();
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
-    const hidden = useSyncExternalStore(onDevTools, devToolsHidden, () => false);
+    const hidden = useSyncExternalStore(onDevTools, devToolsHidden, () => true);
     const play = useSyncExternalStore(onHash, readPlay, () => false);
-    // only on a trip's Prepare/Today tab
-    const tripId = path.match(/^\/trips\/([^/]+)\/prepare$/)?.[1] ?? null;
+    // a trip's pages (not the new trip form): the trip's days to pick from
+    const tripId = path.match(/^\/trips\/([^/]+)(?:\/|$)/)?.[1] ?? null;
+    const onTrip = tripId !== null && tripId !== "new";
+    const onPrepare = onTrip && /^\/trips\/[^/]+\/prepare$/.test(path);
     const [dates, setDates] = useState<{ id: string; startDate: string; nights: number } | null>(null);
+    const panelId = useId();
+    const tabRef = useRef<HTMLButtonElement>(null);
+    const panelRef = useRef<HTMLElement>(null);
+    // focus moves only when the person opens or folds the drawer, not when a page loads with it open
+    const moved = useRef(false);
 
     useEffect(() => {
-        if (!devClockAvailable || !tripId) return;
+        if (!devClockAvailable || !onTrip || !tripId) return;
         let live = true;
         tripHead(tripId)
             .then((h) => live && h.startDate && setDates({ id: tripId, startDate: h.startDate, nights: h.nights }))
@@ -39,23 +51,39 @@ export default function DevBar() {
         return () => {
             live = false;
         };
-    }, [tripId]);
+    }, [tripId, onTrip]);
 
-    if (!devClockAvailable || !tripId) return null;
-    if (hidden) {
-        return (
-            <div className="dev-bar-row">
-                <button type="button" className="dev-bar-show" onClick={() => setDevToolsHidden(false)}>
-                    Developer tools
-                </button>
-            </div>
-        );
-    }
+    useEffect(() => {
+        if (!moved.current) return;
+        moved.current = false;
+        if (hidden) tabRef.current?.focus();
+        else (panelRef.current?.querySelector<HTMLElement>("select, input") ?? panelRef.current)?.focus();
+    }, [hidden]);
+
+    useEffect(() => {
+        if (hidden) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            moved.current = true;
+            setDevToolsHidden(true);
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [hidden]);
+
+    if (!devClockAvailable) return null;
+
+    const toggle = (hide: boolean) => {
+        moved.current = true;
+        setDevToolsHidden(hide);
+    };
+
+    const faked = [today && tabDate(today), time].filter(Boolean).join(" ");
 
     // the tab follows a new date by itself
     const pretend = (date: string | null) => setPretendToday(date);
 
-    const trip = tripId && dates?.id === tripId ? dates : null;
+    const trip = onTrip && dates?.id === tripId ? dates : null;
     const choices = trip
         ? [
               { date: addDays(trip.startDate, -7), label: "A week before the trip" },
@@ -74,12 +102,22 @@ export default function DevBar() {
         }
     };
 
+    const reset = () => {
+        setPretendToday(null);
+        setPretendTime(null);
+    };
+
     return (
-        <div className="dev-bar-row">
-            <section className="dev-bar" aria-label="developer tools">
-                <strong className="dev-bar-title">Developer tools</strong>
+        <div className="dev-bar-dock">
+            <section ref={panelRef} id={panelId} className="dev-bar" aria-label="developer tools" hidden={hidden}>
+                <div className="dev-bar-head">
+                    <strong className="dev-bar-title">Developer tools</strong>
+                    <button type="button" className="dev-bar-hide" onClick={() => toggle(true)} aria-label="close developer tools" title="Close">
+                        ×
+                    </button>
+                </div>
                 <label>
-                    Pretend today is{" "}
+                    Pretend today is
                     {trip ? (
                         <select value={today ?? ""} onChange={(e) => pretend(e.target.value || null)}>
                             <option value="">the real date</option>
@@ -94,15 +132,30 @@ export default function DevBar() {
                     )}
                 </label>
                 <label>
-                    at <input type="time" value={time ?? ""} onChange={(e) => setPretendTime(e.target.value || null)} aria-label="pretend time of day, trip time" />
+                    at the time
+                    <input type="time" value={time ?? ""} onChange={(e) => setPretendTime(e.target.value || null)} aria-describedby={`${panelId}-zone`} />
                 </label>
-                <button type="button" className="dev-bar-play" aria-pressed={play} onClick={togglePlay}>
-                    Play the trip
-                </button>
-                <button type="button" className="dev-bar-hide" onClick={() => setDevToolsHidden(true)} aria-label="hide developer tools" title="Hide">
-                    ×
-                </button>
+                <p id={`${panelId}-zone`} className="dev-bar-note">
+                    The time is in the trip&apos;s own time zone.
+                </p>
+                <div className="dev-bar-actions">
+                    <button type="button" className="dev-bar-reset" onClick={reset} disabled={!today && !time}>
+                        Use the real date and time
+                    </button>
+                    {onPrepare && (
+                        <button type="button" className="dev-bar-play" aria-pressed={play} onClick={togglePlay}>
+                            Play the trip
+                        </button>
+                    )}
+                </div>
+                <Link href="/dev" className="dev-bar-link">
+                    All developer shortcuts on /dev
+                </Link>
             </section>
+            <button ref={tabRef} type="button" className="dev-bar-tab" aria-expanded={!hidden} aria-controls={panelId} onClick={() => toggle(!hidden)} title={hidden ? "Open developer tools" : "Close developer tools"}>
+                Dev{faked && <span className="dev-bar-faked"> · {faked}</span>}
+                <span className="visually-hidden">{hidden ? ", open developer tools" : ", close developer tools"}</span>
+            </button>
         </div>
     );
 }

@@ -106,6 +106,9 @@ export interface ShortlistItem {
     start_after?: string;
     // dates the place must not go on, e.g. "nothing in chinatown on the last day"
     not_days?: string[];
+    // "traveler" when the traveler chose this place themselves (added it, pinned it to a day, kept it when a day ran
+    // late), directly or through their agent; missing when the planner picked it. the traveler profile counts only these
+    by?: "traveler";
 }
 
 // one day's own shape when the traveler asks for it: a late start, an early end (back at the hotel by then, no
@@ -157,6 +160,15 @@ export interface TripState {
     rejected?: string[];
     // the real travel times the days were arranged with, so a rebuild arranges them the same way
     times?: SavedTimes;
+    // what the traveler said about this trip in their own words, newest last: a typed change on the website, or the
+    // reason their agent passed with an edit over MCP. the traveler profile learns from these
+    asks?: TravelerAsk[];
+}
+
+export interface TravelerAsk {
+    date: string;
+    text: string;
+    via: "web" | "agent";
 }
 
 // real door-to-door minutes per pair of place ids as plain json, and how slow transit ran against the estimate

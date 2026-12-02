@@ -245,7 +245,7 @@ export function applyChoices(state: TripState, choices: Choices): TripState {
         .filter((i) => i.meal || !out.has(i.place_id))
         .map((i) => {
             const day = choices[i.place_id];
-            return i.meal || !day ? i : { ...i, day, priority: "must" as const, not_days: i.not_days?.filter((d) => d !== day) };
+            return i.meal || !day ? i : { ...i, day, priority: "must" as const, by: "traveler" as const, not_days: i.not_days?.filter((d) => d !== day) };
         });
     return { ...state, list: { ...state.list, items }, rejected: [...new Set([...(state.rejected ?? []), ...out])] };
 }

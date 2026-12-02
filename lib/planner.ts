@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { callModel, knownPlaces, modelClient, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
 import { DEFAULT_LIMITS, describeState, PlanSession, type ToolOut } from "./planSession";
+import { withAsk } from "./profile";
 import { addDays } from "./time";
 import type { Draft, Intake, Prior, Registry, StreamEvent } from "./types";
 
@@ -255,5 +256,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
     if (!final) throw new Error("the agent never scheduled a plan");
     for (const a of final.adjustments) log(a);
     const summary = (session.finalizes > 0 && reply) || session.list?.summary || "";
-    emit({ type: "result", draft: { ...final.draft, summary }, evaluation: final.evaluation, registry, state: final.state });
+    // a typed change is the traveler's own words: kept with the trip for the traveler profile (lib/profile.ts)
+    const kept = prior ? withAsk(final.state, prior.instruction, "web", new Date().toISOString().slice(0, 10)) : final.state;
+    emit({ type: "result", draft: { ...final.draft, summary, state: kept }, evaluation: final.evaluation, registry, state: kept });
 }

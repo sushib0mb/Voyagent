@@ -1,6 +1,7 @@
 // a pretend "today" for development, so features that depend on the date (a trip's phase: the next step, the
-// recap, the settle-up, which trips are over) can be seen without waiting for a trip's dates. set on /dev, kept in
-// this browser, sent to the server as a header on every signed-in request. ignored entirely in production
+// recap, the settle-up, which trips are over) can be seen without waiting for a trip's dates. set on /dev or from the
+// dev drawer's pull tab on every page (components/DevBar.tsx), kept in this browser,
+// sent to the server as a header on every signed-in request. ignored entirely in production
 
 import { momentAt } from "./live";
 
@@ -15,28 +16,28 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const devClockAvailable = process.env.NODE_ENV !== "production";
 
-// "Play the trip" on the Today tab (components/TodayLive.tsx), turned on and off from the dev box (components/DevBar.tsx)
+// "Play the trip" on the Today tab (components/TodayLive.tsx), turned on and off from the dev drawer (components/DevBar.tsx)
 export const PLAY_HASH = "#play";
 
-// the dev box folded away, remembered in this browser; folding it hides the Play the trip player too (a day keeps
-// playing), so a presentation shows only the app
-const TOOLS_HIDDEN = "voyagent.devBarHidden";
+// the dev drawer (components/DevBar.tsx) folded to its pull tab, as it starts, or open, remembered in this browser;
+// while it is folded the Play the trip player is hidden too (a day keeps playing), so a presentation shows only the app
+const TOOLS_OPEN = "voyagent.devToolsOpen";
 const TOOLS_EVENT = "voyagent-dev-bar";
 
 export function devToolsHidden(): boolean {
     try {
-        return window.localStorage.getItem(TOOLS_HIDDEN) === "1";
+        return window.localStorage.getItem(TOOLS_OPEN) !== "1";
     } catch {
-        return false;
+        return true;
     }
 }
 
 export function setDevToolsHidden(hide: boolean) {
     try {
-        if (hide) window.localStorage.setItem(TOOLS_HIDDEN, "1");
-        else window.localStorage.removeItem(TOOLS_HIDDEN);
+        if (hide) window.localStorage.removeItem(TOOLS_OPEN);
+        else window.localStorage.setItem(TOOLS_OPEN, "1");
     } catch {
-        // storage blocked: the box stays as it is
+        // storage blocked: the drawer stays as it is
     }
     window.dispatchEvent(new Event(TOOLS_EVENT));
 }

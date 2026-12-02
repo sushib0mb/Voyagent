@@ -6,7 +6,7 @@ import type { Intake } from "./types";
 // the traveler profile from the user's own saved trips (lib/profile.ts builds it; this only loads them). it is
 // background for the planner, so a failure to read it never stops a plan: it is logged and the plan goes on without
 
-const EMPTY: TravelerProfile = { trips: 0, groups: [], likes: [], dislikes: [], lines: [], visited: {} };
+const EMPTY: TravelerProfile = { trips: 0, groups: [], likes: [], dislikes: [], lines: [], visited: {}, asks: [] };
 
 export async function loadProfile(userId: string, opts: { except?: string; today?: string } = {}): Promise<TravelerProfile> {
     try {

@@ -4,9 +4,10 @@ import { addDays } from "./time";
 import type { DaySetting, Evaluation } from "./types";
 
 // /dev only: a sample plan as a traveler would have left it after the trip, for the Profile page's "What Voyagent
-// knows about you". churches, temples and shrines removed (the remove button puts them in `rejected`), museums held
-// as must-sees, day 2 started late and day 3 slowed down. pure, so the edits are tested (tests/profile.test.ts)
-export function withTravelerEdits(sample: Sample): Sample {
+// knows about you". churches, temples and shrines removed (the remove button puts them in `rejected`), museums kept
+// by the traveler (`by: "traveler"`), day 2 started late, day 3 slowed down, and one thing they said in their own
+// words. pure, so the edits are tested (tests/profile.test.ts)
+export function withTravelerEdits(sample: Sample, said?: { text: string; via: "web" | "agent" }): Sample {
     const state = sample.draft.state;
     if (!state) return sample;
     const group = (id: string) => groupOf(sample.registry[id]?.kind ?? "");
@@ -24,11 +25,12 @@ export function withTravelerEdits(sample: Sample): Sample {
             state: {
                 ...state,
                 rejected: [...new Set([...(state.rejected ?? []), ...removed])],
+                asks: said ? [...(state.asks ?? []), { date: dates[0], ...said }] : state.asks,
                 list: {
                     ...state.list,
                     items: state.list.items
                         .filter((i) => !removed.includes(i.place_id))
-                        .map((i) => (!i.meal && group(i.place_id) === "museums and galleries" ? { ...i, priority: "must" as const } : i)),
+                        .map((i) => (!i.meal && group(i.place_id) === "museums and galleries" ? { ...i, priority: "must" as const, by: "traveler" as const } : i)),
                     days,
                 },
             },

@@ -23,7 +23,8 @@ export function shiftWeeks(sample: Sample, weeks: number): Sample {
     };
 }
 
-// the dates inside what a plan was built from: day pins, days to avoid, day settings and the chosen restaurants
+// the dates inside what a plan was built from: day pins, days to avoid, day settings, the chosen restaurants and
+// when the traveler said what they said
 function moveState(state: TripState, move: (date: string) => string): TripState {
     return {
         ...state,
@@ -33,5 +34,6 @@ function moveState(state: TripState, move: (date: string) => string): TripState 
             days: state.list.days?.map((d) => ({ ...d, date: move(d.date) })),
         },
         meals: state.meals.map((m) => ({ ...m, date: move(m.date) })),
+        asks: state.asks?.map((a) => ({ ...a, date: move(a.date) })),
     };
 }

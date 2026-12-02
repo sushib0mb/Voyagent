@@ -82,7 +82,7 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const [note, setNote] = useState<string | null>(null);
     const play = useSyncExternalStore(onHash, playing, () => false);
     // the dev box folded away hides the player too; the day keeps playing
-    const toolsHidden = useSyncExternalStore(onDevTools, devToolsHidden, () => false);
+    const toolsHidden = useSyncExternalStore(onDevTools, devToolsHidden, () => true);
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
     const tick = useMinuteTick();

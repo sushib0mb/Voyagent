@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AccountPanel from "@/components/AccountPanel";
 import AgentTokens from "@/components/AgentTokens";
 import ApiKeySettings from "@/components/ApiKeySettings";
-import TravelerProfile from "@/components/TravelerProfile";
+import { TravelerSummary } from "@/components/TravelerProfile";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -25,7 +25,7 @@ export default function AccountPage() {
             <section className="profile-section" id="knows" aria-labelledby="profile-knows">
                 <h2 id="profile-knows">What Voyagent knows about you</h2>
                 <div className="profile-body">
-                    <TravelerProfile />
+                    <TravelerSummary />
                 </div>
             </section>
 

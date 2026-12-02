@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildProfile, groupOf, profileText, type PastTrip } from "@/lib/profile";
-import type { DaySetting, ShortlistItem } from "@/lib/types";
+import { buildProfile, groupOf, profileText, withAsk, TRIP_ASKS_MAX, type PastTrip } from "@/lib/profile";
+import type { DaySetting, ShortlistItem, TravelerAsk } from "@/lib/types";
 import { draft, intake, place, registry, shortlist, MFA, GARDNER, OLD_STATE } from "./fixtures";
 
 const CHURCH_A = place("church-a", "Old North Church", "amenity=place_of_worship", 42.3663, -71.0544);
@@ -8,17 +8,17 @@ const CHURCH_B = place("church-b", "Trinity Church", "amenity=place_of_worship",
 const CHURCH_C = place("church-c", "Park Street Church", "amenity=place_of_worship", 42.3567, -71.062);
 const PARK = place("park", "Public Garden", "leisure=park", 42.354, -71.07);
 
-const item = (id: string, priority: "must" | "nice" = "nice"): ShortlistItem => ({ place_id: id, priority, duration_min: 60, cost_per_person: 0 });
+const item = (id: string, priority: "must" | "nice" = "nice", by?: "traveler"): ShortlistItem => ({ place_id: id, priority, duration_min: 60, cost_per_person: 0, ...(by ? { by } : {}) });
 
 // a one-day trip: the sights on its plan, the shortlist they came from, what was removed and the day settings
-function trip(id: string, over: { onPlan: string[]; items?: ShortlistItem[]; rejected?: string[]; days?: DaySetting[]; start?: string; pace?: "relaxed" | "normal" | "packed"; destination?: string; interests?: string; spent?: PastTrip["spent"] }): PastTrip {
+function trip(id: string, over: { onPlan: string[]; items?: ShortlistItem[]; rejected?: string[]; days?: DaySetting[]; start?: string; pace?: "relaxed" | "normal" | "packed"; destination?: string; interests?: string; spent?: PastTrip["spent"]; asks?: TravelerAsk[] }): PastTrip {
     const start = over.start ?? "2026-06-01";
     const d = draft([{ date: start, stops: over.onPlan.map((p) => ({ place_id: p, duration_min: 60, cost_per_person: 0 })) }]);
     return {
         id,
         title: id,
         intake: intake({ startDate: start, nights: 0, pace: over.pace ?? "normal", destination: over.destination ?? "Boston", interests: over.interests ?? "" }),
-        draft: { ...d, state: { list: shortlist({ items: over.items ?? over.onPlan.map((p) => item(p)), days: over.days }), meals: [], rejected: over.rejected } },
+        draft: { ...d, state: { list: shortlist({ items: over.items ?? over.onPlan.map((p) => item(p)), days: over.days }), meals: [], rejected: over.rejected, asks: over.asks } },
         registry: registry(CHURCH_A, CHURCH_B, CHURCH_C, PARK),
         spent: over.spent,
     };
@@ -31,11 +31,11 @@ describe("the traveler profile", () => {
         expect(groupOf("amenity=restaurant")).toBeUndefined();
     });
 
-    it("learns a dislike from sights removed on more than one trip, and a like from must-sees kept", () => {
+    it("learns a dislike from sights removed on more than one trip, and a like from places the traveler chose", () => {
         const p = buildProfile(
             [
-                trip("t1", { onPlan: [MFA.id], items: [item(MFA.id, "must")], rejected: [CHURCH_A.id, CHURCH_B.id] }),
-                trip("t2", { onPlan: [GARDNER.id, CHURCH_C.id], items: [item(GARDNER.id, "must"), item(CHURCH_C.id)], rejected: [CHURCH_A.id] }),
+                trip("t1", { onPlan: [MFA.id], items: [item(MFA.id, "must", "traveler")], rejected: [CHURCH_A.id, CHURCH_B.id] }),
+                trip("t2", { onPlan: [GARDNER.id, CHURCH_C.id], items: [item(GARDNER.id, "must", "traveler"), item(CHURCH_C.id)], rejected: [CHURCH_A.id] }),
             ],
             "2026-12-02",
         );
@@ -43,7 +43,7 @@ describe("the traveler profile", () => {
         expect(p.dislikes).toEqual(["churches, temples and shrines"]);
         expect(p.likes).toEqual(["museums and galleries"]);
         expect(p.lines[0]).toBe("Tends to skip churches, temples and shrines: removed 3 across 2 trips, kept 1.");
-        expect(p.lines[1]).toBe("Makes a point of museums and galleries: kept as must-sees 2 across 2 trips.");
+        expect(p.lines[1]).toBe("Makes a point of museums and galleries: added, moved or kept 2 across 2 trips.");
     });
 
     it("says nothing from one odd removal", () => {
@@ -101,7 +101,7 @@ describe("the /dev past trips", () => {
         const { shiftWeeks } = await import("@/lib/sampleDates");
         const { withTravelerEdits } = await import("@/lib/devPastTrip");
         const trips: PastTrip[] = ["boston", "tokyo"].map((name, n) => {
-            const s = shiftWeeks(withTravelerEdits(SAMPLES.find((x) => x.name === name)!), -60 - n * 10);
+            const s = shiftWeeks(withTravelerEdits(SAMPLES.find((x) => x.name === name)!, { text: `${name} ask`, via: "web" }), -60 - n * 10);
             return { id: name, title: name, intake: s.intake, draft: s.draft, registry: s.registry };
         });
         const p = buildProfile(trips, "2026-12-02");
@@ -110,6 +110,36 @@ describe("the /dev past trips", () => {
         expect(p.lines).toContain("Started 2 days at 10:00 or later: avoid early first stops.");
         expect(p.lines).toContain("Slowed 2 days down after planning: plan a little lighter than the pace asked for.");
         expect(Object.keys(p.visited).length).toBe(2);
+        expect(p.asks.map((a) => a.text)).toEqual(["boston ask", "tokyo ask"]);
         for (const t of trips) expect(t.draft.days.flatMap((d) => d.stops).some((s) => groupOf(t.registry[s.place_id]?.kind ?? "") === "churches, temples and shrines")).toBe(false);
+    });
+});
+
+describe("what counts as the traveler's own", () => {
+    it("ignores the planner's must-sees: only places the traveler chose make a like", () => {
+        const planner = buildProfile([trip("t1", { onPlan: [MFA.id], items: [item(MFA.id, "must")] }), trip("t2", { onPlan: [GARDNER.id], items: [item(GARDNER.id, "must")] })], "2026-12-02");
+        expect(planner.likes).toEqual([]);
+        expect(planner.groups.find((g) => g.group === "museums and galleries")).toMatchObject({ planned: 2, chosen: 0 });
+    });
+
+    it("keeps what the traveler said, newest first, and tells the planner", () => {
+        const p = buildProfile(
+            [
+                trip("t1", { onPlan: [MFA.id], asks: [{ date: "2026-05-01", text: "fewer churches please", via: "web" }] }),
+                trip("t2", { onPlan: [GARDNER.id], asks: [{ date: "2026-06-01", text: "we love markets", via: "agent" }] }),
+            ],
+            "2026-12-02",
+        );
+        expect(p.asks.map((a) => [a.text, a.trip])).toEqual([["we love markets", "t2"], ["fewer churches please", "t1"]]);
+        expect(p.lines).toContain('Has said: "we love markets"; "fewer churches please".');
+    });
+
+    it("adds an ask to a trip state, skipping blanks and keeping only the latest", () => {
+        const state = { asks: [] as TravelerAsk[] };
+        expect(withAsk(state, "  ", "web", "2026-12-02")).toBe(state);
+        let s = state;
+        for (let i = 0; i < TRIP_ASKS_MAX + 3; i++) s = withAsk(s, ` ask   ${i} `, "agent", "2026-12-02");
+        expect(s.asks).toHaveLength(TRIP_ASKS_MAX);
+        expect(s.asks.at(-1)).toEqual({ date: "2026-12-02", text: `ask ${TRIP_ASKS_MAX + 2}`, via: "agent" });
     });
 });

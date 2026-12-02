@@ -1,11 +1,13 @@
 import { addDays } from "./time";
 import type { Category } from "./money";
-import type { Draft, Intake, Pace, Registry } from "./types";
+import type { Draft, Intake, Pace, Registry, TravelerAsk } from "./types";
 
 // what the traveler's own saved trips show about them, for the planner's next trip and the profile page. pure and
 // free: no model call, only counts over what the app already keeps on each trip. a removed sight is in the trip's
 // `rejected` list (the remove button, MCP remove_stop, "leave it out" when running late), a sight the traveler
-// fought for is a must-see (the re-plan's "keep on its day"), a late start or a slower day is a day setting, and a
+// chose themselves carries `by: "traveler"` (MCP add_stop and move_to_day, the re-plan's "keep on its day"; the
+// planner's own must-sees do not count), what they said in their own words is in `asks` (typed changes on the
+// website, the reason an agent passes with an MCP edit), a late start or a slower day is a day setting, and a
 // day re-planned for running late keeps the stops already made (`done`). a line is only written when several trips
 // or places agree, so one odd removal never becomes "dislikes museums"
 
@@ -34,10 +36,11 @@ export const groupOf = (kind: string) => GROUPS.find(([re]) => re.test(kind))?.[
 
 export interface GroupCount {
     group: string;
-    // sights of this kind on the trips' plans, removed or left out by the traveler, and held as must-sees
+    // sights of this kind on the trips' plans, removed or left out by the traveler, and chosen by the traveler
+    // themselves (added, pinned to a day, kept when a day ran late; `by: "traveler"`), not the planner's must-sees
     planned: number;
     removed: number;
-    must: number;
+    chosen: number;
     trips: number;
 }
 
@@ -51,9 +54,22 @@ export interface TravelerProfile {
     lines: string[];
     // sights already visited, per destination (lower case), from trips that are over: a trip back there can skip them
     visited: Record<string, string[]>;
+    // what the traveler said about their trips in their own words, newest first, with the trip it was about
+    asks: (TravelerAsk & { trip: string })[];
 }
 
 const NAME_MAX = 12;
+// the traveler's own words the planner reads, newest first
+const ASKS_MAX = 5;
+// asks kept per trip, oldest dropped first
+export const TRIP_ASKS_MAX = 20;
+
+// a trip state with something the traveler said added; blank text changes nothing
+export function withAsk<S extends { asks?: TravelerAsk[] }>(state: S, text: string | undefined, via: TravelerAsk["via"], date: string): S {
+    const said = text?.trim().replace(/\s+/g, " ").slice(0, 300);
+    if (!said) return state;
+    return { ...state, asks: [...(state.asks ?? []), { date, text: said, via }].slice(-TRIP_ASKS_MAX) };
+}
 const PACE_RANK: Record<Pace, number> = { relaxed: 0, normal: 1, packed: 2 };
 const hhmm = (s?: string) => (s ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)) : NaN);
 const most = <T extends string>(xs: T[]): [T, number] | undefined => {
@@ -67,9 +83,9 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
     // only trips with a plan teach anything; an agent's empty start_trip does not
     const used = trips.filter((t) => t.draft?.days?.length);
     const groups = new Map<string, GroupCount & { tripIds: Set<string> }>();
-    const count = (group: string | undefined, tripId: string, key: "planned" | "removed" | "must") => {
+    const count = (group: string | undefined, tripId: string, key: "planned" | "removed" | "chosen") => {
         if (!group) return;
-        const g = groups.get(group) ?? { group, planned: 0, removed: 0, must: 0, trips: 0, tripIds: new Set<string>() };
+        const g = groups.get(group) ?? { group, planned: 0, removed: 0, chosen: 0, trips: 0, tripIds: new Set<string>() };
         g[key]++;
         g.tripIds.add(tripId);
         groups.set(group, g);
@@ -82,6 +98,7 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
     let shopping = 0;
     let spentTotal = 0;
     const visited: Record<string, string[]> = {};
+    const asks: TravelerProfile["asks"] = [];
 
     for (const t of used) {
         const state = t.draft.state;
@@ -89,7 +106,8 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
         const onPlan = new Set(t.draft.days.flatMap((d) => d.stops.filter((s) => !s.meal).map((s) => s.place_id)));
         for (const id of onPlan) count(groupOf(kindOf(id)), t.id, "planned");
         for (const id of state?.rejected ?? []) if (!onPlan.has(id)) count(groupOf(kindOf(id)), t.id, "removed");
-        for (const i of state?.list.items ?? []) if (!i.meal && i.priority === "must") count(groupOf(kindOf(i.place_id)), t.id, "must");
+        for (const i of state?.list.items ?? []) if (!i.meal && i.by === "traveler") count(groupOf(kindOf(i.place_id)), t.id, "chosen");
+        for (const a of state?.asks ?? []) asks.push({ ...a, trip: t.title });
         days += t.draft.days.length;
         for (const d of state?.list.days ?? []) {
             // a day re-planned for running late: the stops already made are kept as they happened
@@ -114,23 +132,24 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
         }
     }
 
-    const list: GroupCount[] = [...groups.values()].map(({ tripIds, ...g }) => ({ ...g, trips: tripIds.size })).sort((a, b) => b.removed + b.must - (a.removed + a.must));
+    const list: GroupCount[] = [...groups.values()].map(({ tripIds, ...g }) => ({ ...g, trips: tripIds.size })).sort((a, b) => b.removed + b.chosen - (a.removed + a.chosen));
     // a dislike: removed at least twice, and at least as often as kept on the plan
     const dislikes = list.filter((g) => g.removed >= 2 && g.removed >= g.planned).map((g) => g.group);
-    // a like: held as a must-see at least twice and never removed more than kept
-    const likes = list.filter((g) => g.must >= 2 && g.removed < g.must && !dislikes.includes(g.group)).map((g) => g.group);
+    // a like: chosen by the traveler at least twice and removed less often than chosen
+    const likes = list.filter((g) => g.chosen >= 2 && g.removed < g.chosen && !dislikes.includes(g.group)).map((g) => g.group);
 
     const lines: string[] = [];
     const n = used.length;
-    if (!n) return { trips: 0, groups: list, likes, dislikes, lines, visited };
-    const from = (g: GroupCount, key: "removed" | "must") => `${g[key]} across ${g.trips} trip${g.trips === 1 ? "" : "s"}`;
+    asks.sort((a, b) => b.date.localeCompare(a.date));
+    if (!n) return { trips: 0, groups: list, likes, dislikes, lines, visited, asks };
+    const from = (g: GroupCount, key: "removed" | "chosen") => `${g[key]} across ${g.trips} trip${g.trips === 1 ? "" : "s"}`;
     for (const d of dislikes) {
         const g = list.find((x) => x.group === d)!;
         lines.push(`Tends to skip ${d}: removed ${from(g, "removed")}, kept ${g.planned}.`);
     }
     for (const l of likes) {
         const g = list.find((x) => x.group === l)!;
-        lines.push(`Makes a point of ${l}: kept as must-sees ${from(g, "must")}.`);
+        lines.push(`Makes a point of ${l}: added, moved or kept ${from(g, "chosen")}.`);
     }
     const pace = most(used.map((t) => t.intake.pace as Pace));
     if (n >= 2 && pace && pace[1] / n >= 0.6) lines.push(`Usually asks for a ${pace[0]} pace (${pace[1]} of ${n} trips).`);
@@ -143,7 +162,8 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
     if (spentTotal > 0 && shopping / spentTotal >= 0.25) lines.push(`Spends a good share on shopping (${Math.round((shopping / spentTotal) * 100)}% of recorded spending).`);
     const interests = [...new Set(used.map((t) => t.intake.interests.trim()).filter(Boolean))].slice(0, 3);
     if (interests.length) lines.push(`Has asked for: ${interests.map((i) => `"${i}"`).join("; ")}.`);
-    return { trips: n, groups: list, likes, dislikes, lines, visited };
+    if (asks.length) lines.push(`Has said: ${asks.slice(0, ASKS_MAX).map((a) => `"${a.text}"`).join("; ")}.`);
+    return { trips: n, groups: list, likes, dislikes, lines, visited, asks };
 }
 
 // what the planner reads with a new trip request: the profile as background that the trip's own request overrides,

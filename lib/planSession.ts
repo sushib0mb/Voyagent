@@ -312,7 +312,7 @@ export class PlanSession {
     }
 
     state(): TripState {
-        return { list: this.list!, meals: this.meals, rejected: this.rejected, times: toSaved(this.feedback) };
+        return { list: this.list!, meals: this.meals, rejected: this.rejected, times: toSaved(this.feedback), ...(this.options.state?.asks ? { asks: this.options.state.asks } : {}) };
     }
 
     snapshot(): SessionSnapshot {

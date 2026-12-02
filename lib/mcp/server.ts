@@ -13,7 +13,7 @@ import { CATEGORIES, fitBudget, leaveOut, spending, type Category, type Expense 
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
 import { settle, type Person } from "../settle";
 import { ExpenseInputSchema, PaymentInputSchema, type Actor, type Store, type Trip, type TripInput } from "../store";
-import { buildProfile, profileText } from "../profile";
+import { buildProfile, profileText, withAsk } from "../profile";
 import { addDays, minToHhmm } from "../time";
 import { buildTrip } from "../trip";
 import { shortlistFromDraft } from "../scheduler";
@@ -161,6 +161,12 @@ function failure(e: unknown): Text {
 const tripId = z.string().describe("the trip's id, from list_trips or start_trip");
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD");
 const stopIndex = z.number().int().min(0).describe("the stop's [index] in its day, from get_trip");
+const said = z
+    .string()
+    .max(300)
+    .optional()
+    .describe("the traveler's own words for this change when they gave a reason or a wish, e.g. \"too many churches\" or \"we love markets\"; Voyagent keeps it with the trip so later trips fit them better. Leave out when they gave none");
+const today = () => new Date().toISOString().slice(0, 10);
 
 export function createMcpServer(userId: string, store: () => Store): McpServer {
     const server = new McpServer({ name: "voyagent", version: "1.0.0" }, { instructions: INSTRUCTIONS });
@@ -446,10 +452,11 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 day: date,
                 index: stopIndex,
                 keep_free_time: z.boolean().optional().describe("true only when the traveler wants the time this frees to stay free"),
+                said,
             },
             annotations: { destructiveHint: true },
         },
-        run(async ({ trip_id, day, index, keep_free_time }: { trip_id: string; day: string; index: number; keep_free_time?: boolean }, signal) => {
+        run(async ({ trip_id, day, index, keep_free_time, said }: { trip_id: string; day: string; index: number; keep_free_time?: boolean; said?: string }, signal) => {
             const { trip, registry } = await load(trip_id);
             const stop = stopAt(savedPlan(trip), day, index);
             const state = trip.draft.state;
@@ -463,7 +470,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 : // rejected too, so filling the time it frees never brings it back
                   { ...state, list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) }, rejected: [...rejected, stop.place_id] };
             const what = stop.meal ? `replaced ${nameOf(stop, registry)} (${stop.meal} on ${day})` : `removed ${nameOf(stop, registry)}`;
-            return rebuild(trip, registry, next, signal, what, trip.intake, !stop.meal && !keep_free_time);
+            return rebuild(trip, registry, withAsk(next, said, "agent", today()), signal, what, trip.intake, !stop.meal && !keep_free_time);
         }),
     );
 
@@ -473,9 +480,9 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             title: "Move a stop to another day",
             description:
                 "Move one sight of the saved plan to another day. The days are arranged again with the sight pinned to that day (the scheduler picks its time and order; position only applies to a plan edited stop by stop). Restaurants follow their sights: to change one, use remove_stop. Re-checked and saved; returns what moved.",
-            inputSchema: { trip_id: tripId, day: date, index: stopIndex, to_day: date, position: z.number().int().min(0).optional().describe("index in the new day, only for a plan without a state; default the end") },
+            inputSchema: { trip_id: tripId, day: date, index: stopIndex, to_day: date, position: z.number().int().min(0).optional().describe("index in the new day, only for a plan without a state; default the end"), said },
         },
-        run(async ({ trip_id, day, index, to_day, position }: { trip_id: string; day: string; index: number; to_day: string; position?: number }, signal) => {
+        run(async ({ trip_id, day, index, to_day, position, said }: { trip_id: string; day: string; index: number; to_day: string; position?: number; said?: string }, signal) => {
             const { trip, registry } = await load(trip_id);
             const stop = stopAt(savedPlan(trip), day, index);
             if (!trip.draft.days.some((d) => d.date === to_day)) throw new ApiError(400, `the trip has no day ${to_day}`);
@@ -494,12 +501,12 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 return saveEdit(trip, registry, draft, signal, `moved ${nameOf(stop, registry)} from ${day} to ${to_day}`);
             }
             if (stop.meal) throw new ApiError(400, `${nameOf(stop, registry)} is a restaurant; restaurants follow the sights around them. Move a sight, or remove_stop it to get another restaurant nearby`);
-            const pin = (i: ShortlistItem): ShortlistItem => ({ ...i, day: to_day, not_days: i.not_days?.filter((d) => d !== to_day) });
+            const pin = (i: ShortlistItem): ShortlistItem => ({ ...i, day: to_day, by: "traveler", not_days: i.not_days?.filter((d) => d !== to_day) });
             const known = state.list.items.some((i) => !i.meal && i.place_id === stop.place_id);
             const items = known
                 ? state.list.items.map((i) => (!i.meal && i.place_id === stop.place_id ? pin(i) : i))
                 : [...state.list.items, pin({ place_id: stop.place_id, priority: "must", duration_min: stop.duration_min, cost_per_person: stop.cost_per_person, name_en: stop.name_en, note: stop.note })];
-            return rebuild(trip, registry, { ...state, list: { ...state.list, items } }, signal, `pinned ${nameOf(stop, registry)} to ${to_day}`);
+            return rebuild(trip, registry, withAsk({ ...state, list: { ...state.list, items } }, said, "agent", today()), signal, `pinned ${nameOf(stop, registry)} to ${to_day}`);
         }),
     );
 
@@ -520,9 +527,10 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 start_after: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("a fixed start HH:MM the traveler must make, e.g. a booked tour"),
                 name_en: z.string().max(200).optional(),
                 note: z.string().max(500).optional(),
+                said,
             },
         },
-        run(async (a: { trip_id: string; day: string; place_id: string; duration_min: number; cost_per_person: number; position?: number; meal?: "lunch" | "dinner"; start_after?: string; name_en?: string; note?: string }, signal) => {
+        run(async (a: { trip_id: string; day: string; place_id: string; duration_min: number; cost_per_person: number; position?: number; meal?: "lunch" | "dinner"; start_after?: string; name_en?: string; note?: string; said?: string }, signal) => {
             const { trip, registry } = await load(a.trip_id);
             savedPlan(trip);
             const place = registry[a.place_id];
@@ -542,10 +550,10 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 };
                 return saveEdit(trip, registry, draft, signal, `added ${a.name_en ?? place.name} to ${a.day}`);
             }
-            const item: ShortlistItem = { place_id: a.place_id, priority: "must", duration_min: a.duration_min, cost_per_person: a.cost_per_person, meal: a.meal, name_en: a.name_en, note: a.note, day: a.day, start_after: a.start_after };
+            const item: ShortlistItem = { place_id: a.place_id, priority: "must", duration_min: a.duration_min, cost_per_person: a.cost_per_person, meal: a.meal, name_en: a.name_en, note: a.note, day: a.day, start_after: a.start_after, by: "traveler" };
             const same = (i: ShortlistItem) => i.place_id === a.place_id && !!i.meal === !!a.meal;
             const items = [...state.list.items.filter((i) => !same(i)), item];
-            return rebuild(trip, registry, { ...state, list: { ...state.list, items } }, signal, `added ${a.name_en ?? place.name} on ${a.day}`);
+            return rebuild(trip, registry, withAsk({ ...state, list: { ...state.list, items } }, a.said, "agent", today()), signal, `added ${a.name_en ?? place.name} on ${a.day}`);
         }),
     );
 
@@ -569,9 +577,10 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 end: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("back at the hotel by HH:MM"),
                 pace: z.enum(["relaxed", "normal", "packed"]).optional(),
                 clear: z.boolean().optional().describe("go back to the trip's own pace and hours for this day"),
+                said,
             },
         },
-        run(async (a: { trip_id: string; day: string; start?: string; end?: string; pace?: DaySetting["pace"]; clear?: boolean }, signal) => {
+        run(async (a: { trip_id: string; day: string; start?: string; end?: string; pace?: DaySetting["pace"]; clear?: boolean; said?: string }, signal) => {
             const { trip, registry } = await load(a.trip_id);
             savedPlan(trip);
             if (!trip.draft.days.some((d) => d.date === a.day)) throw new ApiError(400, `the trip has no day ${a.day}; days are ${trip.draft.days.map((d) => d.date).join(", ")}`);
@@ -583,7 +592,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const setting: DaySetting = a.clear ? { date: a.day } : { ...was, date: a.day, ...(a.start ? { start: a.start } : {}), ...(a.end ? { end: a.end } : {}), ...(a.pace ? { pace: a.pace } : {}) };
             const days = Object.keys(setting).length > 1 ? [...others, setting] : others;
             const what = a.clear ? `${a.day} back to the trip's own pace and hours` : `${a.day}: ${[setting.start && `starts ${setting.start}`, setting.end && `ends ${setting.end}`, setting.pace && `${setting.pace} pace`].filter(Boolean).join(", ")}`;
-            return rebuild(trip, registry, { ...state, list: { ...state.list, days } }, signal, what + note);
+            return rebuild(trip, registry, withAsk({ ...state, list: { ...state.list, days } }, a.said, "agent", today()), signal, what + note);
         }),
     );
 

@@ -40,8 +40,10 @@ The planning pipeline, in order:
   ahead with a "book by" date, entry rules and practical facts per country, a packing list by season, length and the
   plan's activities. Lines the traveler ticks off are kept in their browser (`components/Prepare.tsx`).
 - `lib/devClock.ts`: a pretend "today" and time of day for development (`clockNow`, `requestToday`, `tripNow` for the
-  trip's local date and minute), set on `/dev` or from the dev box on the Prepare/Today page (`components/DevBar.tsx`: pretend
-  date and time, Play the trip on and off, folds away); ignored in production. Every feature that only shows in some condition
+  trip's local date and minute), set on `/dev` or from the dev drawer on every page (`components/DevBar.tsx`: a small yellow
+  pull tab on the right edge, showing the faked date and time, opens a panel with the pretend date (the trip's days on a
+  trip page) and time, a reset to the real ones, a link to `/dev` and, on Prepare/Today, Play the trip; open or folded is
+  remembered, folded hides the player); ignored in production. Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
   (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made
@@ -57,9 +59,12 @@ The planning pipeline, in order:
   edit and delete expenses, only the owner changes the plan and sharing. History: `trip_activity` (migration 0005).
 - `components/SessionSwitch.tsx`: a sign-in arriving in the address is never used for another account without asking.
 - `lib/profile.ts` (pure) + `lib/travelerProfile.ts`: what the traveler's own saved trips show (kinds of place removed or
-  held as must-sees, late starts, slowed days, places already visited), from `store.profileTrips`, no table of its own.
-  A new plan's request carries it to the planner as background (`app/api/plan`), MCP `start_trip` tells the agent, and
-  `/api/profile` feeds the Profile page's "What Voyagent knows about you" (`components/TravelerProfile.tsx`).
+  chosen by the traveler, late starts, slowed days, what they said, places already visited), from `store.profileTrips`,
+  no table of its own. Only the traveler's signals count: `ShortlistItem.by: "traveler"` (MCP `add_stop`/`move_to_day`,
+  "keep on its day" when running late; never the planner's must-sees) and `TripState.asks` (a typed change on the
+  website, the `said` reason on MCP edits; `withAsk`). A new plan's request carries it to the planner as background
+  (`app/api/plan`), MCP `start_trip` tells the agent, and `/api/profile` feeds the Profile page's short summary and the
+  full `/account/learned` page (`components/TravelerProfile.tsx`).
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
 - `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three
@@ -83,7 +88,7 @@ The planning pipeline, in order:
 
 ## Pages (`app/`)
 
-`/` landing, `/account` the profile (sign-in, name, email, password, what Voyagent knows about you, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
+`/` landing, `/account` the profile (sign-in, name, email, password, a short "what Voyagent knows about you" with the full page at `/account/learned`, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
 `/trips/[id]` the trip with tabs Plan, `/prepare` (named Prepare, Today or Wrap up by the trip's phase), `/expenses` (labelled Money) and `/people` (people, invite links, members, then the History; `/history` redirects there), `/join` an invite link (sign-in only),
 `/connect` forwards to `/account#connect`, `/dev` development-only sample trips and tools (404 in production).
 
