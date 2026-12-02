@@ -88,12 +88,12 @@ export default function HeroCarousel() {
                     Voyagent
                 </div>
                 <h1>
-                    Trips that hold up
-                    <br /> on the day.
+                    Get to each sight
+                    <br /> while it&rsquo;s open.
                 </h1>
                 {/* beside the headline on a wide screen, under it on a phone */}
                 <div className="hero-side">
-                    <p>Say where and when. An agent picks real places, then every leg is checked against live timetables and opening hours.</p>
+                    <p>Tell Voyagent where you&rsquo;re going and what you like. You get a day-by-day plan with the rides between stops timed to the local transit and a total that fits your budget.</p>
                     <div className="hero-actions">
                         <Link href="/trips/new" className="hero-btn hero-btn--solid">
                             Start a trip

@@ -4,16 +4,16 @@ import Reveal from "@/components/Reveal";
 
 // what the pipeline does, one line a step: the part a chatbot itinerary does not have
 const STEPS = [
-    { head: "Pick", body: "Tell it your dates, flights, hotel and what you like. A Claude agent finds real places worth the time." },
-    { head: "Arrange", body: "A scheduler fits them into days around your hotel, flights and meals, in an order that makes sense on a map." },
-    { head: "Check", body: "Every leg is routed on real transit and tested against opening hours and your budget. What fails is fixed or flagged." },
+    { head: "Before you go", body: "You get each day laid out with the train or bus between stops and a meal near where you'll be. A checklist shows what to book by when and what to pack." },
+    { head: "On the day", body: "The Today view shows where to be next and when to leave. If you fall behind, Voyagent rebuilds the rest of the day from where you are." },
+    { head: "Sharing costs", body: "Everyone on the trip logs what they spend. Voyagent works out who owes whom and the fewest payments to settle it." },
 ];
 
 const PAGES = [
-    { href: "/trips/new", label: "Start a trip", note: "Plan from your dates, flights and hotel" },
-    { href: "/trips", label: "My trips", note: "Every plan you have made, saved as you go" },
-    { href: "/account#connect", label: "Connect your agent", note: "Plan from Claude or any MCP client" },
-    { href: "/account", label: "Profile", note: "Sign in, agent tokens and your own API key" },
+    { href: "/trips/new", label: "Start a trip", note: "Tell it where, when and what you like" },
+    { href: "/trips", label: "My trips", note: "Your plans and the ones friends shared with you" },
+    { href: "/account#connect", label: "Connect your agent", note: "Plan and edit trips from Claude or another AI assistant" },
+    { href: "/account", label: "Profile", note: "Sign-in and account settings" },
 ] as const;
 
 // landing: a photo opening with the pitch, the three steps, and the way into each part of the app
@@ -24,7 +24,7 @@ export default function Home() {
 
             <Reveal>
             <div className="landing-steps" id="how">
-                <h2 data-reveal>Not a chatbot&rsquo;s guess. A plan that has been checked.</h2>
+                <h2 data-reveal>One plan, from booking to settling up</h2>
                 <ol>
                     {STEPS.map((s, i) => (
                         <li key={s.head} data-reveal style={{ ["--i" as string]: i + 1 }}>
@@ -55,7 +55,8 @@ export default function Home() {
 
             <p className="landing-foot">
                 Voyagent, a CS598 final project. Photos from <a href="https://unsplash.com">Unsplash</a>. Map data ©{" "}
-                <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.
+                <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Transit routes from{" "}
+                <a href="https://transitous.org">Transitous</a>.
             </p>
         </section>
     );

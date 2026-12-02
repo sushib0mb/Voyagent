@@ -15,7 +15,7 @@ const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-
 export const metadata: Metadata = {
     // each page names itself; the site name follows
     title: { template: "%s · Voyagent", default: "Voyagent" },
-    description: "an agentic travel companion that plans trips with real places, transit and opening hours",
+    description: "Day-by-day trip plans that get you to each sight while it is open, with timed rides, a prep checklist and shared costs",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

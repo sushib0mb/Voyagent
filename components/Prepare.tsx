@@ -99,54 +99,78 @@ export default function Prepare({ id }: { id: string }) {
     // ticked here, and information, need no link
     const link = (item: CheckItem) => !item.info && item.tab !== "prepare" && (item.checks ? !item.done : !item.done || item.anchor);
 
+    // three groups: what is still to do, what is settled, and beside them the lists to read or tick through at
+    // leisure (packing, good to know)
+    const aside = (i: CheckItem) => i.info || i.id === "packing";
+    const groups = [
+        { key: "todo", title: "To do", items: items.filter((i) => !aside(i) && !i.done) },
+        // the packing list first, then good to know
+        { key: "side", title: "Packing and local info", items: items.filter(aside).sort((a, b) => Number(b.id === "packing") - Number(a.id === "packing")) },
+        { key: "done", title: "Done", items: items.filter((i) => !aside(i) && i.done) },
+    ].filter((g) => g.items.length);
+    const packing = items.find((i) => i.id === "packing");
+    const packed = packing?.checks?.filter((c) => ticked.has(c.id)).length ?? 0;
+
     return (
-        <div className="prepare">
+        <div className={`prepare${groups.some((g) => g.key === "side") ? " has-side" : ""}`}>
             {/* during the trip the day's own heading (TodayLive) is the page's heading */}
             {view.phase !== "during" && (
                 <div className="prepare-head">
                     <h2>{view.heading}</h2>
-                    {view.phase === "before" && <p className="muted">{open ? `${open} of ${todo.length} still to do.` : "Everything here is settled."}</p>}
+                    {view.phase === "before" && <p className="muted">{open ? `${open} of ${todo.length} still to do` : "Everything here is settled"}</p>}
                 </div>
             )}
             {/* during the trip, today's plan as a live timeline (and, in development, "Play the trip" on any phase via #play) */}
             <TodayLive id={id} during={view.phase === "during"} />
-            <ol className="prepare-list">
-                {items.map((item) => (
-                    <li key={item.id} className={item.info ? "is-info" : item.done ? "is-done" : undefined}>
-                        <span className="prepare-mark" aria-label={item.info ? "good to know" : item.done ? "done" : "to do"}>
-                            {item.info ? "i" : item.done ? "✓" : ""}
-                        </span>
-                        <div className="prepare-body">
-                            <p className="prepare-title">{item.title}</p>
-                            {item.detail && <p className="prepare-detail">{item.detail}</p>}
-                            {item.lines && (
-                                <ul className="prepare-lines">
-                                    {item.lines.map((l) => (
-                                        <li key={l}>{l}</li>
-                                    ))}
-                                </ul>
-                            )}
-                            {item.checks && (
-                                <ul className="prepare-checks">
-                                    {item.checks.map((c) => (
-                                        <li key={c.id}>
-                                            <label>
-                                                <input type="checkbox" checked={ticked.has(c.id)} onChange={() => toggle(c.id)} /> <span>{c.text}</span>
-                                            </label>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-                        {link(item) && (
-                            <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
-                                {item.done ? "Change" : `${TAB_NAMES[item.tab]} →`}
-                            </Link>
-                        )}
-                    </li>
+            <div className="prepare-groups">
+                {groups.map((g) => (
+                    <section key={g.key} className={`prepare-group is-${g.key}`}>
+                        <h3 className="prepare-group-title">{g.title}</h3>
+                        <ol className="prepare-list">{g.items.map(row)}</ol>
+                    </section>
                 ))}
-            </ol>
+            </div>
             {view.phase === "before" && <p className="muted prepare-note">Ticks are kept in this browser. Entry rules, tipping and the like are general guidance: check official sites before you go.</p>}
         </div>
     );
+
+    function row(item: CheckItem) {
+        return (
+            <li key={item.id} className={item.info ? "is-info" : item.done ? "is-done" : undefined}>
+                <span className="prepare-mark" aria-label={item.info ? "good to know" : item.done ? "done" : "to do"}>
+                    {item.info ? "i" : item.done ? "✓" : ""}
+                </span>
+                <div className="prepare-body">
+                    <p className="prepare-title">
+                        {item.title}
+                        {item.id === "packing" && item.checks && <span className="prepare-count">{packed} of {item.checks.length} packed</span>}
+                    </p>
+                    {item.detail && <p className="prepare-detail">{item.detail}</p>}
+                    {item.lines && (
+                        <ul className="prepare-lines">
+                            {item.lines.map((l) => (
+                                <li key={l}>{l}</li>
+                            ))}
+                        </ul>
+                    )}
+                    {item.checks && (
+                        <ul className="prepare-checks">
+                            {item.checks.map((c) => (
+                                <li key={c.id}>
+                                    <label>
+                                        <input type="checkbox" checked={ticked.has(c.id)} onChange={() => toggle(c.id)} /> <span>{c.text}</span>
+                                    </label>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+                {link(item) && (
+                    <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
+                        {item.done ? "Change" : `${TAB_NAMES[item.tab]} →`}
+                    </Link>
+                )}
+            </li>
+        );
+    }
 }

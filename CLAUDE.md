@@ -40,7 +40,7 @@ The planning pipeline, in order:
   ahead with a "book by" date, entry rules and practical facts per country, a packing list by season, length and the
   plan's activities. Lines the traveler ticks off are kept in their browser (`components/Prepare.tsx`).
 - `lib/devClock.ts`: a pretend "today" and time of day for development (`clockNow`, `requestToday`, `tripNow` for the
-  trip's local date and minute), set on `/dev` or from the dev box under the nav (`components/DevBar.tsx`: pretend
+  trip's local date and minute), set on `/dev` or from the dev box on the Prepare/Today page (`components/DevBar.tsx`: pretend
   date and time, Play the trip on and off, folds away); ignored in production. Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute

@@ -363,6 +363,77 @@ code {
     max-width: 760px;
 }
 
+/* before the trip: to do and done on the left, the packing list and good to know beside them; one column on a
+   phone, in the order to do, lists, done */
+.prepare.has-side {
+    max-width: 1180px;
+}
+
+.prepare-groups {
+    display: grid;
+    gap: 28px;
+}
+
+@media (min-width: 960px) {
+    .prepare.has-side .prepare-groups {
+        grid-template-areas: "todo side" "done side";
+        grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+        grid-template-rows: auto 1fr;
+        align-items: start;
+        gap: 28px 48px;
+    }
+
+    .prepare.has-side .is-todo {
+        grid-area: todo;
+    }
+
+    .prepare.has-side .is-side {
+        grid-area: side;
+    }
+
+    .prepare.has-side .is-done {
+        grid-area: done;
+    }
+}
+
+.prepare-group-title {
+    margin: 0 0 8px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* settled items take less room */
+.prepare-group.is-done .prepare-list > li {
+    padding: 8px 0;
+}
+
+.prepare-group.is-done .prepare-detail {
+    font-size: 0.9em;
+}
+
+/* on a phone the link goes under the text, so the text keeps the width */
+@media (max-width: 520px) {
+    .prepare-list > li {
+        grid-template-columns: 26px 1fr;
+        row-gap: 6px;
+    }
+
+    .prepare-go {
+        grid-column: 2;
+        padding-top: 0;
+    }
+}
+
+.prepare-count {
+    margin-left: 10px;
+    color: var(--ink-2);
+    font-size: 0.9em;
+    font-weight: 400;
+}
+
 .prepare-head {
     display: flex;
     flex-wrap: wrap;

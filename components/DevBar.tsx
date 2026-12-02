@@ -1,14 +1,15 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { tripHead } from "@/components/shareClient";
 import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, setDevToolsHidden, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { addDays } from "@/lib/time";
 
-// development only, for building and presenting: a box floating over the page under the nav, top right, in the dev
-// yellow so it never passes for part of the app. it sets the pretend date (on a trip: a week before, each day, the day after, so the
-// trip's tab turns from Prepare to Today to Wrap up) and the time of day, and turns "Play the trip" on and off.
+// development only, for building and presenting: a box floating over the trip's Prepare/Today page under the nav,
+// top right, in the dev yellow so it never passes for part of the app; other pages do not show it. it sets the
+// pretend date (a week before, each day, the day after, so the tab turns from Prepare to Today to Wrap up) and the
+// time of day, and turns "Play the trip" on and off.
 // the × folds it to a small tab (and hides the player with it), remembered in this browser. never shown in production
 
 const onHash = (f: () => void) => {
@@ -21,13 +22,12 @@ const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateSt
 
 export default function DevBar() {
     const path = usePathname();
-    const router = useRouter();
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
     const hidden = useSyncExternalStore(onDevTools, devToolsHidden, () => false);
     const play = useSyncExternalStore(onHash, readPlay, () => false);
-    const id = path.match(/^\/trips\/([^/]+)/)?.[1];
-    const tripId = id && id !== "new" ? id : null;
+    // only on a trip's Prepare/Today tab
+    const tripId = path.match(/^\/trips\/([^/]+)\/prepare$/)?.[1] ?? null;
     const [dates, setDates] = useState<{ id: string; startDate: string; nights: number } | null>(null);
 
     useEffect(() => {
@@ -41,7 +41,7 @@ export default function DevBar() {
         };
     }, [tripId]);
 
-    if (!devClockAvailable) return null;
+    if (!devClockAvailable || !tripId) return null;
     if (hidden) {
         return (
             <div className="dev-bar-row">
@@ -52,11 +52,8 @@ export default function DevBar() {
         );
     }
 
-    // the Prepare and Today tab follows a new date by itself; other pages read the date once, so they reload
-    const pretend = (date: string | null) => {
-        setPretendToday(date);
-        if (!path.endsWith("/prepare")) window.location.reload();
-    };
+    // the tab follows a new date by itself
+    const pretend = (date: string | null) => setPretendToday(date);
 
     const trip = tripId && dates?.id === tripId ? dates : null;
     const choices = trip
@@ -72,10 +69,8 @@ export default function DevBar() {
         if (play) {
             window.history.replaceState(null, "", window.location.pathname + window.location.search);
             window.dispatchEvent(new HashChangeEvent("hashchange"));
-        } else if (path === `/trips/${tripId}/prepare`) {
-            window.location.hash = PLAY_HASH;
         } else {
-            router.push(`/trips/${tripId}/prepare${PLAY_HASH}`);
+            window.location.hash = PLAY_HASH;
         }
     };
 
@@ -98,16 +93,12 @@ export default function DevBar() {
                         <input type="date" value={today ?? ""} onChange={(e) => pretend(e.target.value || null)} />
                     )}
                 </label>
-                {tripId && (
-                    <label>
-                        at <input type="time" value={time ?? ""} onChange={(e) => setPretendTime(e.target.value || null)} aria-label="pretend time of day, trip time" />
-                    </label>
-                )}
-                {tripId && (
-                    <button type="button" className="dev-bar-play" aria-pressed={play} onClick={togglePlay}>
-                        Play the trip
-                    </button>
-                )}
+                <label>
+                    at <input type="time" value={time ?? ""} onChange={(e) => setPretendTime(e.target.value || null)} aria-label="pretend time of day, trip time" />
+                </label>
+                <button type="button" className="dev-bar-play" aria-pressed={play} onClick={togglePlay}>
+                    Play the trip
+                </button>
                 <button type="button" className="dev-bar-hide" onClick={() => setDevToolsHidden(true)} aria-label="hide developer tools" title="Hide">
                     ×
                 </button>
