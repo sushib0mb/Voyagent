@@ -8,7 +8,7 @@ import { failureText, revisePlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { planChanges } from "@/lib/changes";
 import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
-import { changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, replanState, rideText, timeChanges, travelerPosition, type LiveView } from "@/lib/live";
+import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
 import { daySteps } from "@/lib/mapData";
 import { minToHhmm } from "@/lib/time";
 import type { TimedDay } from "@/lib/types";
@@ -43,10 +43,17 @@ function useMinuteTick(): number {
 
 interface Proposal {
     plan: Plan;
+    // sights moved to another day or left out of the trip, shown first, each with a choice of day or leaving it out
+    cuts: Cut[];
+    // every other change, in plain lines
     lines: string[];
     // the minute it was made at, so the timeline keeps running from there
     at: number;
     why: string;
+    // what it was asked with, so the traveler's changes ask again the same way
+    dayIndex: number;
+    lateBy: number;
+    choices: Choices;
 }
 
 interface Sim {
@@ -274,6 +281,27 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
         pending.current = null;
     }
 
+    // the traveler overruled the re-plan for some sights (a day for each, or leave it out): ask again from the same
+    // moment with those choices added to any made before. the saved plan stays as it was until "Keep this plan"
+    async function applyCuts(changes: Choices) {
+        if (!plan || !proposal) return;
+        const p = proposal;
+        const choices = { ...p.choices, ...changes };
+        setBusy("Re-planning with your changes, about a minute...");
+        setNote(null);
+        try {
+            const next = await rebuildRest(plan, p.dayIndex, p.at, p.lateBy, p.why, choices);
+            setProposal(next);
+            // a sight given a day that still could not go there, e.g. closed that day or too long for what is left
+            const missed = Object.entries(choices).filter(([id, d]) => d && next.cuts.some((c) => c.placeId === id && c.to !== d));
+            if (missed.length) setNote(`${missed.map(([id]) => next.plan.registry[id]?.name ?? id).join(", ")} could not go on the day you picked, even with the rest moved.`);
+        } catch (e) {
+            setNote(failureText(e));
+        } finally {
+            setBusy(null);
+        }
+    }
+
     async function keep() {
         if (!proposal) return;
         setBusy("Saving the new plan...");
@@ -442,6 +470,19 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
             {proposal && (
                 <div className="live-proposal" role="status">
                     <p className="live-proposal-title">New plan for the rest of today: {proposal.why}</p>
+                    {proposal.cuts.length > 0 && (
+                        <CutChoices
+                            // a new proposal starts its menus over at what it did
+                            key={proposal.lines.join("|")}
+                            cuts={proposal.cuts}
+                            days={proposal.plan.draft.days.map((d) => d.date).filter((d) => d >= proposal.plan.evaluation.days[proposal.dayIndex].date)}
+                            today={proposal.plan.evaluation.days[proposal.dayIndex].date}
+                            startDate={proposal.plan.intake.startDate}
+                            viewer={viewer}
+                            busy={!!busy}
+                            onApply={applyCuts}
+                        />
+                    )}
                     <ul>
                         {proposal.lines.slice(0, 4).map((l) => (
                             <li key={l}>{l}</li>
@@ -673,19 +714,68 @@ function nowLine(view: LiveView, day: TimedDay, name: (id: string) => string, mi
 
 // the free rebuild of the rest of a day, from where the traveler is `lateBy` minutes behind the plan at `at`
 // (lib/live.ts replanState, then /api/revise: real transit, no Claude), with what it changed in plain lines
-async function rebuildRest(base: Plan, dayIndex: number, at: number, lateBy: number, why: string): Promise<Proposal> {
+// `choices`: the traveler's own say over sights the re-plan moved or left out (a day for each, or null to leave it
+// out of the trip). a sight given a day is held to it as a must-see, so the rebuild makes room some other way
+async function rebuildRest(base: Plan, dayIndex: number, at: number, lateBy: number, why: string, choices: Choices = {}): Promise<Proposal> {
     const state = base.draft.state;
     const before = base.evaluation.days[dayIndex];
     if (!state || !before) throw new Error("this trip was planned before rebuilding was possible; ask for a change on the Plan tab instead");
     const next = replanState(state, base.draft, before, at, lateBy);
-    const { adjustments, ...built } = await revisePlan(base, next.state);
+    const { adjustments, ...built } = await revisePlan(base, applyChoices(next.state, choices));
     const p: Plan = built.draft.state ? { ...built, draft: { ...built.draft, state: keepDays(built.draft.state, state) } } : built;
+    const cuts = planCuts(base.draft, p.draft, before.date, p.registry);
+    // the cuts have their own rows above the rest, so their "moved"/"dropped" lines are left out here
+    const cutLine = (l: string) => cuts.some((c) => l.startsWith(`moved ${c.name} from `) || l.startsWith(`dropped ${c.name} (`));
+    const start = base.intake.startDate;
+    const asked = Object.entries(choices).map(([id, d]) => `${p.registry[id]?.name ?? id} ${d ? `on day ${dayOf(start, d) + 1}` : "left out"}`);
     const lines = [
         `the rest of the day starts from ${base.registry[next.from.from]?.name ?? "where you are"} at ${minToHhmm(next.from.start)}`,
+        ...(asked.length ? [`your changes: ${asked.join(", ")}`] : []),
         ...timeChanges(before, p.evaluation.days[dayIndex], at),
-        ...changeText(planChanges(base.draft, p.draft, p.registry), base.intake.startDate),
+        ...changeText(planChanges(base.draft, p.draft, p.registry).filter((l) => !cutLine(l)), base.intake.startDate),
         // the rebuild's own notes that say more than the changes above (restaurant picks and re-arranging are listed already)
         ...adjustments.filter((a) => !/^(could not fix|picked|re-arranged)/.test(a)),
     ];
-    return { plan: p, lines, at, why };
+    return { plan: p, cuts, lines, at, why, dayIndex, lateBy, choices };
+}
+
+// the sights a re-plan moved or left out, each with a menu: keep it on its day, move it to another day still ahead,
+// or leave it out of the trip. the menus start at what the re-plan did; changing any of them offers one re-plan for
+// all the changes together (each takes about a minute)
+function CutChoices({ cuts, days, today, startDate, viewer, busy, onApply }: { cuts: Cut[]; days: string[]; today: string; startDate: string; viewer: boolean; busy: boolean; onApply: (c: Choices) => void }) {
+    const [picks, setPicks] = useState<Record<string, string>>({});
+    const DROP = "drop";
+    const n = (d: string) => dayOf(startDate, d) + 1;
+    const outcome = (c: Cut) => c.to ?? DROP;
+    const changed = cuts.filter((c) => (picks[c.placeId] ?? outcome(c)) !== outcome(c));
+    return (
+        <div className="live-cuts">
+            <p className="live-cuts-title">Moved or left out</p>
+            <ul>
+                {cuts.map((c) => (
+                    <li key={c.placeId}>
+                        <span>
+                            <b>{c.name}</b> {c.to ? `moves from day ${n(c.from)} to day ${n(c.to)}` : `is left out of the trip (was day ${n(c.from)})`}
+                        </span>
+                        {!viewer && (
+                            <select aria-label={`what to do with ${c.name}`} value={picks[c.placeId] ?? outcome(c)} disabled={busy} onChange={(e) => setPicks({ ...picks, [c.placeId]: e.target.value })}>
+                                {days.map((d) => (
+                                    <option key={d} value={d}>
+                                        {d === c.from ? "Keep on" : "Move to"} day {n(d)}
+                                        {d === today ? " (today)" : ""}
+                                    </option>
+                                ))}
+                                <option value={DROP}>Leave it out of the trip</option>
+                            </select>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {changed.length > 0 && (
+                <button type="button" className="btn-secondary btn-small" disabled={busy} onClick={() => onApply(Object.fromEntries(changed.map((c) => [c.placeId, picks[c.placeId] === DROP ? null : picks[c.placeId]])))}>
+                    Re-plan with my {changed.length === 1 ? "change" : `${changed.length} changes`}
+                </button>
+            )}
+        </div>
+    );
 }

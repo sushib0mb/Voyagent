@@ -203,6 +203,53 @@ export function keepDays(built: TripState, original: TripState): TripState {
     return { ...built, list: { ...built.list, items: built.list.items.map((i) => (i.day && free.has(i.place_id) ? { ...i, day: undefined } : i)) } };
 }
 
+// a sight a re-plan moved off its day (`from`): to another day (`to`), or out of the trip (no `to`)
+export interface Cut {
+    placeId: string;
+    name: string;
+    from: string;
+    to?: string;
+}
+
+// what the traveler decided for a sight a re-plan touched: the day it goes on, or null to leave it out of the trip
+export type Choices = Record<string, string | null>;
+
+const sightDay = (d: Draft, id: string, since: string) => d.days.find((x) => x.date >= since && x.stops.some((s) => !s.meal && s.place_id === id))?.date;
+
+// every sight from today on that the re-plan moved to another day or dropped from the trip, today's first. a
+// re-plan can reach past today: sights pushed off today take a later day's room, and that day may lose one of its
+// own. stops already made stay where they were and earlier days are frozen, so neither ever counts. what the
+// traveler may want to overrule, so the preview shows it first
+export function planCuts(before: Draft, after: Draft, today: string, registry: Registry): Cut[] {
+    const seen = new Set<string>();
+    const out: Cut[] = [];
+    for (const day of before.days.filter((d) => d.date >= today))
+        for (const s of day.stops) {
+            if (s.meal || seen.has(s.place_id)) continue;
+            seen.add(s.place_id);
+            const to = sightDay(after, s.place_id, today);
+            if (to === day.date) continue;
+            out.push({ placeId: s.place_id, name: s.name_en ?? registry[s.place_id]?.name ?? s.place_id, from: day.date, to });
+        }
+    return out;
+}
+
+// a re-plan's state with the traveler's choices: a sight given a day is held to it as a must-see, so the rebuild
+// has to make room some other way; a sight left out leaves the trip and is not suggested again. keepDays takes the
+// holds off afterwards; the sights stay must-sees, as the traveler asked
+export function applyChoices(state: TripState, choices: Choices): TripState {
+    const ids = Object.keys(choices);
+    if (!ids.length) return state;
+    const out = new Set(ids.filter((id) => choices[id] === null));
+    const items = state.list.items
+        .filter((i) => i.meal || !out.has(i.place_id))
+        .map((i) => {
+            const day = choices[i.place_id];
+            return i.meal || !day ? i : { ...i, day, priority: "must" as const, not_days: i.not_days?.filter((d) => d !== day) };
+        });
+    return { ...state, list: { ...state.list, items }, rejected: [...new Set([...(state.rejected ?? []), ...out])] };
+}
+
 // stops still ahead today that now start at another time, e.g. "Museum of Fine Arts 15:40 (was 14:50)"
 export function timeChanges(before: TimedDay | undefined, after: TimedDay | undefined, minute: number): string[] {
     if (!before || !after) return [];

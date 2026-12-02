@@ -5154,6 +5154,47 @@ button.link:not(:disabled):active,
     padding-left: 18px;
 }
 
+/* what a re-plan moved or left out, above the other changes, each with a menu: keep, move or leave out */
+.live-cuts {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border-left: 4px solid var(--red);
+    background: var(--band);
+}
+
+.live-cuts-title {
+    margin: 0 0 4px;
+    font-weight: 700;
+    color: var(--red);
+}
+
+.live-proposal .live-cuts ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.live-cuts li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 4px 0;
+}
+
+.live-cuts li + li {
+    border-top: 1px solid var(--rule);
+}
+
+.live-cuts select {
+    max-width: 100%;
+}
+
+.live-cuts > button {
+    margin-top: 6px;
+}
+
 .live-actions {
     display: flex;
     flex-wrap: wrap;

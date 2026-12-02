@@ -4,11 +4,11 @@ import type { Leg, TimedDay, TimedStop, TripState } from "@/lib/types";
 // no network: travel falls back to straight-line estimates
 vi.mock("@/lib/routing", () => ({ walkMatrix: vi.fn(async () => null), osrmRoute: vi.fn(async () => null), transitRoute: vi.fn(async () => null), transitDurations: vi.fn(async (_one: unknown, many: unknown[]) => many.map(() => null)), nearbyStop: vi.fn(async () => null) }));
 
-const { changeText, dayWindow, keepDays, fromNow, lateTrainLeg, laterStops, legPosition, liveView, momentAt, replanState, rideText, simMinute, timeChanges, travelerPosition } = await import("@/lib/live");
+const { changeText, dayWindow, keepDays, applyChoices, planCuts, fromNow, lateTrainLeg, laterStops, legPosition, liveView, momentAt, replanState, rideText, simMinute, timeChanges, travelerPosition } = await import("@/lib/live");
 const { schedule } = await import("@/lib/scheduler");
 const { evaluatePlan } = await import("@/lib/checker");
 const { hhmmToMin } = await import("@/lib/time");
-const { draft, intake, registry, shortlist, HOTEL, LIBRARY, MFA, OLD_STATE } = await import("./fixtures");
+const { draft, intake, registry, shortlist, place, CAFE, CONSTITUTION, GARDNER, HOTEL, LIBRARY, MFA, OLD_STATE } = await import("./fixtures");
 
 const leg = (fromId: string, toId: string, departMin: number, arriveMin: number, over: Partial<Leg> = {}): Leg => ({
     fromId,
@@ -188,6 +188,63 @@ describe("re-planning from now", () => {
         const again = await schedule(it2, state.list, reg, { previous: first.draft, meals: state.meals });
         expect(again.draft.days[0].stops.map((s) => s.place_id)).toEqual(first.draft.days[0].stops.map((s) => s.place_id));
         expect(hhmmToMin(state.list.days![1].start!)).toBeGreaterThan(today.stops[0].startMin - 30);
+    });
+
+    it("lists every sight from today on that moved or left the trip, never meals, earlier days or sights that stayed", () => {
+        const before = draft([
+            { date: "2027-01-14", stops: [{ place_id: CONSTITUTION.id, duration_min: 60, cost_per_person: 0 }] },
+            {
+                date: "2027-01-15",
+                stops: [
+                    { place_id: MFA.id, duration_min: 120, cost_per_person: 0 },
+                    { place_id: CAFE.id, duration_min: 60, cost_per_person: 0, meal: "lunch" },
+                    { place_id: LIBRARY.id, duration_min: 60, cost_per_person: 0 },
+                    { place_id: OLD_STATE.id, duration_min: 60, cost_per_person: 0 },
+                ],
+            },
+            // a later day that loses its own sight to make room for one pushed off today
+            { date: "2027-01-16", stops: [{ place_id: GARDNER.id, duration_min: 60, cost_per_person: 0 }] },
+        ]);
+        const after = draft([
+            { date: "2027-01-14", stops: [{ place_id: CONSTITUTION.id, duration_min: 60, cost_per_person: 0 }] },
+            { date: "2027-01-15", stops: [{ place_id: MFA.id, duration_min: 120, cost_per_person: 0 }] },
+            { date: "2027-01-16", stops: [{ place_id: LIBRARY.id, duration_min: 60, cost_per_person: 0 }] },
+        ]);
+        expect(planCuts(before, after, "2027-01-15", registry())).toEqual([
+            { placeId: LIBRARY.id, name: LIBRARY.name, from: "2027-01-15", to: "2027-01-16" },
+            { placeId: OLD_STATE.id, name: OLD_STATE.name, from: "2027-01-15", to: undefined },
+            { placeId: GARDNER.id, name: GARDNER.name, from: "2027-01-16", to: undefined },
+        ]);
+    });
+
+    it("holds a sight given a day to it as a must-see, and leaves a sight left out off the trip for good", () => {
+        const state: TripState = { list: shortlist(), meals: [] };
+        const [keep, out] = state.list.items.filter((i) => !i.meal);
+        const next = applyChoices(state, { [keep.place_id]: "2027-01-16", [out.place_id]: null });
+        expect(next.list.items.find((i) => i.place_id === keep.place_id)).toMatchObject({ day: "2027-01-16", priority: "must" });
+        expect(next.list.items.map((i) => i.place_id)).not.toContain(out.place_id);
+        expect(next.rejected).toContain(out.place_id);
+        // everything else, meals included, as it was
+        const rest = (s: TripState) => s.list.items.filter((i) => i.place_id !== keep.place_id && i.place_id !== out.place_id);
+        expect(rest(next)).toEqual(rest(state));
+        expect(applyChoices(state, {})).toBe(state);
+    });
+
+    it("a kept sight wins its place back on a full day, and something else gives way", async () => {
+        const it0 = intake({ nights: 0 });
+        // four sights open all day, close together, each too long for all of them to fit
+        const parks = [0, 1, 2, 3].map((n) => place(`park${n}`, `Park ${n}`, "leisure=park", 42.345 + n * 0.002, -71.08, "24/7"));
+        const reg = registry(...parks);
+        const list = shortlist({
+            items: parks.map((p) => ({ place_id: p.id, priority: "nice" as const, duration_min: 180, cost_per_person: 0 })),
+        });
+        const first = await schedule(it0, list, reg);
+        const onDay = (d: typeof first) => d.draft.days[0].stops.filter((s) => !s.meal).map((s) => s.place_id);
+        const cut = list.items.find((i) => !onDay(first).includes(i.place_id))!;
+        expect(cut).toBeDefined();
+        const again = await schedule(it0, applyChoices({ list, meals: [] }, { [cut.place_id]: it0.startDate }).list, reg);
+        expect(onDay(again)).toContain(cut.place_id);
+        expect(onDay(first).some((id) => !onDay(again).includes(id))).toBe(true);
     });
 
     it("names stops that moved later today and says dates as trip days", () => {
