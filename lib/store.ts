@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
 import { CATEGORIES, tripToday, type Expense } from "./money";
+import { planSights } from "./beforeTrip";
 import type { TripFacts } from "./prepare";
 import { settle, type Person, type Settled } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
@@ -414,7 +415,9 @@ export function createStore(db: SupabaseClient) {
         async facts(userId: string, id: string, pretendToday?: string): Promise<TripFacts> {
             const read = () =>
                 Promise.all([
-                    trips().select("intake, issues:evaluation->issues, timezone:evaluation->>timezone").eq("id", id).maybeSingle(),
+                    // the plan's days and places too, for the before-trip help (the sights and the base's latitude);
+                    // only a short list of sights leaves the server
+                    trips().select("intake, issues:evaluation->issues, timezone:evaluation->>timezone, days:draft->days, base:draft->>hotel_place_id, registry").eq("id", id).maybeSingle(),
                     people().select("id, name, user_id").eq("trip_id", id).order("created_at", { ascending: true }),
                     members().select("user_id", { count: "exact", head: true }).eq("trip_id", id),
                     expenses().select("amount, currency, day, paid_by, shared_with").eq("trip_id", id).limit(MAX_EXPENSES_PER_TRIP),
@@ -425,7 +428,15 @@ export function createStore(db: SupabaseClient) {
             // before migration 0006 there are no payments: the settle-up is then worked out without them
             const made = pay.error ? [] : ((pay.data ?? []) as PaymentRow[]).map(paymentOut);
             if (!t.data) throw notFound();
-            const trip = t.data as { intake: Intake | null; issues: { level: string; code: string; day?: string; message: string }[] | null; timezone: string | null };
+            const trip = t.data as {
+                intake: Intake | null;
+                issues: { level: string; code: string; day?: string; message: string }[] | null;
+                timezone: string | null;
+                days: Draft["days"] | null;
+                base: string | null;
+                registry: Registry | null;
+            };
+            const lat = trip.base ? trip.registry?.[trip.base]?.lat : undefined;
             const intake = trip.intake;
             const currency = (intake?.currency ?? "").trim().toUpperCase();
             const today = pretendToday ?? tripToday(trip.timezone ?? "");
@@ -455,6 +466,13 @@ export function createStore(db: SupabaseClient) {
                 expenses: spent.length,
                 spentToday: spent.filter((x) => x.day === today && x.currency.toUpperCase() === currency).reduce((a, x) => a + x.amount, 0),
                 payments: owed,
+                destination: intake?.destination ?? "",
+                timezone: trip.timezone ?? "",
+                lat: typeof lat === "number" && Number.isFinite(lat) ? lat : null,
+                sights: planSights({ days: trip.days ?? [] }, trip.registry),
+                interests: intake?.interests ?? "",
+                kids: intake?.kids ?? 0,
+                getAround: intake?.getAround ?? "",
             };
         },
 

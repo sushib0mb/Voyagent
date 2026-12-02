@@ -2,6 +2,7 @@
 // head shows the next step on every tab and the Prepare tab lists the whole checklist
 
 import { addDays } from "./time";
+import { bookings, countryName, degrees, packingList, practicalLines, weatherFor, whereIs, type PlanSight } from "./beforeTrip";
 import type { Phase } from "./money";
 import type { Role } from "./store";
 
@@ -45,6 +46,21 @@ export interface TripFacts {
     spentToday: number;
     // the fewest payments that settle the trip, by name
     payments: Payment[];
+    // for the before-trip help (lib/beforeTrip.ts): where the trip goes, the plan's time zone and the base's
+    // latitude (the season when the city is not in the tables), the sights in the plan, and what shapes the packing
+    destination: string;
+    timezone: string;
+    lat: number | null;
+    sights: PlanSight[];
+    interests: string;
+    kids: number;
+    getAround: string;
+}
+
+// a line the traveler ticks off themselves (a booking made, something packed). ticks are kept in their browser
+export interface Check {
+    id: string;
+    text: string;
 }
 
 export interface CheckItem {
@@ -57,6 +73,10 @@ export interface CheckItem {
     tab: TripTab;
     // a place on that tab to go straight to, e.g. the Plan tab's "Choose your base" card
     anchor?: string;
+    // ticked off by the traveler; the item is done once all are (withTicks)
+    checks?: Check[];
+    // good to know, nothing to do: not counted as open
+    info?: boolean;
 }
 
 export interface NextStep {
@@ -176,8 +196,81 @@ export function checklist(f: TripFacts): CheckItem[] {
                   },
         );
     }
+    items.push(...beforeTripHelp(f));
     return items;
 }
+
+// the before-trip help: tickets to book ahead, entry rules, practical facts and a packing list. general guidance
+// from tables kept in lib/beforeTrip.ts (free, no AI), shown to everyone on the trip since everyone travels
+export function beforeTripHelp(f: TripFacts): CheckItem[] {
+    const items: CheckItem[] = [];
+    const where = whereIs(f.destination, f.timezone);
+    const place = where.city?.name ?? (where.country ? countryName(where.country) : f.destination.trim());
+
+    const books = bookings(f.sights, f.startDate);
+    if (books.length) {
+        const late = books.some((b) => b.bookBy <= f.today);
+        const first = books[0].sight.day;
+        items.push({
+            id: "book",
+            title: books.length === 1 ? `Book tickets ahead: ${books[0].sight.name}` : `Book tickets ahead for ${plural(books.length, "sight")}`,
+            detail: late
+                ? "These usually sell out or need a timed ticket, and the usual time to book has passed: book now."
+                : "These usually sell out or need a timed ticket. Book by the date given, counted back from the day each is on.",
+            checks: books.map((b) => {
+                const on = f.startDate ? ` (day ${dayNumber(f.startDate, b.sight.day)}, ${shortDate(b.sight.day)})` : "";
+                const by = b.bookBy <= f.today ? `book now, ideally by ${shortDate(b.bookBy)}` : `book by ${shortDate(b.bookBy)}`;
+                return { id: `book:${b.sight.id}`, text: `${b.sight.name}${on}: ${by}. ${b.why.charAt(0).toUpperCase()}${b.why.slice(1)}.` };
+            }),
+            done: false,
+            tab: "plan",
+            ...(first && f.startDate ? { anchor: dayAnchor(dayNumber(f.startDate, first)) } : {}),
+        });
+    } else if (f.sights.length)
+        items.push({ id: "book", title: "Nothing in the plan needs booking ahead", detail: "None of its sights is known to sell out; tickets can be bought on the day.", done: true, tab: "plan", info: true });
+
+    if (where.country) {
+        const c = where.country;
+        items.push({
+            id: "entry",
+            title: `Entry to ${countryName(c)}`,
+            detail: `${c.entry} Rules depend on your passport: check the official government site before you fly.`,
+            checks: [
+                { id: "entry:passport", text: "Passport valid for the whole trip (many countries ask for 6 months beyond it)" },
+                ...(c.entryTask ? [{ id: `entry:${c.code}`, text: c.entryTask }] : []),
+            ],
+            done: false,
+            tab: "prepare",
+        });
+        items.push({ id: "practical", title: `Good to know in ${place}`, detail: "General guidance kept by hand; it can change.", lines: practicalLines(where), done: true, tab: "prepare", info: true });
+    }
+
+    if (f.startDate) {
+        const weather = weatherFor(where.city, f.lat, f.startDate);
+        const season = !weather
+            ? "Check the forecast a few days before."
+            : weather.high != null && weather.low != null
+              ? `${place} in ${weather.month} is usually ${weather.feel}: highs around ${degrees(weather.high)}, lows around ${degrees(weather.low)}${weather.wet ? ", and rain is likely" : ""}. Check the forecast a few days before.`
+              : `${place} in ${weather.month} is likely ${weather.feel}. Check the forecast a few days before.`;
+        items.push({
+            id: "packing",
+            title: weather ? `Pack for ${weather.feel} weather` : "Pack for the trip",
+            detail: season,
+            checks: packingList({ weather, country: where.country, days: f.nights + 1, sights: f.sights, interests: f.interests, kids: f.kids, getAround: f.getAround }).map((l) => ({ id: `pack:${l.id}`, text: l.text })),
+            done: false,
+            tab: "prepare",
+        });
+    }
+    return items;
+}
+
+// the checklist with the traveler's own ticks applied: an item with checks is done once every check is ticked
+export function withTicks(items: CheckItem[], ticked: ReadonlySet<string>): CheckItem[] {
+    return items.map((i) => (i.checks?.length ? { ...i, done: i.checks.every((c) => ticked.has(c.id)) } : i));
+}
+
+// still to do: not done, and not just information
+export const isOpen = (i: CheckItem) => !i.done && !i.info;
 
 // the tab's name and list for each part of the trip: getting ready before it, the day at hand during it, and
 // wrapping up (expenses, settling up, the recap) after it. one tab, so the trip's tabs never move
@@ -249,7 +342,8 @@ export function nextStep(f: TripFacts): NextStep | null {
         if (f.spentToday === 0) return { text: `Day ${day} of ${f.nights + 1}: add what you spend today`, tab: "money" };
         return { text: `Day ${day} of ${f.nights + 1}: ${money(f.spentToday, f.currency)} spent today`, tab: "plan" };
     }
-    const todo = checklist(f).find((i) => !i.done);
+    // the traveler's own ticks live in their browser, so the head points only at what the app can tell is done
+    const todo = checklist(f).find((i) => isOpen(i) && !i.checks);
     if (todo) return { text: todo.title, tab: todo.tab, ...(todo.anchor ? { anchor: todo.anchor } : {}) };
     if (!f.startDate) return null;
     const days = Math.round((Date.parse(f.startDate) - Date.parse(f.today)) / 86_400_000);

@@ -8,8 +8,14 @@ import type { TripState } from "./types";
 export function upcoming(sample: Sample, today: string): Sample {
     const behind = (Date.parse(today) - Date.parse(sample.intake.startDate)) / 86400000;
     if (behind < 0) return sample;
-    const shift = (Math.floor(behind / 7) + 1) * 7;
-    const move = (date: string) => addDays(date, shift);
+    return shiftWeeks(sample, Math.floor(behind / 7) + 1);
+}
+
+// a sample moved by whole weeks (weekdays, and so opening hours, still fit), e.g. half a year on to see it in the
+// other season (/dev)
+export function shiftWeeks(sample: Sample, weeks: number): Sample {
+    if (!weeks) return sample;
+    const move = (date: string) => addDays(date, weeks * 7);
     return {
         ...sample,
         intake: { ...sample.intake, startDate: move(sample.intake.startDate) },

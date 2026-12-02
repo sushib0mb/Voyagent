@@ -4581,4 +4581,48 @@ button.link:not(:disabled):active,
 .live-more summary {
     cursor: pointer;
     color: var(--blue);
+
+/* Prepare: lines the traveler ticks off (bookings, entry, packing), and good-to-know items */
+.prepare-checks {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.prepare-checks li {
+    margin: 4px 0;
+}
+
+.prepare-checks label {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.prepare-checks input {
+    flex: none;
+    margin-top: 4px;
+    accent-color: var(--ink);
+}
+
+.prepare-checks input:checked + span {
+    color: var(--ink-2);
+    text-decoration: line-through;
+}
+
+.prepare-list > li.is-info .prepare-mark {
+    border-width: 1px;
+    border-radius: 50%;
+    font-style: italic;
+    font-family: Georgia, serif;
+}
+
+.prepare-list > li.is-info .prepare-title {
+    font-weight: 400;
+}
+
+.prepare-note {
+    margin-top: 14px;
+    font-size: 0.9em;
 }

@@ -1,23 +1,65 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { failureText } from "@/components/planClient";
 import { tripFacts } from "@/components/shareClient";
-import { phaseView, type TripFacts, type TripTab } from "@/lib/prepare";
+import { isOpen, phaseView, withTicks, type CheckItem, type TripFacts, type TripTab } from "@/lib/prepare";
 import { savingAvailable } from "@/lib/supabase/browser";
 import TodayLive from "./TodayLive";
 import { remember, remembered } from "./tabCache";
 import TripMissing, { isMissing, MISSING } from "./TripMissing";
 
 // the tab that follows the trip: getting ready before it, the day at hand during it, wrapping up after it
-// (lib/prepare.ts, phaseView). each item links to where it is done
+// (lib/prepare.ts, phaseView). each item links to where it is done; the before-trip help's lines (bookings,
+// entry, packing) are ticked off here, and the ticks are kept in this browser
 
 const TAB_NAMES: Record<TripTab, string> = { plan: "Plan", prepare: "Prepare", money: "Money", people: "People" };
+
+// the traveler's ticks for one trip, in this browser only (a per-person list: what I packed is not what you packed)
+const TICKS = (id: string) => `voyagent.ticks.${id}`;
+const TICKS_EVENT = "voyagent-ticks";
+
+function readTicks(id: string): string {
+    try {
+        return window.localStorage.getItem(TICKS(id)) ?? "[]";
+    } catch {
+        return "[]";
+    }
+}
+
+function writeTicks(id: string, ticks: Set<string>) {
+    try {
+        window.localStorage.setItem(TICKS(id), JSON.stringify([...ticks]));
+    } catch {
+        // storage blocked: the tick lasts until the page is left
+    }
+    window.dispatchEvent(new Event(TICKS_EVENT));
+}
+
+function onTicks(f: () => void) {
+    window.addEventListener(TICKS_EVENT, f);
+    window.addEventListener("storage", f);
+    return () => {
+        window.removeEventListener(TICKS_EVENT, f);
+        window.removeEventListener("storage", f);
+    };
+}
+
+function parseTicks(raw: string): Set<string> {
+    try {
+        const v: unknown = JSON.parse(raw);
+        return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+        return new Set();
+    }
+}
 
 export default function Prepare({ id }: { id: string }) {
     const [facts, setFacts] = useState<TripFacts | null>(() => remembered<TripFacts>(`facts:${id}`) ?? null);
     const [error, setError] = useState<string | null>(null);
+    const raw = useSyncExternalStore(onTicks, () => readTicks(id), () => "[]");
+    const ticked = useMemo(() => parseTicks(raw), [raw]);
 
     useEffect(() => {
         if (!savingAvailable) return;
@@ -38,23 +80,35 @@ export default function Prepare({ id }: { id: string }) {
     if (!facts) return <p className="muted">Loading the checklist...</p>;
 
     const view = phaseView(facts);
-    const items = view.items;
-    const open = items.filter((i) => !i.done).length;
+    const items = withTicks(view.items, ticked);
+    const todo = items.filter((i) => !i.info);
+    const open = todo.filter(isOpen).length;
     const hrefs: Record<TripTab, string> = { plan: `/trips/${id}`, prepare: `/trips/${id}/prepare`, money: `/trips/${id}/expenses`, people: `/trips/${id}/people` };
+
+    const toggle = (check: string) => {
+        const next = new Set(ticked);
+        if (next.has(check)) next.delete(check);
+        else next.add(check);
+        writeTicks(id, next);
+    };
+
+    // open items link to where they are done; a done one with a place of its own (flights) can be changed. lines
+    // ticked here, and information, need no link
+    const link = (item: CheckItem) => !item.info && item.tab !== "prepare" && (item.checks ? !item.done : !item.done || item.anchor);
 
     return (
         <div className="prepare">
             <div className="prepare-head">
                 <h2>{view.heading}</h2>
-                {view.phase === "before" && <p className="muted">{open ? `${open} of ${items.length} still to do.` : "Everything here is settled."}</p>}
+                {view.phase === "before" && <p className="muted">{open ? `${open} of ${todo.length} still to do.` : "Everything here is settled."}</p>}
             </div>
             {/* during the trip, today's plan as a live timeline (and, in development, "Play the trip" on any phase via #play) */}
             <TodayLive id={id} during={view.phase === "during"} />
             <ol className="prepare-list">
                 {items.map((item) => (
-                    <li key={item.id} className={item.done ? "is-done" : undefined}>
-                        <span className="prepare-mark" aria-label={item.done ? "done" : "to do"}>
-                            {item.done ? "✓" : ""}
+                    <li key={item.id} className={item.info ? "is-info" : item.done ? "is-done" : undefined}>
+                        <span className="prepare-mark" aria-label={item.info ? "good to know" : item.done ? "done" : "to do"}>
+                            {item.info ? "i" : item.done ? "✓" : ""}
                         </span>
                         <div className="prepare-body">
                             <p className="prepare-title">{item.title}</p>
@@ -66,9 +120,19 @@ export default function Prepare({ id }: { id: string }) {
                                     ))}
                                 </ul>
                             )}
+                            {item.checks && (
+                                <ul className="prepare-checks">
+                                    {item.checks.map((c) => (
+                                        <li key={c.id}>
+                                            <label>
+                                                <input type="checkbox" checked={ticked.has(c.id)} onChange={() => toggle(c.id)} /> <span>{c.text}</span>
+                                            </label>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
-                        {/* open items link to where they are done; a done one with a place of its own (flights) can be changed */}
-                        {(!item.done || item.anchor) && (
+                        {link(item) && (
                             <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
                                 {item.done ? "Change" : `${TAB_NAMES[item.tab]} →`}
                             </Link>
@@ -76,6 +140,7 @@ export default function Prepare({ id }: { id: string }) {
                     </li>
                 ))}
             </ol>
+            {view.phase === "before" && <p className="muted prepare-note">Ticks are kept in this browser. Entry rules, tipping and the like are general guidance: check official sites before you go.</p>}
         </div>
     );
 }
