@@ -257,7 +257,9 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
         let cur: Place = hotel;
         const setting = opts.days?.find((s) => s.date === date);
         const pace = PACE_DAY[setting?.pace ?? intake.pace];
-        let t: number = Math.max(pace.start, setting?.start ? hhmmToMin(setting.start) : 0);
+        // a day partly lived replays its done stops from the usual start, then the rest runs from `from` at `start`
+        const lived = setting?.done?.length ?? 0;
+        let t: number = Math.max(pace.start, setting?.start && !lived ? hhmmToMin(setting.start) : 0);
         // an early end the traveler asked for: back by then, nothing missing after it
         const endBy = setting?.end ? hhmmToMin(setting.end) : null;
         // on the arrival day, when the traveler first reaches the hotel
@@ -273,6 +275,11 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
         }
 
         for (const [index, s] of (draftDay?.stops ?? []).entries()) {
+            if (lived && index === lived) {
+                if (setting?.start) t = Math.max(t, hhmmToMin(setting.start));
+                const from = setting?.from ? registry[setting.from] : undefined;
+                if (from) cur = from;
+            }
             const place = registry[s.place_id];
             if (!place) {
                 issues.push({ level: "error", code: "unknown_place", day: date, placeId: s.place_id, message: `place_id ${s.place_id} was not returned by geocode or search_places` });

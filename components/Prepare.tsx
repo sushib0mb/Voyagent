@@ -6,6 +6,7 @@ import { failureText } from "@/components/planClient";
 import { tripFacts } from "@/components/shareClient";
 import { phaseView, type TripFacts, type TripTab } from "@/lib/prepare";
 import { savingAvailable } from "@/lib/supabase/browser";
+import TodayLive from "./TodayLive";
 import { remember, remembered } from "./tabCache";
 import TripMissing, { isMissing, MISSING } from "./TripMissing";
 
@@ -47,6 +48,8 @@ export default function Prepare({ id }: { id: string }) {
                 <h2>{view.heading}</h2>
                 {view.phase === "before" && <p className="muted">{open ? `${open} of ${items.length} still to do.` : "Everything here is settled."}</p>}
             </div>
+            {/* during the trip, today's plan as a live timeline (and, in development, "Play the trip" on any phase via #play) */}
+            <TodayLive id={id} during={view.phase === "during"} />
             <ol className="prepare-list">
                 {items.map((item) => (
                     <li key={item.id} className={item.done ? "is-done" : undefined}>

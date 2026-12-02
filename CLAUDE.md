@@ -36,8 +36,14 @@ The planning pipeline, in order:
   Today during, Wrap up after), the checklist with each plan problem named in the traveler's words (`problemText`), and
   the one next step the trip's head shows on every tab; `store.facts` (`GET /api/trips/[id]?only=facts`) reads what it
   needs without the plan.
-- `lib/devClock.ts`: a pretend "today" for development (`clockNow`, `requestToday`), set on `/dev`; ignored in
-  production. Every feature that only shows in some condition gets a shortcut under "See a condition" on `/dev`.
+- `lib/devClock.ts`: a pretend "today" and time of day for development (`clockNow`, `requestToday`, `tripNow` for the
+  trip's local date and minute), set on `/dev`; ignored in production. Every feature that only shows in some condition
+  gets a shortcut under "See a condition" on `/dev`.
+- `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
+  (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made
+  stay as they happened (`DaySetting.done`), the rest of today is rebuilt from where the traveler is (`DaySetting.from`
+  + `start`) with the free rebuild (`/api/revise`, no Claude), later days held in place; shown as a preview, saved only
+  on "Keep". In development `#play` ("Play the trip") runs a day on a fast clock with a late train.
 - `components/FlightsCard.tsx`: add or change flights after planning (from Prepare, `#flights`); `/api/revise` with
   `airports: true` finds the airports again (`refreshAirports` in `lib/agent.ts`) before the free rebuild.
 - `lib/settle.ts`: each person's balance on a shared trip and the fewest payments that settle it, counting the

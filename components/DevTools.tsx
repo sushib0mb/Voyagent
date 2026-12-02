@@ -7,7 +7,7 @@ import { checkPlan, failureText, readJson, statusText, type Plan } from "@/compo
 import { addExpense } from "@/components/moneyClient";
 import { addPerson, listPeople } from "@/components/shareClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
-import { onPretendToday, pretendToday, setPretendToday } from "@/lib/devClock";
+import { onPretendToday, pretendTime, pretendToday, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
 import { plannedTotal, withBudget } from "@/lib/money";
 import { upcoming } from "@/lib/sampleDates";
@@ -35,13 +35,20 @@ export default function DevTools() {
     };
     const addLog = (...lines: string[]) => setLog((l) => [...l, ...lines]);
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
+    const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
     const picked = saved.trips.find((t) => t.id === tripId);
 
     // pretends today is a day relative to the picked trip, then opens the tab where that phase shows
-    function pretend(date: string | null, open?: "plan" | "prepare" | "expenses") {
+    function pretend(date: string | null, open?: "plan" | "prepare" | "expenses", hash = "") {
         setPretendToday(date);
         addLog(date ? `pretending today is ${date}` : "back to the real date");
-        if (open && picked) router.push(`/trips/${picked.id}${open === "plan" ? "" : `/${open}`}`);
+        if (open && picked) router.push(`/trips/${picked.id}${open === "plan" ? "" : `/${open}`}${hash}`);
+    }
+
+    // the Today tab at a time of day on day 2 (the trip's own time zone): the live timeline mid-day
+    function pretendAt(time: string | null) {
+        setPretendTime(time);
+        addLog(time ? `pretending it is ${time} trip time` : "back to the real time of day");
     }
 
     // sets the picked trip's budget to half of what the plan expects to spend, so Money shows the over-budget
@@ -244,6 +251,27 @@ export default function DevTools() {
                         <span>&quot;add what you spend today&quot;, spending so far and the projection</span>
                     </li>
                     <li>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                pretendAt("11:30");
+                                pretend(addDays(picked.startDate, Math.min(1, picked.nights)), "prepare");
+                            }}
+                        >
+                            Today, live: day {Math.min(2, picked.nights + 1)} at 11:30
+                        </button>
+                        <span>the Today tab&apos;s live timeline: now, the next stop with its ride and leave-by time, the rest of the day, you on the map, and Running late (a free rebuild you can keep or discard)</span>
+                    </li>
+                    <li>
+                        <button type="button" onClick={() => pretend(addDays(picked.startDate, Math.min(1, picked.nights)), "prepare", "#play")}>
+                            Play the trip
+                        </button>
+                        <span>
+                            the demo: day {Math.min(2, picked.nights + 1)} runs fast on the Today tab, the dot follows the rides, a train runs 30 minutes late and the rest of the day is
+                            re-planned (no Claude, nothing saved unless you keep it)
+                        </span>
+                    </li>
+                    <li>
                         <button type="button" onClick={() => pretend(addDays(picked.startDate, picked.nights + 1), "expenses")}>
                             After the trip
                         </button>
@@ -269,6 +297,13 @@ export default function DevTools() {
             </label>{" "}
             <button type="button" disabled={!today} onClick={() => pretend(null)}>
                 use the real date
+            </button>{" "}
+            <label>
+                at{" "}
+                <input type="time" value={time ?? ""} onChange={(e) => pretendAt(e.target.value || null)} />
+            </label>{" "}
+            <button type="button" disabled={!time} onClick={() => pretendAt(null)}>
+                use the real time
             </button>
             <h3>Conditions that need a second person or a real event</h3>
             <ul className="dev-notes">

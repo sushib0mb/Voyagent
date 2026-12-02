@@ -54,6 +54,8 @@ interface Props {
     hotelId: string;
     // places to stay offered by the "Choose your base" card, numbered in its order
     candidates?: { place: Place }[];
+    // the traveler on the Today tab, [lat, lon]: a moving dot, live or in the "Play the trip" simulation
+    traveler?: [number, number] | null;
     // the day shown alone, null for every day
     day: number | null;
     onDay: (day: number | null) => void;
@@ -202,7 +204,7 @@ function fit(map: MapLibre, coords: [number, number][], maxZoom = 15) {
     map.fitBounds(bounds, { padding: { top: pad(70, h), bottom: pad(90, h), left: pad(50, w), right: pad(50, w) }, maxZoom, duration: reducedMotion() ? 0 : 600 });
 }
 
-export default function TripMap({ evaluation, registry, hotelId, candidates, day, onDay, focus, onFocus }: Props) {
+export default function TripMap({ evaluation, registry, hotelId, candidates, traveler, day, onDay, focus, onFocus }: Props) {
     const container = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibre | null>(null);
     const linesRef = useRef<Collection>({ type: "FeatureCollection", features: [] });
@@ -375,6 +377,31 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, day
             for (const m of markers) m.remove();
         };
     }, [candidates]);
+    // the traveler's dot, moved in place as the clock runs (no new marker per tick)
+    const travelerRef = useRef<Marker | null>(null);
+    const [lat, lon] = traveler ?? [NaN, NaN];
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || Number.isNaN(lat)) {
+            travelerRef.current?.remove();
+            travelerRef.current = null;
+            return;
+        }
+        if (!travelerRef.current) {
+            const el = document.createElement("div");
+            el.className = "live-traveler";
+            el.title = "you, now";
+            travelerRef.current = new Marker({ element: el }).setLngLat([lon, lat]).addTo(map);
+        } else travelerRef.current.setLngLat([lon, lat]);
+    }, [lat, lon]);
+    useEffect(
+        () => () => {
+            travelerRef.current?.remove();
+            travelerRef.current = null;
+        },
+        [],
+    );
+
     useEffect(() => {
         const el = container.current;
         if (!el) return;

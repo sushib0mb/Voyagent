@@ -4350,3 +4350,235 @@ button.link:not(:disabled):active,
     color: var(--cat-3);
     font-weight: 700;
 }
+
+/* ---- live trip: the Today tab's live timeline and "Play the trip" (components/TodayLive.tsx) ---- */
+.live {
+    margin: 0 0 28px;
+}
+
+.live .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+
+.live-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 20px;
+    margin: 8px 0 10px;
+    border-bottom: 3px solid var(--ink);
+}
+
+.live-head h2 {
+    margin: 0 0 6px;
+}
+
+.live-clock {
+    margin-left: 10px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 300;
+}
+
+.live-sim {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 10px 12px;
+    margin: 0 0 12px;
+    background: var(--band);
+    border: 1px solid var(--rule);
+}
+
+.live-scrub {
+    flex: 1 1 180px;
+}
+
+.live-scrub input {
+    width: 100%;
+}
+
+.live-proposal {
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+}
+
+.live-proposal-title {
+    margin: 0 0 6px;
+    font-weight: 700;
+}
+
+.live-proposal ul {
+    margin: 0 0 8px;
+    padding-left: 18px;
+}
+
+.live-actions,
+.live-late {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+
+.live-late {
+    margin: 12px 0;
+}
+
+.live-busy {
+    padding: 6px 10px;
+    background: var(--mark);
+}
+
+.live-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+.live-map {
+    position: sticky;
+    top: 12px;
+}
+
+.live-map .map-canvas {
+    height: 60vh;
+    min-height: 360px;
+}
+
+.live-label {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+}
+
+.live-now,
+.live-next {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.live-now-text {
+    margin: 2px 0 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.live-next-text,
+.live-ride {
+    margin: 2px 0 0;
+}
+
+.live-time {
+    font-variant-numeric: tabular-nums;
+}
+
+.live-bar {
+    height: 4px;
+    margin-top: 8px;
+    background: var(--rule);
+}
+
+.live-bar span {
+    display: block;
+    height: 100%;
+    background: var(--ink);
+    transition: width 0.1s linear;
+}
+
+.live-timeline {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--rule);
+}
+
+.live-leg,
+.live-stop {
+    display: grid;
+    grid-template-columns: 56px 1fr auto;
+    gap: 10px;
+    padding: 5px 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.live-leg {
+    color: var(--ink-2);
+    font-size: 14px;
+}
+
+.live-stop {
+    border-bottom: 1px solid var(--rule);
+}
+
+.live-t {
+    font-weight: 700;
+}
+
+.live-leg.is-done,
+.live-stop.is-done {
+    color: var(--ink-2);
+    opacity: 0.6;
+}
+
+.live-leg.is-now,
+.live-stop.is-now {
+    background: var(--mark);
+    color: var(--ink);
+    opacity: 1;
+}
+
+.live-mark {
+    font-weight: 700;
+}
+
+/* the traveler's dot on the map: ink with a white ring, so it reads over any route color */
+.live-traveler {
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--paper);
+    border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+
+@media (max-width: 860px) {
+    .live-body {
+        grid-template-columns: 1fr;
+    }
+
+    .live-map {
+        position: static;
+        order: -1;
+    }
+
+    .live-map .map-canvas {
+        height: 42vh;
+    }
+}
+
+/* the Today tab with its live timeline uses the page's width, for the map beside it */
+.prepare:has(> .live) {
+    max-width: none;
+}
+
+.live-more {
+    margin: -4px 0 8px;
+}
+
+.live-more summary {
+    cursor: pointer;
+    color: var(--blue);
+}
