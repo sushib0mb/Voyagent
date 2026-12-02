@@ -19,10 +19,12 @@ export const CAROUSEL: (CityPhoto & { at: string })[] = [
     { city: "Bangkok", country: "Thailand", at: "13.750° N  100.491° E", photo: "1563492065599-3520f775eeed", focus: "50% 100%" },
     { city: "Santorini", country: "Greece", at: "36.461° N  25.376° E", photo: "1570077188670-e3a8d69ac5ff", focus: "50% 55%", aliases: ["oia", "thira"] },
     { city: "Venice", country: "Italy", at: "45.431° N  12.334° E", photo: "1514890547357-a9ee288728e0", focus: "50% 80%", aliases: ["venezia"] },
-    { city: "Tokyo", country: "Japan", at: "35.694° N  139.703° E", photo: "1536098561742-ca998e48cbcc", focus: "50% 40%" },
+    // a photo kept in public/photos rather than on Unsplash
+    { city: "Reykjavík", country: "Iceland", at: "64.147° N  21.940° W", photo: "/photos/reykjavik.jpg", focus: "50% 60%", aliases: ["reykjavik"] },
 ];
 
 const MORE: CityPhoto[] = [
+    { city: "Tokyo", country: "Japan", photo: "1536098561742-ca998e48cbcc", focus: "50% 40%" },
     { city: "London", country: "United Kingdom", photo: "1513635269975-59663e0ac1ad", focus: "50% 60%" },
     { city: "Rome", country: "Italy", photo: "1552832230-c0197dd311b5", focus: "50% 55%", aliases: ["roma"] },
     { city: "Barcelona", country: "Spain", photo: "1583422409516-2895a77efded", focus: "50% 50%" },
@@ -44,6 +46,8 @@ export function photoFor(destination: string): CityPhoto {
     return [...CAROUSEL, ...MORE].find((p) => [p.city, ...(p.aliases ?? [])].some((name) => typed.includes(name.toLowerCase()))) ?? ANYWHERE;
 }
 
+// an Unsplash photo id, sized by Unsplash; a path of our own (public/photos) is served as it is
 export function unsplash({ src, width, quality }: ImageLoaderProps) {
+    if (src.startsWith("/")) return `${src}?w=${width}`;
     return `https://images.unsplash.com/photo-${src}?auto=format&fit=crop&w=${width}&q=${quality ?? 72}`;
 }
