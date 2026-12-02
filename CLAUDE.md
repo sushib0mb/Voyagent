@@ -102,7 +102,8 @@ npm run samples          # rebuilds lib/samples from bench/trips
 ```
 
 `NOTES.md` holds open problems and planned fixes. `DEPLOY.md` is the deployment guide. `HANDOFF.md` is the latest
-handoff: what exists, setup, what was never tested, and what to build next.
+handoff: what exists, setup, what was never tested, and what to build next. `FUTURE_PLANS.md` keeps bigger ideas for
+later, each with what it builds on and an outline.
 
 ## Rules
 
