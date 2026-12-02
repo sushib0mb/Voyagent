@@ -10,9 +10,9 @@ export default function LearnedPage() {
     return (
         <section className="profile">
             <header className="profile-head">
-                <p>
-                    <Link href="/account#knows">Profile</Link>
-                </p>
+                <Link href="/account#knows" className="profile-back">
+                    <span aria-hidden="true">←</span> Profile
+                </Link>
                 <h1>What Voyagent knows about you</h1>
             </header>
             <TravelerDetails />

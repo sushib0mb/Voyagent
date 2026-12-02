@@ -3145,6 +3145,26 @@ a.btn-primary {
     border-bottom: 3px solid var(--ink);
 }
 
+/* the way back from a page under the Profile (e.g. /account/learned), set small above the title */
+.profile-back {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    min-height: 32px;
+    margin-bottom: 10px;
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-decoration: none;
+}
+
+.profile-back:hover {
+    color: var(--ink);
+    text-decoration: underline;
+}
+
 .profile-head h1 {
     font-size: clamp(44px, 6vw, 72px);
     line-height: 0.92;
@@ -3198,6 +3218,36 @@ a.btn-primary {
 .traveler-lines li {
     padding: 10px 0;
     border-bottom: 1px solid var(--rule);
+}
+
+/* the Profile page's summary: a label and a few words per row */
+.traveler-summary {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    max-width: 68ch;
+    border-top: 1px solid var(--rule);
+}
+
+.traveler-summary > div {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.traveler-summary dt {
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.6;
+}
+
+.traveler-summary dd {
+    margin: 0;
 }
 
 .traveler-more {

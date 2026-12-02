@@ -63,8 +63,9 @@ The planning pipeline, in order:
   no table of its own. Only the traveler's signals count: `ShortlistItem.by: "traveler"` (MCP `add_stop`/`move_to_day`,
   "keep on its day" when running late; never the planner's must-sees) and `TripState.asks` (a typed change on the
   website, the `said` reason on MCP edits; `withAsk`). A new plan's request carries it to the planner as background
-  (`app/api/plan`), MCP `start_trip` tells the agent, and `/api/profile` feeds the Profile page's short summary and the
-  full `/account/learned` page (`components/TravelerProfile.tsx`).
+  (`app/api/plan`), MCP `start_trip` tells the agent, and `/api/profile` feeds the Profile page's summary (Likes, Skips,
+  Habits; words sorted into kinds of thing by `topicsOf`, not quoted) and the full `/account/learned` page
+  (`components/TravelerProfile.tsx`).
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
 - `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three

@@ -34,6 +34,41 @@ const GROUPS: [RegExp, string][] = [
 ];
 export const groupOf = (kind: string) => GROUPS.find(([re]) => re.test(kind))?.[1];
 
+// what a traveler asks for in words (the trip form's interests, a typed change, the reason an agent passed), sorted
+// into the same kinds of place as above plus a few that are not places, so it adds up with what they did instead of
+// being repeated back. read clause by clause: "skip the churches, more museums" is one less and one more
+const TOPICS: [RegExp, string][] = [
+    [/museum|galler|\bart\b|\barts\b|exhibit/, "museums and galleries"],
+    [/church|temple|shrine|cathedral|mosque|monaster|pagoda/, "churches, temples and shrines"],
+    [/\bparks?\b|garden|nature|hik(e|ing)|beach|outdoor|lake|mountain/, "parks and gardens"],
+    [/market|shop|mall|boutique|souvenir/, "markets and shopping streets"],
+    [/histor|heritage|castle|palace|ancient|ruins|old town/, "historic sites"],
+    [/\bzoos?\b|aquarium|theme park|\bkids?\b|child|family/, "zoos, aquariums and theme parks"],
+    [/\bviews?\b|skyline|observation|lookout|rooftop/, "viewpoints"],
+    [/landmark|monument|architect|famous|iconic/, "landmarks"],
+    [/food|\beat|restaurant|cuisine|ramen|sushi|dining|caf(e|é)|coffee|bakery|dessert|street food/, "food"],
+    [/nightlife|\bbars?\b|club|cocktail|\bpubs?\b|live music/, "nightlife"],
+];
+const LESS = /\b(no|not|skip|skipping|fewer|less|avoid|enough|without|too many|too much|don'?t|never|instead of)\b/;
+
+export interface TopicCount {
+    topic: string;
+    // how many requests mentioned it
+    count: number;
+}
+
+// the topics a piece of the traveler's own words asks for more of, and less of
+export function topicsOf(text: string): { more: string[]; less: string[] } {
+    const more = new Set<string>();
+    const less = new Set<string>();
+    for (const clause of text.toLowerCase().split(/[,;.!?]|\band\b|\bbut\b|\bthen\b/)) {
+        const found = TOPICS.filter(([re]) => re.test(clause)).map(([, t]) => t);
+        for (const t of found) (LESS.test(clause) ? less : more).add(t);
+    }
+    for (const t of less) more.delete(t);
+    return { more: [...more], less: [...less] };
+}
+
 export interface GroupCount {
     group: string;
     // sights of this kind on the trips' plans, removed or left out by the traveler, and chosen by the traveler
@@ -56,10 +91,14 @@ export interface TravelerProfile {
     visited: Record<string, string[]>;
     // what the traveler said about their trips in their own words, newest first, with the trip it was about
     asks: (TravelerAsk & { trip: string })[];
+    // those words and the trips' interests, sorted into kinds of thing: asked for, and asked for less of
+    topics: { more: TopicCount[]; less: TopicCount[] };
+    // the few words the Profile page's summary shows
+    summary: { likes: string[]; skips: string[]; habits: string[] };
 }
 
 const NAME_MAX = 12;
-// the traveler's own words the planner reads, newest first
+// the traveler's own words the planner reads, newest first (the page shows them as topics)
 const ASKS_MAX = 5;
 // asks kept per trip, oldest dropped first
 export const TRIP_ASKS_MAX = 20;
@@ -141,7 +180,12 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
     const lines: string[] = [];
     const n = used.length;
     asks.sort((a, b) => b.date.localeCompare(a.date));
-    if (!n) return { trips: 0, groups: list, likes, dislikes, lines, visited, asks };
+    const said = countTopics([...used.map((t) => t.intake.interests), ...asks.map((a) => a.text)]);
+    // what they do outweighs a word on an old form: a kind they keep removing is not also "asked for"
+    const topics = { ...said, more: said.more.filter((t) => !dislikes.includes(t.topic)) };
+    const habits: string[] = [];
+    const empty = { trips: 0, groups: list, likes, dislikes, lines, visited, asks, topics, summary: { likes: [], skips: [], habits } };
+    if (!n) return empty;
     const from = (g: GroupCount, key: "removed" | "chosen") => `${g[key]} across ${g.trips} trip${g.trips === 1 ? "" : "s"}`;
     for (const d of dislikes) {
         const g = list.find((x) => x.group === d)!;
@@ -151,19 +195,57 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
         const g = list.find((x) => x.group === l)!;
         lines.push(`Makes a point of ${l}: added, moved or kept ${from(g, "chosen")}.`);
     }
+    // semicolons, since the kinds have commas and "and" of their own ("churches, temples and shrines")
+    if (topics.more.length) lines.push(`Asks for: ${topics.more.slice(0, TOPICS_MAX).map((t) => t.topic).join("; ")}.`);
+    if (topics.less.length) lines.push(`Has asked for less of: ${topics.less.slice(0, TOPICS_MAX).map((t) => t.topic).join("; ")}.`);
     const pace = most(used.map((t) => t.intake.pace as Pace));
-    if (n >= 2 && pace && pace[1] / n >= 0.6) lines.push(`Usually asks for a ${pace[0]} pace (${pace[1]} of ${n} trips).`);
-    if (slower >= 2) lines.push(`Slowed ${slower} days down after planning: plan a little lighter than the pace asked for.`);
-    if (lateStarts >= 2) lines.push(`Started ${lateStarts} days at 10:00 or later: avoid early first stops.`);
-    if (earlyEnds >= 2) lines.push(`Ended ${earlyEnds} days by 18:00: keep evenings light.`);
-    if (runningLate >= 2 || (runningLate >= 1 && days <= 7)) lines.push(`Ran late and re-planned ${runningLate} day${runningLate === 1 ? "" : "s"}: leave some slack between stops.`);
+    if (n >= 2 && pace && pace[1] / n >= 0.6) {
+        lines.push(`Usually asks for a ${pace[0]} pace (${pace[1]} of ${n} trips).`);
+        habits.push(`${pace[0]} pace`);
+    }
+    if (slower >= 2) {
+        lines.push(`Slowed ${slower} days down after planning: plan a little lighter than the pace asked for.`);
+        habits.push("lighter days");
+    }
+    if (lateStarts >= 2) {
+        lines.push(`Started ${lateStarts} days at 10:00 or later: avoid early first stops.`);
+        habits.push("late starts");
+    }
+    if (earlyEnds >= 2) {
+        lines.push(`Ended ${earlyEnds} days by 18:00: keep evenings light.`);
+        habits.push("early evenings");
+    }
+    if (runningLate >= 2 || (runningLate >= 1 && days <= 7)) {
+        lines.push(`Ran late and re-planned ${runningLate} day${runningLate === 1 ? "" : "s"}: leave some slack between stops.`);
+        habits.push("needs slack between stops");
+    }
     const around = most(used.map((t) => t.intake.getAround));
     if (n >= 2 && around && around[1] === n) lines.push(`Gets around by ${around[0] === "mix" ? "transit and car" : around[0]} on every trip.`);
     if (spentTotal > 0 && shopping / spentTotal >= 0.25) lines.push(`Spends a good share on shopping (${Math.round((shopping / spentTotal) * 100)}% of recorded spending).`);
-    const interests = [...new Set(used.map((t) => t.intake.interests.trim()).filter(Boolean))].slice(0, 3);
-    if (interests.length) lines.push(`Has asked for: ${interests.map((i) => `"${i}"`).join("; ")}.`);
-    if (asks.length) lines.push(`Has said: ${asks.slice(0, ASKS_MAX).map((a) => `"${a.text}"`).join("; ")}.`);
-    return { trips: n, groups: list, likes, dislikes, lines, visited, asks };
+    // the summary: what they do first, then what they say; a kind they skip is never also listed as liked
+    const skips = unique([...dislikes, ...topics.less.map((t) => t.topic)]);
+    const liked = unique([...likes, ...topics.more.map((t) => t.topic)]).filter((t) => !skips.includes(t));
+    return { ...empty, trips: n, summary: { likes: liked.slice(0, SUMMARY_MAX), skips: skips.slice(0, SUMMARY_MAX), habits: habits.slice(0, SUMMARY_MAX) } };
+}
+
+const TOPICS_MAX = 4;
+const SUMMARY_MAX = 3;
+const unique = (xs: string[]) => [...new Set(xs)];
+
+// each topic once per piece of text, most asked first
+function countTopics(texts: string[]): { more: TopicCount[]; less: TopicCount[] } {
+    const more = new Map<string, number>();
+    const less = new Map<string, number>();
+    for (const text of texts) {
+        const t = topicsOf(text);
+        for (const x of t.more) more.set(x, (more.get(x) ?? 0) + 1);
+        for (const x of t.less) less.set(x, (less.get(x) ?? 0) + 1);
+    }
+    // a topic asked for and against lands on the side asked more often; a tie goes to less, usually the later correction
+    for (const [t, n] of less) if ((more.get(t) ?? 0) > n) less.delete(t);
+    for (const t of less.keys()) more.delete(t);
+    const sorted = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([topic, count]) => ({ topic, count }));
+    return { more: sorted(more), less: sorted(less) };
 }
 
 // what the planner reads with a new trip request: the profile as background that the trip's own request overrides,
@@ -175,6 +257,8 @@ export function profileText(profile: TravelerProfile, intake: Intake): string {
         `What this traveler's ${profile.trips} earlier trip${profile.trips === 1 ? "" : "s"} with Voyagent show (background only; where this trip's request says otherwise, the request wins):`,
         ...profile.lines.map((l) => `- ${l}`),
     ];
+    // the words themselves too: the topics above miss things like "mornings are slow for us"
+    if (profile.asks.length) parts.push(`- In their own words, latest first: ${profile.asks.slice(0, ASKS_MAX).map((a) => `"${a.text}"`).join("; ")}.`);
     if (seen.length) parts.push(`- Already visited on an earlier trip here (prefer new places unless the request asks for these): ${seen.slice(0, NAME_MAX).join(", ")}${seen.length > NAME_MAX ? ", ..." : ""}.`);
     return parts.join("\n");
 }

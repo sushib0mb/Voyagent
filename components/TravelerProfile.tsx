@@ -10,8 +10,6 @@ import { authedFetch, savingAvailable } from "@/lib/supabase/browser";
 // (`TravelerSummary`) and everything behind it on /account/learned (`TravelerDetails`). read only; nothing here calls
 // Claude
 
-const SUMMARY_LINES = 3;
-
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const titleCase = (city: string) => city.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
 const longDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -53,23 +51,29 @@ function Nothing({ profile }: { profile: Profile }) {
 export function TravelerSummary() {
     const { profile, error } = useProfile();
     if (!profile) return <Waiting profile={profile} error={error} />;
-    const shown = profile.lines.slice(0, SUMMARY_LINES);
+    const rows = [
+        ["Likes", profile.summary.likes],
+        ["Skips", profile.summary.skips],
+        ["Habits", profile.summary.habits],
+    ].filter(([, words]) => words.length) as [string, string[]][];
     return (
         <>
-            <p>Your next trip starts from what your earlier ones show. Background only: what you ask for always wins.</p>
-            {shown.length ? (
-                <ul className="traveler-lines">
-                    {shown.map((l) => (
-                        <li key={l}>{l}</li>
+            {rows.length ? (
+                <dl className="traveler-summary">
+                    {rows.map(([label, words]) => (
+                        <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{words.join(", ")}</dd>
+                        </div>
                     ))}
-                </ul>
+                </dl>
             ) : (
                 <Nothing profile={profile} />
             )}
             {profile.trips > 0 && (
                 <p>
                     <Link href="/account/learned" className="traveler-more">
-                        {profile.lines.length > shown.length ? `See all ${profile.lines.length} lines and how they were learned` : "See how this was learned"}
+                        See everything Voyagent knows
                     </Link>
                 </p>
             )}
@@ -107,7 +111,26 @@ export function TravelerDetails() {
             <section className="profile-section" aria-labelledby="learned-words">
                 <h2 id="learned-words">In your own words</h2>
                 <div className="profile-body">
-                    <p>Changes you typed on a trip, and the reasons your agent passed along with its edits.</p>
+                    <p>
+                        What you asked for on the trip form, the changes you typed and the reasons your agent passed along with its edits, sorted into kinds of
+                        thing.
+                    </p>
+                    {(profile.topics.more.length > 0 || profile.topics.less.length > 0) && (
+                        <dl className="traveler-summary">
+                            {profile.topics.more.length > 0 && (
+                                <div>
+                                    <dt>More of</dt>
+                                    <dd>{profile.topics.more.map((t) => t.topic).join(", ")}</dd>
+                                </div>
+                            )}
+                            {profile.topics.less.length > 0 && (
+                                <div>
+                                    <dt>Less of</dt>
+                                    <dd>{profile.topics.less.map((t) => t.topic).join(", ")}</dd>
+                                </div>
+                            )}
+                        </dl>
+                    )}
                     {profile.asks.length ? (
                         <table className="traveler-table">
                             <thead>

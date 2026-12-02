@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProfile, groupOf, profileText, withAsk, TRIP_ASKS_MAX, type PastTrip } from "@/lib/profile";
+import { buildProfile, groupOf, profileText, topicsOf, withAsk, TRIP_ASKS_MAX, type PastTrip } from "@/lib/profile";
 import type { DaySetting, ShortlistItem, TravelerAsk } from "@/lib/types";
 import { draft, intake, place, registry, shortlist, MFA, GARDNER, OLD_STATE } from "./fixtures";
 
@@ -69,10 +69,11 @@ describe("the traveler profile", () => {
         expect(p.lines).toContain("Gets around by transit on every trip.");
     });
 
-    it("notices shopping, and repeats what the traveler asked for", () => {
+    it("notices shopping, and sorts what the traveler asked for into kinds of thing", () => {
         const p = buildProfile([trip("t1", { onPlan: [MFA.id], interests: "food markets", spent: { shopping: 120, activity: 80, transport: 40 } })], "2026-12-02");
         expect(p.lines).toContain("Spends a good share on shopping (50% of recorded spending).");
-        expect(p.lines).toContain('Has asked for: "food markets".');
+        expect(p.lines).toContain("Asks for: markets and shopping streets; food.");
+        expect(p.lines.join(" ")).not.toContain('"food markets"');
     });
 
     it("remembers what an ended trip visited, and tells the planner only for a trip back there", () => {
@@ -131,7 +132,11 @@ describe("what counts as the traveler's own", () => {
             "2026-12-02",
         );
         expect(p.asks.map((a) => [a.text, a.trip])).toEqual([["we love markets", "t2"], ["fewer churches please", "t1"]]);
-        expect(p.lines).toContain('Has said: "we love markets"; "fewer churches please".');
+        expect(p.lines).toContain("Asks for: markets and shopping streets.");
+        expect(p.lines).toContain("Has asked for less of: churches, temples and shrines.");
+        // the page shows topics; the planner also reads the words themselves
+        expect(p.lines.join(" ")).not.toContain("we love markets");
+        expect(profileText(p, intake())).toContain('In their own words, latest first: "we love markets"; "fewer churches please".');
     });
 
     it("adds an ask to a trip state, skipping blanks and keeping only the latest", () => {
@@ -141,5 +146,28 @@ describe("what counts as the traveler's own", () => {
         for (let i = 0; i < TRIP_ASKS_MAX + 3; i++) s = withAsk(s, ` ask   ${i} `, "agent", "2026-12-02");
         expect(s.asks).toHaveLength(TRIP_ASKS_MAX);
         expect(s.asks.at(-1)).toEqual({ date: "2026-12-02", text: `ask ${TRIP_ASKS_MAX + 2}`, via: "agent" });
+    });
+});
+
+describe("what the traveler asks for, as topics", () => {
+    it("reads each clause for more or less", () => {
+        expect(topicsOf("temples, museums, food")).toEqual({ more: ["churches, temples and shrines", "museums and galleries", "food"], less: [] });
+        expect(topicsOf("skip the churches, more museums instead")).toEqual({ more: ["museums and galleries"], less: ["churches, temples and shrines"] });
+        expect(topicsOf("we have seen enough shrines, and mornings are slow for us")).toEqual({ more: [], less: ["churches, temples and shrines"] });
+        expect(topicsOf("museums, shopping, and highly rated food")).toEqual({ more: ["museums and galleries", "markets and shopping streets", "food"], less: [] });
+        expect(topicsOf("mornings are slow")).toEqual({ more: [], less: [] });
+    });
+
+    it("sums up in a few words: likes from what they did and said, never one they skip", () => {
+        const p = buildProfile(
+            [
+                trip("t1", { onPlan: [MFA.id], items: [item(MFA.id, "must", "traveler")], rejected: [CHURCH_A.id, CHURCH_B.id], interests: "temples and food", days: [{ date: "2026-06-01", start: "10:30" }] }),
+                trip("t2", { onPlan: [GARDNER.id], items: [item(GARDNER.id, "must", "traveler")], rejected: [CHURCH_C.id], interests: "museums", days: [{ date: "2026-06-01", start: "11:00" }] }),
+            ],
+            "2026-12-02",
+        );
+        // "temples" on the form, then two churches removed: a skip, and not also asked for
+        expect(p.topics.more.map((x) => x.topic)).not.toContain("churches, temples and shrines");
+        expect(p.summary).toEqual({ likes: ["museums and galleries", "food"], skips: ["churches, temples and shrines"], habits: ["normal pace", "late starts"] });
     });
 });
