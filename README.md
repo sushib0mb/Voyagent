@@ -1,14 +1,7 @@
-<h1 align="center">Voyagent</h1>
+# Voyagent
 
-<p align="center"><b>Day-by-day city trips that get you to each sight while it's open.</b></p>
-
-<p align="center">
-  <a href="https://voyagent.vercel.app">Live site</a> ·
-  <a href="#a-trip-from-start-to-finish">Tour</a> ·
-  <a href="#how-a-plan-is-made">How it works</a> ·
-  <a href="#use-it-from-your-own-ai-assistant">MCP tools</a> ·
-  <a href="#run-it-yourself">Run it</a>
-</p>
+A city trip planner that checks its plans against public transit timetables and opening hours. Live at
+[voyagent.vercel.app](https://voyagent.vercel.app).
 
 ![Voyagent's landing page, a photo of Kyoto with the headline "Get to each sight while it's open."](docs/screenshots/landing.webp)
 
