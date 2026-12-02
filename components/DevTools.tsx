@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import TripView from "@/components/TripView";
 import { checkPlan, failureText, readJson, statusText, type Plan } from "@/components/planClient";
+import { addExpense } from "@/components/moneyClient";
+import { addPerson, listPeople } from "@/components/shareClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { onPretendToday, pretendToday, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
@@ -50,6 +52,20 @@ export default function DevTools() {
             const half = Math.max(1, Math.round(plannedTotal(plan.intake, plan.evaluation) / 2));
             addLog(`budget set to ${half} ${plan.intake.currency}`);
             await keep(withBudget(plan, half), false);
+        });
+
+    // adds "Sam" to the picked trip (when only the owner is on it) and an expense the owner paid for everyone, so
+    // the settle-up shows a payment to make, with "Mark as paid", and the Wrap up tab its settle-up item
+    const sharedExpense = () =>
+        act(async () => {
+            if (!picked) throw new Error("pick a saved trip first");
+            let folks = await listPeople(picked.id);
+            if (folks.length < 2) folks = [...folks, await addPerson(picked.id, "Sam")];
+            const me = folks[0];
+            const plan = await target();
+            await addExpense(picked.id, { amount: 80, currency: plan.intake.currency, category: "activity", note: "dev: shared tickets", day: picked.startDate || null, placeId: null, split: folks.length, paidBy: me.id, sharedWith: null });
+            addLog(`added an 80 ${plan.intake.currency} expense paid by ${me.name} for ${folks.length} people`);
+            router.push(`/trips/${picked.id}/expenses`);
         });
 
     function act(work: () => Promise<void>) {
@@ -238,6 +254,12 @@ export default function DevTools() {
                             Over budget
                         </button>
                         <span>sets the budget to half the plan: the warning, the projection and the re-plan on Money</span>
+                    </li>
+                    <li>
+                        <button type="button" disabled={busy} onClick={sharedExpense}>
+                            A shared expense
+                        </button>
+                        <span>adds Sam and an expense you paid for everyone: the settle-up with Mark as paid on Money (and on Wrap up after the trip)</span>
                     </li>
                 </ul>
             )}

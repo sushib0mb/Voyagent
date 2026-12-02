@@ -1,6 +1,32 @@
+# claude/integration: trip phases, dev conditions, hotel help and MCP together, plus clearer Prepare and Mark as paid (2026-12-01)
+
+Merges `claude/trip-phases`, `claude/dev-conditions` and `claude/hotel-and-mcp-23a563`, then:
+
+- **Plan problems named.** The checklist said "Fix 1 problem in the plan". It now says "Fix a problem on day 2:
+  Isabella Stewart Gardner Museum is closed when you would be there (10:00–11:30); its hours are ...", lists every
+  problem with its day when there are several, and links to that day (`#day-N` opens it on the Plan tab). The
+  checker's messages were written for the planning agent; `problemText` rewords them for the traveler.
+- **Flights.** "Add your flights" opens a card on the Plan tab (`#flights`): airports and times. The airports are
+  found again near the trip's base and the days rebuilt with real transit, no Claude. A done "Flights" item has a
+  Change link.
+- **One tab that follows the trip.** `/prepare` is named Prepare before the trip, Today during it (the day, today's
+  spending, problems on days still ahead) and Wrap up after it (expenses, each settle-up payment, the recap).
+- **Mark as paid.** Each settle-up line has "Mark as paid"; payments made are listed with "waiting for Alex to
+  confirm" or "confirmed by Alex", an "I received it" button for the person who got the money, and undo. Balances
+  and the payments still to make count them. History logs each. **Needs migration 0006** in the Supabase SQL editor;
+  before that the settle-up works as before and says the update is needed.
+
+How to test: `/dev`, pick a saved trip, "A shared expense" (adds Sam and an 80 expense), then "After the trip".
+Money shows "Sam → you 40" with Mark as paid; Wrap up lists the payment. Confirming needs Sam to be an account on
+the trip (invite link, second browser).
+
+Not tested: recording a payment against a real database (migration 0006 not run yet), confirming from a second
+account, changing flights to an airport the map search cannot find.
+
 # Hotel help and structured MCP (branch `claude/hotel-and-mcp-23a563`)
 
 Cut from `claude/trip-phases`. No database change (the new `hotelHelp` answer lives in the trip's `intake` JSON). Nothing here calls Claude.
+
 
 ## 1. Hotel help
 

@@ -15,6 +15,18 @@ function settles(nets: Record<string, number>, transfers: { from: string; to: st
 }
 
 describe("settle", () => {
+    it("counts payments already made, so only what is left is asked for", () => {
+        const spent = [usd(100, "ana")];
+        // everyone owes ana 25; ben has paid her back
+        const s = settle(people, spent, "USD", [{ from: "ben", to: "ana", amount: 25, currency: "USD" }]);
+        const by = Object.fromEntries(s.balances.map((b) => [b.personId, b]));
+        expect(by.ben).toMatchObject({ sent: 25, net: 0 });
+        expect(by.ana).toMatchObject({ received: 25, net: 50 });
+        expect(s.transfers.map((t) => t.from).sort()).toEqual(["cy", "dee"]);
+        // a payment in another currency is left out, like an expense
+        expect(settle(people, spent, "USD", [{ from: "ben", to: "ana", amount: 25, currency: "EUR" }]).transfers).toHaveLength(3);
+    });
+
     it("splits among everyone by default and among the chosen people otherwise", () => {
         const s = settle(people, [usd(100, "ana"), usd(30, "ben", ["ben", "cy"])], "USD");
         const by = Object.fromEntries(s.balances.map((b) => [b.personId, b]));

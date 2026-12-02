@@ -4288,3 +4288,33 @@ button.link:not(:disabled):active,
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* settle-up: "Mark as paid" on each payment still to make, and the payments made (components/Expenses.tsx) */
+.settle-paid {
+    margin-left: auto;
+}
+
+.settle-made-h {
+    margin: 16px 0 6px;
+    font-size: 15px;
+}
+
+.settle-made {
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.settle-made li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 6px 0;
+    border-top: 1px solid var(--rule);
+}
+
+.settle-ok {
+    color: var(--cat-3);
+    font-weight: 700;
+}

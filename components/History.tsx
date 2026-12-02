@@ -24,6 +24,9 @@ const MARKS: Record<Action, string> = {
     member_joined: "+",
     member_left: "−",
     member_removed: "−",
+    payment_recorded: "+",
+    payment_confirmed: "~",
+    payment_removed: "−",
 };
 
 const tone = (a: Action) => (MARKS[a] === "+" ? "is-add" : MARKS[a] === "−" ? "is-remove" : "is-change");

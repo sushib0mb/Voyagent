@@ -28,8 +28,9 @@ against real transit, hours and budget). On top of that, this round added the pa
 
 1. `npm install`, copy `.env.local.example` to `.env.local` and fill in the Supabase URL, publishable key and secret
    key (and an Anthropic key only if the server should pay for plans). Never commit it or print it.
-2. **Run every file in `supabase/migrations`, in order, in the Supabase SQL Editor** (`0001` to `0005`; each is safe
-   to run again). The project's database already has all five.
+2. **Run every file in `supabase/migrations`, in order, in the Supabase SQL Editor** (`0001` to `0006`; each is safe
+   to run again). The project's database has `0001` to `0005`; **`0006_payments.sql` (settle-up payments) still
+   needs to be run**.
 3. Supabase dashboard:
    - Authentication, URL Configuration, Redirect URLs: `http://localhost:3000/account` and `http://localhost:3000/join`
      (plus the deployed site's, see `DEPLOY.md`).

@@ -4,7 +4,7 @@ import { ApiError } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
 import { CATEGORIES, tripToday, type Expense } from "./money";
 import type { TripFacts } from "./prepare";
-import { settle, type Person } from "./settle";
+import { settle, type Person, type Settled } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
 // saved trips. this is the only module that talks to the database: it runs with the secret key, which
@@ -172,6 +172,54 @@ interface ExpenseRow {
     receipt_path: string | null;
 }
 
+// ---- settle-up payments (migration 0006) ----
+
+export const MAX_PAYMENTS = 200;
+
+export const PaymentInputSchema = z
+    .object({
+        from: z.string().regex(/^[0-9a-f-]{36}$/i),
+        to: z.string().regex(/^[0-9a-f-]{36}$/i),
+        amount: z.number().positive().max(1_000_000),
+        currency: z.string().trim().length(3),
+    })
+    .refine((p) => p.from !== p.to, "someone cannot pay themselves");
+
+export type PaymentInput = z.infer<typeof PaymentInputSchema>;
+
+export interface Payment extends Settled {
+    id: string;
+    recordedBy: string | null;
+    // when the person who received it confirmed it
+    confirmedAt: string | null;
+    createdAt: string;
+}
+
+interface PaymentRow {
+    id: string;
+    from_person: string;
+    to_person: string;
+    amount: number | string;
+    currency: string;
+    recorded_by: string | null;
+    confirmed_at: string | null;
+    created_at: string;
+}
+
+const PAYMENT_FIELDS = "id, from_person, to_person, amount, currency, recorded_by, confirmed_at, created_at";
+
+const paymentOut = (r: PaymentRow): Payment => ({
+    id: r.id,
+    from: r.from_person,
+    to: r.to_person,
+    // numeric columns come back as strings
+    amount: Number(r.amount),
+    currency: r.currency,
+    recordedBy: r.recorded_by,
+    confirmedAt: r.confirmed_at,
+    createdAt: r.created_at,
+});
+
 const EXPENSE_FIELDS = "id, trip_id, amount, currency, category, note, day, place_id, spent_at, split_count, paid_by, shared_with, receipt_path";
 
 const expenseOut = (r: ExpenseRow, receiptUrl: string | null): Expense => ({
@@ -225,6 +273,7 @@ export function createStore(db: SupabaseClient) {
     const invites = () => db.from("trip_invites");
     const people = () => db.from("trip_people");
     const activity = () => db.from("trip_activity");
+    const payments = () => db.from("trip_payments");
 
     // the people given on an expense must be on its trip
     async function checkPeople(tripId: string, input: ExpenseInput) {
@@ -369,9 +418,12 @@ export function createStore(db: SupabaseClient) {
                     people().select("id, name, user_id").eq("trip_id", id).order("created_at", { ascending: true }),
                     members().select("user_id", { count: "exact", head: true }).eq("trip_id", id),
                     expenses().select("amount, currency, day, paid_by, shared_with").eq("trip_id", id).limit(MAX_EXPENSES_PER_TRIP),
+                    payments().select(PAYMENT_FIELDS).eq("trip_id", id).limit(MAX_PAYMENTS),
                 ]);
-            const { role, data: [t, p, m, e] } = await readAs(userId, id, read);
+            const { role, data: [t, p, m, e, pay] } = await readAs(userId, id, read);
             for (const r of [t, p, m, e]) if (r.error) throw dbError(r.error);
+            // before migration 0006 there are no payments: the settle-up is then worked out without them
+            const made = pay.error ? [] : ((pay.data ?? []) as PaymentRow[]).map(paymentOut);
             if (!t.data) throw notFound();
             const trip = t.data as { intake: Intake | null; issues: { level: string; code: string; day?: string; message: string }[] | null; timezone: string | null };
             const intake = trip.intake;
@@ -386,7 +438,7 @@ export function createStore(db: SupabaseClient) {
                 sharedWith: r.shared_with,
             }));
             const names = new Map(list.map((x) => [x.id, x.name]));
-            const payments = list.length > 1 ? settle(list, spent, currency).transfers.map((x) => ({ from: names.get(x.from) ?? "someone", to: names.get(x.to) ?? "someone", amount: x.amount })) : [];
+            const owed = list.length > 1 ? settle(list, spent, currency, made).transfers.map((x) => ({ from: names.get(x.from) ?? "someone", to: names.get(x.to) ?? "someone", amount: x.amount })) : [];
             return {
                 role,
                 today,
@@ -402,7 +454,7 @@ export function createStore(db: SupabaseClient) {
                 members: m.count ?? 0,
                 expenses: spent.length,
                 spentToday: spent.filter((x) => x.day === today && x.currency.toUpperCase() === currency).reduce((a, x) => a + x.amount, 0),
-                payments,
+                payments: owed,
             };
         },
 
@@ -613,10 +665,78 @@ export function createStore(db: SupabaseClient) {
             const { count, error: counting } = await expenses().select("id", { count: "exact", head: true }).eq("trip_id", tripId).or(`paid_by.eq.${personId},shared_with.cs.{${personId}}`);
             if (counting) throw dbError(counting);
             if (count) throw new ApiError(409, `this person is on ${count} expense${count > 1 ? "s" : ""}; change ${count > 1 ? "them" : "it"} first`);
+            const { count: paying, error: e2 } = await payments().select("id", { count: "exact", head: true }).eq("trip_id", tripId).or(`from_person.eq.${personId},to_person.eq.${personId}`);
+            if (e2 && e2.code !== "42P01") throw dbError(e2);
+            if (paying) throw new ApiError(409, "this person is on a settle-up payment; undo it first");
             const { data, error } = await people().delete().eq("trip_id", tripId).eq("id", personId).is("user_id", null).select("name");
             if (error) throw dbError(error);
             if (!data?.length) throw new ApiError(409, "people with an account leave the trip from the members list");
             await record(tripId, actor, "person_removed", `took ${(data as { name: string }[])[0].name} off the trip`);
+        },
+
+        // ---- settle-up payments: money handed over between people on the trip ----
+
+        // every payment recorded on the trip, oldest first (owner and members)
+        async listPayments(userId: string, tripId: string): Promise<Payment[]> {
+            const { data: { data, error } } = await readAs(userId, tripId, () => payments().select(PAYMENT_FIELDS).eq("trip_id", tripId).order("created_at", { ascending: true }).limit(MAX_PAYMENTS));
+            if (error) throw dbError(error);
+            return (data as PaymentRow[]).map(paymentOut);
+        },
+
+        // the owner or a member records that one person paid another; both must be on the trip's list
+        async recordPayment(actor: Actor, tripId: string, input: PaymentInput): Promise<Payment> {
+            const { id: userId } = actorOf(actor);
+            await membership(userId, tripId);
+            const { data: found, error: e1 } = await people().select("id, name").eq("trip_id", tripId).in("id", [input.from, input.to]);
+            if (e1) throw dbError(e1);
+            const names = new Map((found as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+            if (!names.has(input.from) || !names.has(input.to)) throw new ApiError(400, "someone on this payment is not on the trip; reload the page");
+            const { count, error: counting } = await payments().select("id", { count: "exact", head: true }).eq("trip_id", tripId);
+            if (counting) throw dbError(counting);
+            if ((count ?? 0) >= MAX_PAYMENTS) throw new ApiError(409, `a trip can hold at most ${MAX_PAYMENTS} payments`);
+            const { data, error } = await payments()
+                .insert({ trip_id: tripId, from_person: input.from, to_person: input.to, amount: input.amount, currency: input.currency.toUpperCase(), recorded_by: userId })
+                .select(PAYMENT_FIELDS)
+                .single();
+            if (error) throw dbError(error);
+            const out = paymentOut(data as PaymentRow);
+            await record(tripId, actor, "payment_recorded", `recorded that ${names.get(input.from)} paid ${names.get(input.to)} ${out.amount.toFixed(2)} ${out.currency}`, { payment: out });
+            return out;
+        },
+
+        // the person who received a payment confirms it, from the account tied to them on the trip's list
+        async confirmPayment(actor: Actor, tripId: string, paymentId: string): Promise<Payment> {
+            const { id: userId } = actorOf(actor);
+            await membership(userId, tripId);
+            if (!UUID.test(paymentId)) throw new ApiError(404, "no such payment on this trip");
+            const { data: row, error: e1 } = await payments().select(PAYMENT_FIELDS).eq("trip_id", tripId).eq("id", paymentId).maybeSingle();
+            if (e1) throw dbError(e1);
+            if (!row) throw new ApiError(404, "no such payment on this trip");
+            const pay = paymentOut(row as PaymentRow);
+            const { data: payee, error: e2 } = await people().select("name, user_id").eq("trip_id", tripId).eq("id", pay.to).maybeSingle();
+            if (e2) throw dbError(e2);
+            const p = payee as { name: string; user_id: string | null } | null;
+            if (!p || p.user_id !== userId) throw new ApiError(403, "only the person who received the money can confirm it");
+            if (pay.confirmedAt) return pay;
+            const { data, error } = await payments().update({ confirmed_at: new Date().toISOString() }).eq("trip_id", tripId).eq("id", paymentId).select(PAYMENT_FIELDS).single();
+            if (error) throw dbError(error);
+            await record(tripId, actor, "payment_confirmed", `${p.name} confirmed receiving ${pay.amount.toFixed(2)} ${pay.currency}`);
+            return paymentOut(data as PaymentRow);
+        },
+
+        // undoes a payment recorded by mistake: whoever recorded it, or the owner
+        async removePayment(actor: Actor, tripId: string, paymentId: string): Promise<void> {
+            const { id: userId } = actorOf(actor);
+            const { role } = await membership(userId, tripId);
+            if (!UUID.test(paymentId)) throw new ApiError(404, "no such payment on this trip");
+            const { data: row, error: e1 } = await payments().select(PAYMENT_FIELDS).eq("trip_id", tripId).eq("id", paymentId).maybeSingle();
+            if (e1) throw dbError(e1);
+            if (!row) throw new ApiError(404, "no such payment on this trip");
+            const pay = paymentOut(row as PaymentRow);
+            if (role !== "owner" && pay.recordedBy !== userId) throw new ApiError(403, "only whoever recorded this payment, or the trip's owner, can undo it");
+            const { error } = await payments().delete().eq("trip_id", tripId).eq("id", paymentId);
+            if (error) throw dbError(error);
+            await record(tripId, actor, "payment_removed", `undid a payment of ${pay.amount.toFixed(2)} ${pay.currency}`, { payment: pay });
         },
 
         // ---- sharing: invite links and the members who joined through them ----
@@ -780,7 +900,10 @@ export type Action =
     | "person_removed"
     | "member_joined"
     | "member_left"
-    | "member_removed";
+    | "member_removed"
+    | "payment_recorded"
+    | "payment_confirmed"
+    | "payment_removed";
 
 export interface ActivityEntry {
     id: string;

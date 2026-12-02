@@ -8,13 +8,13 @@ import TripMissing, { isMissing, MISSING } from "@/components/TripMissing";
 import Unfold from "@/components/Unfold";
 import { listPeople } from "@/components/shareClient";
 import { remember, remembered } from "@/components/tabCache";
-import { addExpense, deleteExpense, deleteReceipt, listExpenses, shrinkPhoto, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
+import { addExpense, confirmPayment, deleteExpense, deleteReceipt, listExpenses, listPayments, recordPayment, shrinkPhoto, undoPayment, updateExpense, uploadReceipt, type ExpenseFields } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useAccount } from "@/components/useAccount";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
 import { settle, type Person } from "@/lib/settle";
-import type { Role } from "@/lib/store";
+import type { Payment, Role } from "@/lib/store";
 import { clockNow } from "@/lib/devClock";
 
 // a trip's money. from the top: what was spent against the budget (the budget can be changed here), an add button
@@ -51,6 +51,8 @@ export default function Expenses({ id }: { id: string }) {
     const [last] = useState(() => remembered<Shown>(`expenses:${id}`));
     const [plan, setPlan] = useState<Plan | null>(last?.plan ?? null);
     const [expenses, setExpenses] = useState<Expense[] | null>(last?.expenses ?? null);
+    // settle-up payments already made; null before migration 0006, when they cannot be recorded
+    const [payments, setPayments] = useState<Payment[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
     // what is running, shown where it was started; empty when nothing is
@@ -69,8 +71,9 @@ export default function Expenses({ id }: { id: string }) {
         if (!saved.available) return;
         let live = true;
         // a trip from before sharing (migration 0004 not run) still works, with a split by count instead of by name
-        Promise.all([open(id), listExpenses(id), listPeople(id).catch(() => null)])
-            .then(([trip, list, folks]) => {
+        Promise.all([open(id), listExpenses(id), listPeople(id).catch(() => null), listPayments(id).catch(() => null)])
+            .then(([trip, list, folks, paid]) => {
+                setPayments(paid);
                 if (!live) return;
                 setPlan({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
                 setRole(trip.role ?? "owner");
@@ -89,7 +92,7 @@ export default function Expenses({ id }: { id: string }) {
     }, [id, plan, expenses, people, role]);
 
     const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses, clockNow()) : null), [plan, expenses]);
-    const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency) : null), [people, expenses, plan]);
+    const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency, payments ?? []) : null), [people, expenses, plan, payments]);
     const fit = useMemo(() => (plan && money ? fitBudget(plan.draft, plan.evaluation, plan.registry, money) : null), [plan, money]);
 
     if (!saved.available) return <p>Expenses need Supabase, which is not configured on this server.</p>;
@@ -448,7 +451,27 @@ export default function Expenses({ id }: { id: string }) {
                     )}
                 </div>
                 <div className="trip-col-side">
-                    {settlement && <SettleUp settlement={settlement} people={people!} currency={currency} final={money.phase === "after"} />}
+                    {settlement && (
+                        <SettleUp
+                            settlement={settlement}
+                            people={people!}
+                            currency={currency}
+                            final={money.phase === "after"}
+                            payments={payments}
+                            me={account && account.kind !== "none" ? account.id : null}
+                            owner={owner}
+                            busy={!!busy}
+                            onPaid={(t) => void run(async () => setPayments([...(payments ?? []), await recordPayment(id, { ...t, currency })]))}
+                            onConfirm={(p) => void run(async () => {
+                                const done = await confirmPayment(id, p.id);
+                                setPayments((list) => (list ?? []).map((x) => (x.id === done.id ? done : x)));
+                            })}
+                            onUndo={(p) => void run(async () => {
+                                await undoPayment(id, p.id);
+                                setPayments((list) => (list ?? []).filter((x) => x.id !== p.id));
+                            })}
+                        />
+                    )}
 
                     <section aria-label="spending by category">
                         <h2>By category</h2>
@@ -689,14 +712,35 @@ function Footnotes({ money }: { money: Spending }) {
 
 // who owes whom: each person's paid and share, and the fewest payments that even it out. after the trip it is the
 // final word
-function SettleUp({ settlement, people, currency, final }: { settlement: ReturnType<typeof settle>; people: Person[]; currency: string; final: boolean }) {
+interface SettleProps {
+    settlement: ReturnType<typeof settle>;
+    people: Person[];
+    currency: string;
+    final: boolean;
+    // payments already made; null when they cannot be recorded yet (migration 0006 not run)
+    payments: Payment[] | null;
+    // the signed-in account, to know who may confirm a payment they received
+    me: string | null;
+    owner: boolean;
+    busy: boolean;
+    onPaid: (t: { from: string; to: string; amount: number }) => void;
+    onConfirm: (p: Payment) => void;
+    onUndo: (p: Payment) => void;
+}
+
+// who owes whom, with a "Mark as paid" on each payment still to make. a payment made is listed below: the person
+// who received it confirms it from their own account, and whoever recorded it (or the owner) can undo it
+function SettleUp({ settlement, people, currency, final, payments, me, owner, busy, onPaid, onConfirm, onUndo }: SettleProps) {
     const name = (pid: string) => people.find((p) => p.id === pid)?.name ?? "someone";
     const s = settlement;
+    const made = payments ?? [];
     return (
         <section className="settle" aria-label="settle up">
             <h2>{final ? "Settle up" : "Who owes whom so far"}</h2>
             {s.transfers.length === 0 ? (
-                <p className="muted">{s.total > 0 ? "Everyone is even: nobody owes anyone." : "Once someone pays for something, this shows who owes whom."}</p>
+                <p className="muted">
+                    {s.total > 0 ? (made.length ? "Everyone is settled up: the payments below even it all out." : "Everyone is even: nobody owes anyone.") : "Once someone pays for something, this shows who owes whom."}
+                </p>
             ) : (
                 <>
                     <p>
@@ -712,11 +756,47 @@ function SettleUp({ settlement, people, currency, final }: { settlement: ReturnT
                                 <span className="visually-hidden"> pays </span>
                                 <b>{name(t.to)}</b>
                                 <span className="settle-amount">{fmt(t.amount, currency, true)}</span>
+                                {payments && (
+                                    <button type="button" className="btn-small settle-paid" disabled={busy} onClick={() => onPaid(t)}>
+                                        Mark as paid
+                                    </button>
+                                )}
                             </li>
                         ))}
                     </ol>
                 </>
             )}
+            {made.length > 0 && (
+                <>
+                    <h3 className="settle-made-h">Payments made</h3>
+                    <ul className="settle-made">
+                        {made.map((p) => {
+                            const payee = people.find((x) => x.id === p.to);
+                            const canConfirm = !p.confirmedAt && !!me && payee?.userId === me;
+                            const canUndo = owner || (!!me && p.recordedBy === me);
+                            return (
+                                <li key={p.id}>
+                                    <span>
+                                        <b>{name(p.from)}</b> paid <b>{name(p.to)}</b> {fmt(p.amount, p.currency, true)}
+                                    </span>
+                                    <span className={p.confirmedAt ? "settle-ok" : "muted"}>{p.confirmedAt ? `✓ confirmed by ${name(p.to)}` : `waiting for ${name(p.to)} to confirm`}</span>
+                                    {canConfirm && (
+                                        <button type="button" className="btn-small" disabled={busy} onClick={() => onConfirm(p)}>
+                                            I received it
+                                        </button>
+                                    )}
+                                    {canUndo && (
+                                        <button type="button" className="link" disabled={busy} onClick={() => onUndo(p)}>
+                                            undo
+                                        </button>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            )}
+            {payments === null && s.transfers.length > 0 && <p className="muted expenses-foot">Recording payments needs the database update in supabase/migrations/0006_payments.sql.</p>}
             <table className="expenses-table">
                 <thead>
                     <tr>

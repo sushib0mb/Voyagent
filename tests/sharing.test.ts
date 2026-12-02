@@ -240,3 +240,42 @@ describe("people and expenses", () => {
         expect(add.calls.find((c) => c[0] === "upsert")![1]).toEqual({ trip_id: TRIP, user_id: USER, name: "Ana" });
     });
 });
+
+describe("settle-up payments", () => {
+    const SAM = "66666666-6666-4666-8666-666666666666";
+    const PAY = "77777777-7777-4777-8777-777777777777";
+    const payRow = (over: Record<string, unknown> = {}) => ({ id: PAY, from_person: SAM, to_person: PERSON, amount: "40", currency: "USD", recorded_by: OWNER, confirmed_at: null, created_at: "now", ...over });
+
+    it("a member records that one person paid another, logged in the history", async () => {
+        const { db, queries } = fakeDb([
+            { data: { user_id: OWNER }, error: null },
+            { data: { role: "viewer" }, error: null },
+            { data: [{ id: SAM, name: "Sam" }, { id: PERSON, name: "Alex" }], error: null },
+            { data: null, error: null, count: 0 } as Result,
+            { data: payRow({ recorded_by: USER }), error: null },
+        ]);
+        const p = await createStore(db).recordPayment({ id: USER, name: "Sam" }, TRIP, { from: SAM, to: PERSON, amount: 40, currency: "usd" });
+        expect(p).toMatchObject({ from: SAM, to: PERSON, amount: 40, confirmedAt: null });
+        expect(queries[4].calls.find((c) => c[0] === "insert")![1]).toMatchObject({ trip_id: TRIP, from_person: SAM, to_person: PERSON, currency: "USD", recorded_by: USER });
+        expect(queries[5].calls.find((c) => c[0] === "insert")![1]).toMatchObject({ action: "payment_recorded", summary: "recorded that Sam paid Alex 40.00 USD" });
+    });
+
+    it("refuses someone who is not on the trip", async () => {
+        const { db } = fakeDb([{ data: { user_id: USER }, error: null }, { data: [{ id: SAM, name: "Sam" }], error: null }]);
+        await rejectsWith(createStore(db).recordPayment(USER, TRIP, { from: SAM, to: PERSON, amount: 40, currency: "USD" }), 400);
+    });
+
+    it("is confirmed only by the account of the person who received it", async () => {
+        const confirm = (payee: string | null) => {
+            const { db } = fakeDb([{ data: { user_id: OWNER }, error: null }, { data: { role: "viewer" }, error: null }, { data: payRow(), error: null }, { data: { name: "Alex", user_id: payee }, error: null }, { data: payRow({ confirmed_at: "later" }), error: null }]);
+            return createStore(db).confirmPayment(USER, TRIP, PAY);
+        };
+        await rejectsWith(confirm(OWNER), 403);
+        expect(await confirm(USER)).toMatchObject({ confirmedAt: "later" });
+    });
+
+    it("is undone only by whoever recorded it, or the owner", async () => {
+        const { db } = fakeDb([{ data: { user_id: OWNER }, error: null }, { data: { role: "viewer" }, error: null }, { data: payRow({ recorded_by: OWNER }), error: null }]);
+        await rejectsWith(createStore(db).removePayment(USER, TRIP, PAY), 403);
+    });
+});

@@ -17,12 +17,24 @@ export interface Shared {
     sharedWith: string[] | null;
 }
 
+// money handed over to settle up: from one person on the trip to another
+export interface Settled {
+    from: string;
+    to: string;
+    amount: number;
+    currency: string;
+}
+
 export interface Balance {
     personId: string;
     paid: number;
     // their part of everything they share in
     share: number;
-    // paid minus share: above zero they are owed money, below zero they owe
+    // settle-up payments they made and received
+    sent: number;
+    received: number;
+    // paid minus share, plus what they sent and minus what they received: above zero they are owed money, below
+    // zero they owe
     net: number;
 }
 
@@ -51,7 +63,7 @@ function divide(total: number, ways: number): number[] {
     return Array.from({ length: ways }, (_, i) => base + (i < rest ? 1 : 0));
 }
 
-export function settle(people: Person[], expenses: Shared[], currency: string): Settlement {
+export function settle(people: Person[], expenses: Shared[], currency: string, settled: Settled[] = []): Settlement {
     const ids = people.map((p) => p.id);
     const known = new Set(ids);
     const paid = new Map(ids.map((id) => [id, 0]));
@@ -77,10 +89,18 @@ export function settle(people: Person[], expenses: Shared[], currency: string): 
         paid.set(e.paidBy, paid.get(e.paidBy)! + amount);
         divide(amount, among.length).forEach((part, i) => share.set(among[i], share.get(among[i])! + part));
     }
-    const balances = ids.map((id) => ({ personId: id, paid: paid.get(id)!, share: share.get(id)!, net: paid.get(id)! - share.get(id)! }));
+    // payments already made move money between two people: the one who sent it owes that much less
+    const sent = new Map(ids.map((id) => [id, 0]));
+    const received = new Map(ids.map((id) => [id, 0]));
+    for (const p of settled) {
+        if (p.currency.trim().toUpperCase() !== cur || !known.has(p.from) || !known.has(p.to)) continue;
+        sent.set(p.from, sent.get(p.from)! + cents(p.amount));
+        received.set(p.to, received.get(p.to)! + cents(p.amount));
+    }
+    const balances = ids.map((id) => ({ personId: id, paid: paid.get(id)!, share: share.get(id)!, sent: sent.get(id)!, received: received.get(id)!, net: paid.get(id)! - share.get(id)! + sent.get(id)! - received.get(id)! }));
     const transfers = fewestPayments(balances.map((b) => ({ id: b.personId, net: b.net })));
     return {
-        balances: balances.map((b) => ({ personId: b.personId, paid: b.paid / 100, share: b.share / 100, net: b.net / 100 })),
+        balances: balances.map((b) => ({ personId: b.personId, paid: b.paid / 100, share: b.share / 100, sent: b.sent / 100, received: b.received / 100, net: b.net / 100 })),
         transfers: transfers.map((t) => ({ ...t, amount: t.amount / 100 })),
         unassigned,
         otherCurrency,

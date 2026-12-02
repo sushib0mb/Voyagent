@@ -1,4 +1,5 @@
 import type { Category, Expense } from "@/lib/money";
+import type { Payment } from "@/lib/store";
 import { authedFetch } from "@/lib/supabase/browser";
 import { readJson } from "./planClient";
 
@@ -19,6 +20,26 @@ export interface ExpenseFields {
 }
 
 const base = (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}/expenses`;
+
+// settle-up payments (app/api/trips/[id]/payments). listing answers 404 before migration 0006: no payments then
+const payments = (tripId: string) => `/api/trips/${encodeURIComponent(tripId)}/payments`;
+
+export async function listPayments(tripId: string): Promise<Payment[]> {
+    return readJson<Payment[]>(await authedFetch(payments(tripId)));
+}
+
+export async function recordPayment(tripId: string, p: { from: string; to: string; amount: number; currency: string }): Promise<Payment> {
+    return readJson<Payment>(await authedFetch(payments(tripId), { method: "POST", body: JSON.stringify(p) }));
+}
+
+export async function confirmPayment(tripId: string, id: string): Promise<Payment> {
+    return readJson<Payment>(await authedFetch(`${payments(tripId)}/${id}`, { method: "PATCH" }));
+}
+
+export async function undoPayment(tripId: string, id: string): Promise<void> {
+    const res = await authedFetch(`${payments(tripId)}/${id}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) await readJson(res);
+}
 
 export async function listExpenses(tripId: string): Promise<Expense[]> {
     return readJson<Expense[]>(await authedFetch(base(tripId)));
