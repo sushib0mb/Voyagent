@@ -10,6 +10,7 @@ const evaluatePlan = vi.fn();
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ supabaseConfigured: () => true, supabaseAdmin: () => ({ auth: { getUser } }) }));
 vi.mock("@/lib/planner", () => ({ runPlanner }));
+vi.mock("@/lib/travelerProfile", () => ({ plannerProfile: async () => "" }));
 vi.mock("@/lib/agent", () => ({ runAgent: vi.fn() }));
 vi.mock("@/lib/checker", () => ({ evaluatePlan }));
 

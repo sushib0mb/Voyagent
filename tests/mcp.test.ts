@@ -41,7 +41,7 @@ const { ElicitRequestSchema } = await import("@modelcontextprotocol/sdk/types.js
 const { createMcpServer } = await import("@/lib/mcp/server");
 const { ApiError } = await import("@/lib/auth");
 const { hashToken, newToken, requireAgent } = await import("@/lib/agentTokens");
-const { HOTEL, MFA, GARDNER, OLD_STATE, CONSTITUTION, costs } = await import("./fixtures");
+const { HOTEL, MFA, GARDNER, OLD_STATE, CONSTITUTION, costs, draft, intake, registry, shortlist } = await import("./fixtures");
 import type { Actor, ExpenseInput, Payment, PaymentInput, Store, Trip, TripInput } from "@/lib/store";
 import type { Expense } from "@/lib/money";
 
@@ -146,6 +146,9 @@ function memoryStore() {
             if (i < 0) throw new ApiError(404, "no such payment on this trip");
             payments.splice(i, 1);
         },
+        async profileTrips(userId: string) {
+            return [...trips.values()].filter((t) => t.userId === userId).map((t) => structuredClone({ id: t.id, title: t.title, intake: t.intake, draft: t.draft, registry: t.registry }));
+        },
         async getWork(userId: string, id: string) {
             return structuredClone(own(userId, id).work ?? null);
         },
@@ -228,6 +231,20 @@ describe("mcp server", () => {
         expect(JSON.stringify(prompt.messages)).toContain("start_trip");
         expect(JSON.stringify(prompt.messages)).toContain("max_walk_min");
         expect(names).not.toContain("create_trip");
+    });
+
+    it("start_trip tells the agent what the traveler's earlier trips show", async () => {
+        // an earlier trip where both museums were removed from the plan
+        const reg = registry();
+        const d = { ...draft([{ date: "2026-06-01", stops: [{ place_id: CONSTITUTION.id, duration_min: 90, cost_per_person: 0 }] }]) };
+        d.state = { list: shortlist({ items: [{ place_id: CONSTITUTION.id, priority: "nice", duration_min: 90, cost_per_person: 0 }] }), meals: [], rejected: [MFA.id, GARDNER.id] };
+        mem.trips.set("past", { id: "past", title: "Boston in June", version: 1, updatedAt: "now", userId: USER, work: null, intake: { ...intake(), startDate: "2026-06-01", nights: 0 }, draft: d, evaluation: null, registry: reg } as never);
+        const { call } = await connect(USER, mem.store);
+        const r = await call("start_trip", tripRequest);
+        expect(r.text).toContain("earlier trip");
+        expect(r.text).toContain("Tends to skip museums and galleries");
+        // a trip back to Boston hears what it already saw
+        expect(r.text).toContain(`Already visited on an earlier trip here (prefer new places unless the request asks for these): ${CONSTITUTION.name}`);
     });
 
     it("adds, changes, lists and deletes expenses, credited to the user by name", async () => {

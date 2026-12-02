@@ -1,7 +1,9 @@
 import { chooseKey, readUserKey, redact, serverKeys } from "@/lib/apiKey";
 import { admit, errorResponse } from "@/lib/auth";
 import { planLimiter } from "@/lib/limits";
+import { requestToday } from "@/lib/devClock";
 import { runPlanner } from "@/lib/planner";
+import { plannerProfile } from "@/lib/travelerProfile";
 import type { Intake, Prior, StreamEvent } from "@/lib/types";
 
 // a run calls the model and real transit for every leg: up to 5 minutes, the most a Vercel
@@ -17,8 +19,11 @@ interface Body {
 // included) and counts against that user's limit
 export async function POST(req: Request) {
     let release: () => void;
+    let userId: string;
     try {
-        ({ release } = await admit(planLimiter, req));
+        let user;
+        ({ release, user } = await admit(planLimiter, req));
+        userId = user.id;
     } catch (e) {
         return errorResponse(e);
     }
@@ -59,7 +64,9 @@ export async function POST(req: Request) {
                 }
             };
             try {
-                await runPlanner(body.intake, emit, body.prior, abort.signal, key.userKey);
+                // a new trip starts from what the traveler's earlier trips show; a revision is about this trip only
+                const profile = body.prior ? "" : await plannerProfile(userId, body.intake, { today: requestToday(req) });
+                await runPlanner(body.intake, emit, body.prior, abort.signal, key.userKey, profile);
             } catch (e) {
                 if (!abort.signal.aborted) emit({ type: "error", msg: e instanceof Error ? e.message : String(e) });
             } finally {

@@ -11,6 +11,7 @@ vi.mock("@/lib/supabase/server", () => ({
     supabaseAdmin: () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: null }) } }),
 }));
 vi.mock("@/lib/planner", () => ({ runPlanner }));
+vi.mock("@/lib/travelerProfile", () => ({ plannerProfile: async () => "" }));
 
 const { KEY_HEADER, NEEDS_OWN_KEY, chooseKey, readUserKey, redact, serverKeys } = await import("@/lib/apiKey");
 const { callModel, modelClient } = await import("@/lib/agent");

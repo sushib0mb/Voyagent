@@ -6,7 +6,9 @@ why it matters, what the app already has to build on, a rough design and the ope
 
 ## A traveler profile that learns from past trips
 
-*Added 2026-12-02.*
+*Added 2026-12-02. **Status:** an MVP is built (same day): the profile is worked out from saved trips each time, with no
+new table, read by the planner and MCP `start_trip`, and shown read-only on the Profile page. Not built yet: editing or
+forgetting lines, recording who set a must-see, and a stored summary. See `HANDOFF.md`.*
 
 ### The idea
 

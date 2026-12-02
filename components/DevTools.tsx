@@ -7,6 +7,7 @@ import { checkPlan, failureText, readJson, statusText, type Plan } from "@/compo
 import { addExpense } from "@/components/moneyClient";
 import { addPerson, listPeople } from "@/components/shareClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { moveEvaluation, withTravelerEdits } from "@/lib/devPastTrip";
 import { onPretendToday, pretendTime, pretendToday, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
 import { plannedTotal, withBudget } from "@/lib/money";
@@ -133,6 +134,29 @@ export default function DevTools() {
             router.push(`/trips/${result.id}/prepare`);
         });
 
+    // two trips already taken, for the Profile page's "What Voyagent knows about you": the Boston and Tokyo samples
+    // with churches and shrines removed, museums kept as must-sees, a late start and a slower day each, checked on
+    // upcoming dates (timetables exist) and then moved back by whole weeks so they are over
+    const pastTrips = () =>
+        act(async () => {
+            if (!saved.available) throw new Error("the profile learns from saved trips, which needs Supabase");
+            const today = new Date().toISOString().slice(0, 10);
+            setLog(["saving two past trips for the profile, no claude call"]);
+            for (const [name, weeks] of [["boston", 20], ["tokyo", 40]] as const) {
+                const sample = SAMPLES.find((s) => s.name === name);
+                if (!sample) continue;
+                const ahead = withTravelerEdits(upcoming(sample, today));
+                const checked = await checkPlan(ahead.intake, ahead.draft, ahead.registry);
+                const back = Math.ceil((Date.parse(ahead.intake.startDate) - Date.parse(today)) / (7 * 86400000)) + weeks;
+                const past = shiftWeeks({ ...ahead, draft: checked.draft }, -back);
+                saved.startNew();
+                const result = await saved.save({ ...checked, intake: past.intake, draft: past.draft, evaluation: moveEvaluation(checked.evaluation, -back * 7) });
+                if (!result) return addLog("not saved; see the status above");
+                addLog(`saved ${sample.intake.destination}, ${past.intake.startDate}`);
+            }
+            router.push("/account#knows");
+        });
+
     // a trip as an agent's start_trip leaves it: the request and the known places, no plan yet. the Plan tab then
     // says the agent is still planning
     const emptyTrip = (sample: Sample) =>
@@ -239,6 +263,19 @@ export default function DevTools() {
                         a new Boston trip, day 2 at 11:30 on the Today tab. Press &quot;Re-plan the rest of today&quot; at 30 min (about a minute): Old North Church
                         and Skinny House move to day 4 and Massachusetts State House is left out of day 4. Change their menus (e.g. leave Skinny House out, keep
                         the State House on day 4) and &quot;Re-plan with my changes&quot;. Uses real timetables, so the exact moves can vary
+                    </span>
+                </li>
+            </ul>
+
+            <h2>See a condition: what Voyagent knows about you</h2>
+            <ul className="dev-conditions">
+                <li>
+                    <button type="button" disabled={busy || !saved.available} onClick={pastTrips}>
+                        Two past trips for the profile
+                    </button>
+                    <span>
+                        saves Boston and Tokyo as trips that are over, with the churches and shrines removed, museums kept as must-sees, day 2 started at
+                        10:30 and day 3 slowed down, then opens the Profile page. A new plan reads those lines (two checks, about two minutes)
                     </span>
                 </li>
             </ul>

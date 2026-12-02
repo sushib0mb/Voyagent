@@ -174,7 +174,8 @@ function describePrior(draft: Draft, registry: Registry) {
         .join("\n");
 }
 
-export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void, prior?: Prior, signal?: AbortSignal, userKey?: string) {
+// `profile`: what the traveler's earlier trips show (lib/profile.ts profileText), background for a new trip
+export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void, prior?: Prior, signal?: AbortSignal, userKey?: string, profile = "") {
     const log = (msg: string) => emit({ type: "log", msg });
     const client = modelClient(userKey);
     const registry: Registry = prior ? { ...prior.registry } : await prepareRegistry(intake, log);
@@ -190,6 +191,10 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
     } else if (prior) {
         userText += `\n\nCurrent plan:\n${describePrior(prior.draft, registry)}\n\nThe traveler asks for this change: ${prior.instruction}\nBuild a shortlist from the current plan's sights and keep them unless the request changes them; the scheduler keeps places on their current days where it can. Keep the current restaurants with choose_meals unless the request is about food or a meal slot moved.`;
     } else {
+        if (profile) {
+            userText += `\n\n${profile}`;
+            log("using what your earlier trips show (Profile page, What Voyagent knows about you)");
+        }
         userText += "\n\nPlan the trip.";
     }
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: userText }];

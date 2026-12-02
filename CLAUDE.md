@@ -56,6 +56,10 @@ The planning pipeline, in order:
 - `lib/invites.ts`: invite-link tokens (hash only). Sharing: `access()` / `membership()` in `lib/store.ts`; members add,
   edit and delete expenses, only the owner changes the plan and sharing. History: `trip_activity` (migration 0005).
 - `components/SessionSwitch.tsx`: a sign-in arriving in the address is never used for another account without asking.
+- `lib/profile.ts` (pure) + `lib/travelerProfile.ts`: what the traveler's own saved trips show (kinds of place removed or
+  held as must-sees, late starts, slowed days, places already visited), from `store.profileTrips`, no table of its own.
+  A new plan's request carries it to the planner as background (`app/api/plan`), MCP `start_trip` tells the agent, and
+  `/api/profile` feeds the Profile page's "What Voyagent knows about you" (`components/TravelerProfile.tsx`).
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
 - `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three
@@ -79,7 +83,7 @@ The planning pipeline, in order:
 
 ## Pages (`app/`)
 
-`/` landing, `/account` the profile (sign-in, name, email, password, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
+`/` landing, `/account` the profile (sign-in, name, email, password, what Voyagent knows about you, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
 `/trips/[id]` the trip with tabs Plan, `/prepare` (named Prepare, Today or Wrap up by the trip's phase), `/expenses` (labelled Money) and `/people` (people, invite links, members, then the History; `/history` redirects there), `/join` an invite link (sign-in only),
 `/connect` forwards to `/account#connect`, `/dev` development-only sample trips and tools (404 in production).
 

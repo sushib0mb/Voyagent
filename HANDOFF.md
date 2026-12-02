@@ -19,6 +19,7 @@ against real transit, hours and budget). Everything after planning works without
 | Flights after planning | "Add your flights" on Prepare opens a card on the Plan page (`#flights`); the airports are found again and the first and last days rebuilt for free. | `components/FlightsCard.tsx`, `/api/revise` (`airports: true`), `refreshAirports` in `lib/agent.ts` |
 | Hotel help | When no hotel was given, "Choose your base" offers three hotels near the plan's sights, ranked by average transit minutes to them; picking one rebuilds the plan for free. No prices or ratings (the free map data has none). | `lib/hotels.ts`, `lib/hotelSearch.ts`, `components/ChooseBase.tsx`, `app/api/hotels` |
 | Live trip | During the trip, Today shows the day as a live timeline: now, next stop with the line and leave-by time, what is left. "Running late by 15/30/45/60 min · Re-plan from now" rebuilds the rest of today from where the traveler is (stops already made stay as they happened), shown as a preview and saved only on "Keep". Every sight from today on that the re-plan moved to another day or left out of the trip (a later day can lose one of its own to make room) is listed first, under "Moved or left out", each with a menu: keep it on its day, move it to another day still ahead, or leave it out. "Re-plan with my changes" runs again with those choices (a sight given a day is held to it as a must-see; one left out is rejected), so the traveler decides what is delayed and what is deleted. | `lib/live.ts` (`planCuts`, `applyChoices`), `components/TodayLive.tsx`, `DaySetting.done` / `DaySetting.from` in the scheduler |
+| Traveler profile (MVP) | What the traveler's own saved trips show, worked out on the fly with no new table: kinds of place removed at least twice (and as often as kept) or held as must-sees, late starts, early ends, slowed days, running-late days, the usual pace and way of getting around, and the sights seen on trips that are over. A new plan's request carries these lines to the planner as background the request overrides ("already visited" only for a trip back to the same city); MCP `start_trip` tells the agent the same. The Profile page shows them under "What Voyagent knows about you" with the counts behind them. `/dev` "Two past trips for the profile" saves Boston and Tokyo as finished trips to see it. | `lib/profile.ts` (pure), `lib/travelerProfile.ts`, `store.profileTrips`, `app/api/profile`, `components/TravelerProfile.tsx`, `lib/devPastTrip.ts` |
 | Play the trip (demo) | Development only (`#play` on Today, the dev box, or `/dev`): runs a day on a fast clock, the map dot moves along each ride, and a late bus triggers the re-plan so an audience sees it happen. A player (step arrows, a marker for the late ride on its time scale) shows only to developers and hides with the dev box. Changes nothing unless "Keep" is pressed. | `components/TodayLive.tsx`, `lib/live.ts` |
 | Revisions fill the time they free | A typed revision ("cut museum time", "slow down day 3") is a replan around the change: time it frees must be filled with new sights before `choose_meals` and `finalize_trip` are allowed, unless `edit_trip` sets `keep_free_time` because the traveler asked. The refusal stops once the `edit_trip` calls run out, so a run never gets stuck. Broad requests are replans of the days they touch. | `lib/planSession.ts` (`tooThin`, `THIN_REVISION`), `lib/planner.ts` (prompt), `tests/planSession.test.ts` |
 | Mark as paid | Each settle-up line ("Sam pays Alex 40") has "Mark as paid"; the person who received it confirms it from their account; whoever recorded it (or the owner) can undo it. Balances count the payments made. Needs migration 0006. | `lib/settle.ts`, `lib/store.ts` (payments), `app/api/trips/[id]/payments/**`, `components/Expenses.tsx` |
@@ -53,7 +54,7 @@ against real transit, hours and budget). Everything after planning works without
 
 ## Testing
 
-- `npm test` (237 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
+- `npm test` (255 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
   pass on `main` as merged.
 - **Never run real Claude plans without the project owner's OK**: they cost money. Nothing added in this round calls
   Claude.
@@ -81,6 +82,10 @@ History.
 - A real deployment (`DEPLOY.md`), and an edit from Claude Desktop over MCP showing up live.
 - Live trip on a car trip, on the arrival or departure day with flights, and on a trip whose plan has no saved state.
 - Before-trip help for Tokyo and Bangkok in the browser (covered by tests only).
+- The traveler profile in a real Claude plan (needs the owner's OK): does the planner lean away from what the lines say
+  the traveler skips, and keep to the request when it asks for it anyway. Known weakness: a must-see set by the planner
+  counts the same as one the traveler fought for (the data does not say who set it), so "makes a point of" lines lean
+  on the planner's own choices; recording who set `priority: "must"` would fix it.
 - Revisions filling the time they free, in a real Claude run (needs the owner's OK): does the first `edit_trip` add good
   sights, how many of the 4 calls does it use, and is `keep_free_time` set only when asked.
 - The MCP expense and payment tools from a real client (Claude Desktop), with a member's token as well as the owner's.

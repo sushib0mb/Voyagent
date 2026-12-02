@@ -3186,6 +3186,41 @@ a.btn-primary {
     font-size: 20px;
 }
 
+/* what Voyagent learned from earlier trips: one ruled line each, then the counts folded away */
+.traveler-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-width: 68ch;
+    border-top: 1px solid var(--rule);
+}
+
+.traveler-lines li {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+}
+
+.traveler-counts summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.traveler-counts table {
+    margin-top: 10px;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.traveler-counts :is(th, td) {
+    padding: 6px 14px 6px 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+}
+
+.traveler-counts td {
+    text-align: right;
+}
+
 /* text fields: the same ruled boxes as the trip form, with their label above */
 :is(.profile, .join) input:not([type="radio"], [type="checkbox"]),
 :is(.profile, .join) select {

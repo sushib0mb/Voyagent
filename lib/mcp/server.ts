@@ -13,6 +13,7 @@ import { CATEGORIES, fitBudget, leaveOut, spending, type Category, type Expense 
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
 import { settle, type Person } from "../settle";
 import { ExpenseInputSchema, PaymentInputSchema, type Actor, type Store, type Trip, type TripInput } from "../store";
+import { buildProfile, profileText } from "../profile";
 import { addDays, minToHhmm } from "../time";
 import { buildTrip } from "../trip";
 import { shortlistFromDraft } from "../scheduler";
@@ -300,11 +301,20 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             }
             const registry = await slow(() => prepareRegistry(intake, () => {}));
             signal.throwIfAborted();
+            // what the traveler's earlier trips show, read before this one is saved so it never counts itself
+            // background only: a failure to read it never stops the trip
+            let profile = "";
+            try {
+                profile = profileText(buildProfile(await store().profileTrips(userId), new Date().toISOString().slice(0, 10)), intake);
+            } catch (e) {
+                console.error("traveler profile:", e instanceof Error ? e.message : e);
+            }
             const saved = await store().create(userId, asInput({ title: args.title, intake, ...emptyPlan(intake), registry }));
             const known = Object.values(registry);
             return [
                 `created trip ${saved.id}`,
                 describeRequest(intake),
+                profile,
                 `known places (id | name | kind | area | lat,lon | hours):\n${known.map(placeLine).join("\n")}`,
                 intake.hotel ? "" : "no hotel: pick a well-connected central place from your results as hotel_place_id for now" + (intake.hotelHelp ? "; after finalize_trip, offer hotel_options." : "."),
                 "next: find sights with find_place and search_places, then schedule_trip",

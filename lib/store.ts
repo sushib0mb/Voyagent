@@ -2,9 +2,10 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ApiError } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
-import { CATEGORIES, tripToday, type Expense } from "./money";
+import { CATEGORIES, tripToday, type Category, type Expense } from "./money";
 import { planSights } from "./beforeTrip";
 import type { TripFacts } from "./prepare";
+import type { PastTrip } from "./profile";
 import { settle, type Person, type Settled } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
@@ -266,6 +267,9 @@ const summary = (r: Pick<TripRow, "id" | "title" | "version" | "updated_at" | "i
 
 const saved = (row: { id: string; version: number; updated_at: string }): SavedVersion => ({ id: row.id, version: row.version, updatedAt: row.updated_at });
 
+// how many of the user's latest trips the traveler profile learns from
+const PROFILE_TRIPS = 20;
+
 export function createStore(db: SupabaseClient) {
     const trips = () => db.from("trips");
     const tokens = () => db.from("agent_tokens");
@@ -366,6 +370,28 @@ export function createStore(db: SupabaseClient) {
             const { data, error } = await trips().select("id, title, version, updated_at, intake").eq("user_id", userId).order("updated_at", { ascending: false }).limit(100);
             if (error) throw dbError(error);
             return (data as Pick<TripRow, "id" | "title" | "version" | "updated_at" | "intake">[]).map((r) => summary(r, "owner"));
+        },
+
+        // the user's own recent trips with their plans and what was spent on each by category, for the traveler
+        // profile (lib/profile.ts). only trips they own: a trip shared with them is someone else's choices.
+        // `except` leaves out the trip being planned
+        async profileTrips(userId: string, except?: string): Promise<PastTrip[]> {
+            let q = trips().select("id, title, intake, draft, registry").eq("user_id", userId).order("updated_at", { ascending: false }).limit(PROFILE_TRIPS);
+            if (except && UUID.test(except)) q = q.neq("id", except);
+            const { data, error } = await q;
+            if (error) throw dbError(error);
+            const rows = data as Pick<TripRow, "id" | "title" | "intake" | "draft" | "registry">[];
+            const spent = new Map<string, Partial<Record<Category, number>>>();
+            if (rows.length) {
+                const { data: ex, error: e2 } = await expenses().select("trip_id, category, amount").in("trip_id", rows.map((r) => r.id)).limit(5000);
+                if (e2) console.error("supabase expenses:", e2.code, e2.message);
+                for (const e of (ex ?? []) as { trip_id: string; category: Category; amount: number }[]) {
+                    const s = spent.get(e.trip_id) ?? {};
+                    s[e.category] = (s[e.category] ?? 0) + Number(e.amount);
+                    spent.set(e.trip_id, s);
+                }
+            }
+            return rows.map((r) => ({ id: r.id, title: r.title, intake: r.intake, draft: r.draft, registry: r.registry, spent: spent.get(r.id) }));
         },
 
         // trips other people shared with this user, newest first
