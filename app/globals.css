@@ -210,6 +210,11 @@ code {
     padding: 16px var(--gutter) 48px;
 }
 
+/* a trip's pages have no footer, so they end with more room under the last item (the plan tab fills the screen) */
+.page:has(.trip:not(.trip--plan)) {
+    padding-bottom: 96px;
+}
+
 /* pages other than the trip read at a book measure */
 .page > section:not(.trip) {
     max-width: 960px;

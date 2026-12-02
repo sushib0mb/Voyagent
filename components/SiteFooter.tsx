@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import Logo from "@/components/Logo";
 
 // the foot of each page: the name, the main pages, the project's source and the credits the map, transit and
-// photo services ask for. left off the plan tab, which fills the screen, and the invite page, which shows only the mark
+// photo services ask for. left off the trip's own pages and the invite page, which shows only the mark
 
 const COLUMNS = [
     {
@@ -37,7 +37,8 @@ const COLUMNS = [
 
 export default function SiteFooter() {
     const path = usePathname();
-    if (/^\/trips\/[^/]+$/.test(path) && path !== "/trips/new") return null;
+    // none inside a trip (plan, prepare, today, wrap up, money, people); the new-trip form keeps it
+    if (path.startsWith("/trips/") && path !== "/trips/new") return null;
     if (path.startsWith("/join")) return null;
     return (
         <footer className="site-footer">
