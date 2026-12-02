@@ -60,6 +60,9 @@ The planning pipeline, in order:
   stay as they happened (`DaySetting.done`), the rest of today is rebuilt from where the traveler is (`DaySetting.from`
   + `start`) with the free rebuild (`/api/revise`, no Claude), later days held in place; shown as a preview, saved only
   on "Keep". In development `#play` ("Play the trip") runs a day on a fast clock with a late train.
+- `lib/leaveNow.ts` (pure) + `components/LeaveNow.tsx`: leave-now reminders on Today: when a ride's warning starts,
+  "Leave now", and "late" (until the traveler says "On my way", or `LATE_FOR`), and a browser notification at leave-by
+  after an opt-in button (kept per browser), only while the page is open: no push server (see `FUTURE_PLANS.md`).
 - `components/FlightsCard.tsx`: add or change flights after planning (from Prepare, `#flights`); `/api/revise` with
   `airports: true` finds the airports again (`refreshAirports` in `lib/agent.ts`) before the free rebuild.
 - `lib/settle.ts`: each person's balance on a shared trip and the fewest payments that settle it, counting the

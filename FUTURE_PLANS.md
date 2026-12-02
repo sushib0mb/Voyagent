@@ -90,3 +90,40 @@ carries no reason.
 - Restaurants: picks without ratings are a weak signal; this connects to the parked restaurant-ratings idea.
 - How to show it worked: count removals and revisions per plan, before and after a profile exists, over the bench
   trips (`npm run bench`) and real use.
+
+## True push reminders (leave-now with the page closed)
+
+*Added 2026-12-02. **Status:** not built. The in-page reminders are (`lib/leaveNow.ts`, `components/LeaveNow.tsx`):
+a banner and a browser notification at each leave-by time, but only while the Today page is open.*
+
+### The idea
+
+A traveler puts the phone away. At 13:52 it buzzes: "Leave now for the Museum of Fine Arts: Green Line E toward Heath
+Street, 18 min". That needs the reminder to come from the server, not from a page that has to stay open.
+
+### What it would need
+
+- **A service worker** (`public/sw.js`, registered from the Today tab) with a `push` handler that shows the notification
+  and a `notificationclick` handler that opens `/trips/[id]/prepare`. On Android, Chrome can only show notifications
+  from a service worker anyway, so the in-page `new Notification` would move there too.
+- **Web Push keys (VAPID)**: a key pair in the server's settings (`.env.local.example`: a public key for the browser, a
+  private key only on the server), and the `web-push` package (or a few lines of signing) to send.
+- **Subscriptions stored per user and device**: a table `push_subscriptions` (user, endpoint, keys, created, last
+  used), through `lib/store.ts` with row-level security like the rest, removed when the push service answers 410 Gone
+  and when the traveler turns reminders off.
+- **Something that runs at the right minute**: a scheduled job (Supabase `pg_cron` calling an Edge Function, or a
+  Vercel cron every minute) that finds rides leaving in the next minute on trips under way and sends their pushes. It
+  needs each saved trip's legs with times and the trip's time zone (`evaluation.days`, `evaluation.timezone`), the same
+  `leaveAlert` rules on the server, and a record of what was sent so nothing goes out twice.
+- **Keeping up with changes**: a kept "Running late" re-plan or an edit changes the leave-by times; the job reads the
+  saved plan each minute, so it follows them, but "On my way" would have to be saved too (now it is only in the page).
+- **iPhone**: Web Push works only for a site added to the home screen (iOS 16.4 and later), so the app needs a web
+  manifest and a line telling iPhone travelers to add it first.
+
+### Open questions
+
+- Who gets the reminder on a shared trip: everyone on it, or only the people who turned it on (likely the latter).
+- Whether "late" should also be pushed, or only "Leave now" (a second buzz may be more annoying than useful).
+- Quiet hours and a per-trip off switch.
+- The dev clock: the server's pretend date exists (`requestToday`), but a pretend time of day does not; the job would
+  need its own way to be tried in development.
