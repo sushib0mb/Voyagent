@@ -12,8 +12,9 @@ async function main() {
     for (const f of [".env.local", ".env"]) if (fs.existsSync(f)) process.loadEnvFile(f);
     const { resetDemo } = await import("../lib/demoSeed");
     const today = process.env.DEMO_TODAY?.trim() || localToday();
-    await resetDemo(today, console.log);
-    console.log(`done, with today as ${today}`);
+    const t0 = Date.now();
+    await resetDemo(today, (line) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${line}`));
+    console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)}s, with today as ${today}`);
 }
 
 main().catch((e) => {

@@ -5,7 +5,7 @@ import { passwordSession } from "@/lib/supabase/server";
 // it, so the browser is signed in as the demo traveler. one reset at a time; no claude
 let running: Promise<unknown> | null = null;
 
-// a reset writes a few dozen rows: about half a minute
+// a reset writes a few dozen rows: about ten seconds
 export const maxDuration = 120;
 
 export async function POST(req: Request) {

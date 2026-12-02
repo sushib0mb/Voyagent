@@ -18,7 +18,8 @@ export interface SampleExpense {
     sharedWith: string[] | null;
 }
 
-export function sampleSpending(plan: { intake: Intake; draft: Draft; evaluation: Evaluation }, people: Person[], upTo?: string): SampleExpense[] {
+// lump: one line per kind of spending instead of one per stop and day, for a trip only seen as a total
+export function sampleSpending(plan: { intake: Intake; draft: Draft; evaluation: Evaluation }, people: Person[], upTo?: string, lump = false): SampleExpense[] {
     const { intake, draft, evaluation } = plan;
     const currency = intake.currency;
     const party = Math.max(1, intake.adults + intake.kids);
@@ -41,5 +42,12 @@ export function sampleSpending(plan: { intake: Intake; draft: Draft; evaluation:
     }
     const last = evaluation.days.filter((d) => !upTo || d.date <= upTo).at(-1);
     if (last) add(48, "shopping", "souvenirs", last.date);
-    return out;
+    if (!lump) return out;
+    const kinds = new Map<Category, SampleExpense>();
+    for (const e of out) {
+        const had = kinds.get(e.category);
+        if (had) had.amount = Math.round((had.amount + e.amount) * 100) / 100;
+        else kinds.set(e.category, { ...e, note: e.category === "lodging" ? e.note : null, placeId: null });
+    }
+    return [...kinds.values()];
 }

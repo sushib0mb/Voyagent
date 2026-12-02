@@ -61,9 +61,11 @@ export async function resetDemo(today: string, log: (line: string) => void = () 
         return { id: made.user.id, name: a.name, email: a.email };
     }
 
-    const me = await account(accounts.you);
-    const pal = await account(accounts.friend);
-    for (const u of [me, pal]) for (const t of await store.list(u.id)) if (t.role === "owner") await store.remove(u.id, t.id);
+    const [me, pal] = await Promise.all([account(accounts.you), account(accounts.friend)]);
+    log("accounts ready");
+    const owned = await Promise.all([me, pal].map(async (u) => (await store.list(u.id)).filter((t) => t.role === "owner").map((t) => ({ user: u.id, id: t.id }))));
+    await Promise.all(owned.flat().map((t) => store.remove(t.user, t.id)));
+    log("old trips deleted");
 
     // a fixture moved by some days, its checked plan moved with it
     async function save(owner: { id: string }, name: string, target: (start: string, nights: number) => number) {
@@ -87,40 +89,51 @@ export async function resetDemo(today: string, log: (line: string) => void = () 
         await store.acceptInvite(guest, inv.hash);
     }
 
-    async function spend(owner: typeof me, trip: Awaited<ReturnType<typeof save>>, upTo?: string, extra?: string) {
+    async function spend(owner: typeof me, trip: Awaited<ReturnType<typeof save>>, opts: { upTo?: string; extra?: string; lump?: boolean } = {}) {
         let folks = await store.listPeople(owner, trip.id);
-        if (extra && folks.length < 2) folks = [...folks, await store.addPerson(owner, trip.id, extra)];
-        const spent = await Promise.all(sampleSpending(trip.plan, folks, upTo).map((e) => store.createExpense(owner, trip.id, ExpenseInputSchema.parse(e))));
+        if (opts.extra && folks.length < 2) folks = [...folks, await store.addPerson(owner, trip.id, opts.extra)];
+        const spent = await Promise.all(sampleSpending(trip.plan, folks, opts.upTo, opts.lump).map((e) => store.createExpense(owner, trip.id, ExpenseInputSchema.parse(e))));
         return { folks, spent };
     }
 
-    // past: Bangkok, back about three weeks ago, everything paid back and confirmed
-    const past = await save(me, "bangkok", (start, nights) => weeks(between(start, shift(today, -18 - nights))));
-    await share(me, past.id, pal);
-    const { folks, spent } = await spend(me, past);
-    const currency = past.plan.intake.currency;
-    const who = (pid: string) => [me, pal].find((u) => u.id === folks.find((p) => p.id === pid)?.userId) ?? me;
-    for (const t of settle(folks, spent, currency).transfers) {
-        const paid = await store.recordPayment(who(t.from), past.id, { from: t.from, to: t.to, amount: t.amount, currency });
-        await store.confirmPayment(who(t.to), past.id, paid.id);
+    // the four trips are made side by side, each on its own
+
+    // past: Bangkok, back about three weeks ago, everything paid back and confirmed. its spending comes one line per
+    // kind (the stay, food, sights, rides), since it is only seen as settled
+    async function bangkok() {
+        const past = await save(me, "bangkok", (start, nights) => weeks(between(start, shift(today, -18 - nights))));
+        await share(me, past.id, pal);
+        const { folks, spent } = await spend(me, past, { lump: true });
+        const currency = past.plan.intake.currency;
+        const who = (pid: string) => [me, pal].find((u) => u.id === folks.find((p) => p.id === pid)?.userId) ?? me;
+        for (const t of settle(folks, spent, currency).transfers) {
+            const paid = await store.recordPayment(who(t.from), past.id, { from: t.from, to: t.to, amount: t.amount, currency });
+            await store.confirmPayment(who(t.to), past.id, paid.id);
+        }
     }
 
     // now: Boston, today its second day, in whole weeks when today can still fall inside the trip, spending so far
     // shared with Sam
-    const now = await save(me, "boston", (start, nights) => {
-        const move = between(start, shift(today, -1));
-        for (let j = 0; j > -(nights - 1); j--) if ((move + j) % 7 === 0) return move + j;
-        return move;
-    });
-    await spend(me, now, today, "Sam");
+    async function boston() {
+        const now = await save(me, "boston", (start, nights) => {
+            const move = between(start, shift(today, -1));
+            for (let j = 0; j > -(nights - 1); j--) if ((move + j) % 7 === 0) return move + j;
+            return move;
+        });
+        await spend(me, now, { upTo: today, extra: "Sam" });
+    }
 
     // ahead: Las Vegas and San Francisco in about five weeks
-    await save(me, "vegas-sf", (start) => weeks(between(start, shift(today, 35))));
+    const vegas = () => save(me, "vegas-sf", (start) => weeks(between(start, shift(today, 35))));
 
     // shared with you: your friend's Paris trip in about three weeks, the hotel deposit already paid
-    const theirs = await save(pal, "paris", (start) => weeks(between(start, shift(today, 21))));
-    await share(pal, theirs.id, me);
-    const people = await store.listPeople(pal, theirs.id);
-    const deposit = { amount: 380, currency: theirs.plan.intake.currency, category: "lodging", note: "hotel deposit", day: null, placeId: null, split: people.length, paidBy: people.find((p) => p.userId === pal.id)?.id ?? null, sharedWith: null };
-    await store.createExpense(pal, theirs.id, ExpenseInputSchema.parse(deposit));
+    async function paris() {
+        const theirs = await save(pal, "paris", (start) => weeks(between(start, shift(today, 21))));
+        await share(pal, theirs.id, me);
+        const people = await store.listPeople(pal, theirs.id);
+        const deposit = { amount: 380, currency: theirs.plan.intake.currency, category: "lodging", note: "hotel deposit", day: null, placeId: null, split: people.length, paidBy: people.find((p) => p.userId === pal.id)?.id ?? null, sharedWith: null };
+        await store.createExpense(pal, theirs.id, ExpenseInputSchema.parse(deposit));
+    }
+
+    await Promise.all([bangkok(), boston(), vegas(), paris()]);
 }
