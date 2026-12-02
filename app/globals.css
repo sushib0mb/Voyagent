@@ -4136,3 +4136,73 @@ button.link:not(:disabled):active,
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* ---- choose your base: hotel options on the Plan tab while no hotel is chosen ---------------------------- */
+
+.base-card {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--ink);
+    border-left-width: 4px;
+    background: var(--band);
+    scroll-margin-top: 8px;
+}
+
+.base-card-head h3 {
+    margin: 0 0 4px;
+    font-size: 17px;
+}
+
+.base-card-head p {
+    margin: 0 0 12px;
+}
+
+.base-list {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+}
+
+.base-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+}
+
+.base-list li:first-child {
+    border-top: 0;
+}
+
+.base-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.base-name {
+    margin: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.base-detail {
+    margin: 2px 0 0;
+    font-size: 14px;
+}
+
+.base-list .btn-primary {
+    flex: none;
+}
+
+.trip-marker--candidate {
+    background: var(--paper);
+    color: var(--ink);
+    border: 2px dashed var(--ink);
+    cursor: default;
+}
+
+.trip-marker--candidate.trip-marker--badge {
+    flex: none;
+    margin-top: 1px;
+}

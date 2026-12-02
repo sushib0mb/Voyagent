@@ -11,8 +11,12 @@ vi.mock("@/lib/geo", async (original) => {
     return {
         ...real,
         geocode: vi.fn(async (q: string) => all.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))),
-        // one restaurant right at the spot searched, open all day, new each time
-        searchPlaces: vi.fn(async (c: { lat: number; lon: number }) => [{ id: `rest${++searches}`, name: `Restaurant ${searches}`, kind: "amenity=restaurant", lat: c.lat, lon: c.lon, openingHours: "24/7", source: "overpass" }]),
+        // one restaurant right at the spot searched, open all day, new each time; for "hotel", three hotels around it
+        searchPlaces: vi.fn(async (c: { lat: number; lon: number }, keyword: string) =>
+            keyword === "hotel"
+                ? [1, 2, 3].map((k) => ({ id: `hotel${k}`, name: `Hotel ${k}`, kind: "tourism=hotel", lat: c.lat + k * 0.002, lon: c.lon, source: "nominatim" }))
+                : [{ id: `rest${++searches}`, name: `Restaurant ${searches}`, kind: "amenity=restaurant", lat: c.lat, lon: c.lon, openingHours: "24/7", source: "overpass" }],
+        ),
         findAirport: vi.fn(async () => undefined),
     };
 });
@@ -194,6 +198,39 @@ describe("mcp server", () => {
 
         expect((await call("remove_stop", { trip_id: id, day: other.date, index: 99 })).isError).toBe(true);
         expect((await call("add_stop", { trip_id: id, day: other.date, place_id: "nowhere", duration_min: 60, cost_per_person: 0 })).text).toContain("unknown place id");
+    });
+
+    it("suggests three hotels for a trip with none, and rebuilds the plan around the one chosen", async () => {
+        const { call } = await connect(USER, mem.store);
+        const id = await startTrip(call, { hotel: "", hotel_help: true });
+        expect((await call("get_trip", { trip_id: id })).text).toContain("wants help choosing");
+        expect((await call("hotel_options", { trip_id: id })).text).toContain("no saved plan yet");
+        // the agent picks a central base itself, as the planner does when no hotel is given
+        await call("find_place", { trip_id: id, query: HOTEL.name });
+        await chooseAll(call, id, (await call("schedule_trip", { trip_id: id, ...list })).text);
+        const final = await call("finalize_trip", { trip_id: id });
+        expect(final.text).toContain("call hotel_options");
+
+        const options = await call("hotel_options", { trip_id: id });
+        expect(options.isError).toBe(false);
+        expect(options.text).toContain("no hotel chosen yet");
+        expect(options.text).toMatch(/1\. hotel1 \| Hotel 1 \|/);
+        expect(options.text).toContain("booking.com");
+        expect(options.text).toContain("price not checked");
+        expect(options.text).toContain(`current base: ${HOTEL.name}`);
+
+        const before = mem.trips.get(id)!.version;
+        const chosen = await call("choose_hotel", { trip_id: id, place_id: "hotel1" });
+        expect(chosen.isError).toBe(false);
+        expect(chosen.text).toContain(`base: ${HOTEL.name} -> Hotel 1`);
+        expect(chosen.text).toContain(`saved as version ${before + 1}`);
+        const trip = mem.trips.get(id)!;
+        expect(trip.intake.hotel).toBe("Hotel 1");
+        expect(trip.draft.hotel_place_id).toBe("hotel1");
+        expect(trip.draft.state?.list.hotel_place_id).toBe("hotel1");
+        expect(trip.registry.hotel1).toBeDefined();
+        expect((await call("get_trip", { trip_id: id })).text).toContain("hotel: Hotel 1");
+        expect((await call("choose_hotel", { trip_id: id, place_id: "nowhere" })).text).toContain("unknown place id");
     });
 
     it("refuses to finalize before scheduling, and never shows another user's trips", async () => {

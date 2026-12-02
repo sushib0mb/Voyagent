@@ -6,15 +6,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Itinerary from "@/components/Itinerary";
 import TripMissing, { isMissing, MISSING } from "@/components/TripMissing";
-import { announceDates, useHeadActions } from "@/components/TripPageHead";
+import { announceDates, announceSaved, useHeadActions } from "@/components/TripPageHead";
 import BudgetEditor from "@/components/BudgetEditor";
 import ChangePlan from "@/components/ChangePlan";
+import ChooseBase from "@/components/ChooseBase";
 import type { Focus } from "@/components/TripMap";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { hotelChosen, withHotel, type HotelOptions } from "@/lib/hotels";
 import { plannedTotal, withBudget } from "@/lib/money";
 import { watchTrip } from "@/lib/supabase/browser";
-import type { Draft, TripState } from "@/lib/types";
+import type { Draft, Place, TripState } from "@/lib/types";
 
 // the map needs the browser
 const TripMap = dynamic(() => import("@/components/TripMap"), { ssr: false });
@@ -46,6 +48,8 @@ export default function TripView({ id, initial }: Props) {
     const [liveNote, setLiveNote] = useState<string | null>(null);
     // a trip shared with this user: shown, never changed
     const [viewer, setViewer] = useState(false);
+    // hotels the "Choose your base" card offers, shown on the map while it is open
+    const [hotels, setHotels] = useState<HotelOptions | null>(null);
 
     // the days and the map fill the rest of the screen: the days scroll, the map stays put
     const body = useRef<HTMLDivElement>(null);
@@ -121,7 +125,8 @@ export default function TripView({ id, initial }: Props) {
         setPlanState(next);
         setFocus(null);
         setDay((d) => (d !== null && d < next.evaluation.days.length ? d : null));
-        if (id) void saved.save(next);
+        // once saved, the head's next step is read again: a change here (a hotel chosen, a problem fixed) can settle it
+        if (id) void saved.save(next).then((r) => r && announceSaved(id));
     }
 
     function replan(current: Plan) {
@@ -171,6 +176,25 @@ export default function TripView({ id, initial }: Props) {
                 setPlan(p);
                 addLog(...adjustments);
             })
+            .catch(fail)
+            .finally(() => setBusy(false));
+    }
+
+    // the traveler picked a place to stay: the request names it and the days are arranged around it again, with
+    // real transit and no model, then saved like any other change (with the version check)
+    function chooseHotel(place: Place) {
+        if (!plan) return;
+        const next = withHotel(plan, place);
+        setBusy(true);
+        setLog([]);
+        addLog(`moving your base to ${place.name} and arranging the days around it`);
+        const done = next.state
+            ? revisePlan({ ...plan, intake: next.intake, registry: next.registry }, next.state).then(({ adjustments, ...p }) => {
+                  setPlan(p);
+                  addLog(...adjustments);
+              })
+            : checkPlan(next.intake, next.draft, next.registry).then(setPlan);
+        done.then(() => setHotels(null))
             .catch(fail)
             .finally(() => setBusy(false));
     }
@@ -249,6 +273,7 @@ export default function TripView({ id, initial }: Props) {
             ) : (
                 <div className="trip-body" ref={body}>
                     <div className="trip-main">
+                        {!viewer && !hotelChosen(plan.intake) && <ChooseBase plan={plan} busy={busy} onOptions={setHotels} onPick={chooseHotel} />}
                         <Itinerary
                             reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
                             evaluation={plan.evaluation}
@@ -267,7 +292,7 @@ export default function TripView({ id, initial }: Props) {
                         />
                     </div>
                     <aside className="trip-map" aria-label="map">
-                        <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
+                        <TripMap evaluation={plan.evaluation} registry={plan.registry} hotelId={plan.draft.hotel_place_id} candidates={hotels?.options} day={day} onDay={(d) => (setDay(d), setFocus(null))} focus={focus} onFocus={setFocus} />
                     </aside>
                 </div>
             )}

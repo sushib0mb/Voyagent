@@ -39,6 +39,10 @@ The planning pipeline, in order:
 - `components/SessionSwitch.tsx`: a sign-in arriving in the address is never used for another account without asking.
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
+- `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three
+  hotels near the plan's sights from the free map search, scored by average transit minutes to them (`transitDurations`);
+  picking one rebuilds the plan with `buildTrip` (no Claude). Card: `components/ChooseBase.tsx`; MCP: `hotel_options`, `choose_hotel`.
+- `lib/changes.ts`: what a rebuild moved (sights added, dropped, moved, restaurants swapped), for the MCP tools' replies.
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
 
 ## Pages (`app/`)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checklist, nextStep, tripPhase, type TripFacts } from "../lib/prepare";
+import { BASE_ANCHOR, checklist, nextStep, tripPhase, type TripFacts } from "../lib/prepare";
 
 // a three-day trip for two, Jan 15-17 2027, fully set up
 const facts = (over: Partial<TripFacts> = {}): TripFacts => ({
@@ -54,6 +54,15 @@ describe("checklist", () => {
         expect(items[0].title).toBe("Fix 2 problems in the plan");
     });
 
+    it("sends an open stay to the Plan tab's Choose your base card, and counts it done once a hotel is chosen", () => {
+        const open = checklist(facts({ hotel: "" })).find((i) => i.id === "stay")!;
+        expect(open).toMatchObject({ done: false, tab: "plan", anchor: BASE_ANCHOR });
+        // picking one of the suggested hotels writes its name into the request, which is what the store reads
+        const chosen = checklist(facts({ hotel: "Near Hotel" })).find((i) => i.id === "stay")!;
+        expect(chosen).toMatchObject({ done: true, detail: "Near Hotel" });
+        expect(chosen.anchor).toBeUndefined();
+    });
+
     it("asks for companions only when more than one travels", () => {
         expect(checklist(facts({ travelers: 1, people: 1 })).some((i) => i.id === "people")).toBe(false);
     });
@@ -65,7 +74,8 @@ describe("checklist", () => {
 
 describe("nextStep", () => {
     it("points at the first open item before the trip", () => {
-        expect(nextStep(facts({ hotel: "", budget: 0 }))).toEqual({ text: "Choose where to stay", tab: "plan" });
+        expect(nextStep(facts({ hotel: "", budget: 0 }))).toEqual({ text: "Choose where to stay", tab: "plan", anchor: BASE_ANCHOR });
+        expect(nextStep(facts({ budget: 0 }))).toEqual({ text: "Set a budget", tab: "money" });
     });
 
     it("counts down once everything is settled", () => {

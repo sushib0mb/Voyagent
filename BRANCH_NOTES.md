@@ -1,3 +1,25 @@
+# Hotel help and structured MCP (branch `claude/hotel-and-mcp-23a563`)
+
+Cut from `claude/trip-phases`. No database change (the new `hotelHelp` answer lives in the trip's `intake` JSON). Nothing here calls Claude.
+
+## 1. Hotel help
+
+| Area | Change | Where |
+|---|---|---|
+| Form | With the hotel left empty, the form asks "Want help choosing where to stay?" (yes by default). Stored as `intake.hotelHelp`. | `components/TripForm.tsx`, `lib/types.ts`, `lib/store.ts` |
+| Candidates | Hotels (and hostels, guest houses...) around the middle of the plan's sights from the free Nominatim search, a wider box if few; the 6 nearest are each timed to every sight with one batched Transitous one-to-many request (weekday 10:00, as the scheduler measures). Walkable sights use the walk time; sights transit cannot reach use the rough estimate and the average gets a `~`. Car trips use driving estimates. The best 3 are offered, and the planner's current base is scored too for comparison. | `lib/hotelSearch.ts`, `app/api/hotels` |
+| Card | "Choose your base" at the top of the Plan tab's days while no hotel is named (owner only). Loads by itself when the traveler said yes, or when opened from the checklist link; otherwise one button. Each option: name, area, average minutes, "Price not checked" and a Booking.com search link for the trip's dates and travelers. The three show on the map as dashed numbered rings. | `components/ChooseBase.tsx`, `components/TripMap.tsx`, `app/globals.css` |
+| Picking | "Stay here" names the hotel in the request, makes it every day's base and rebuilds with `buildTrip` through `/api/revise` (real transit, no Claude), then saves with the usual version check. A plan with no state just swaps its base and is checked again. | `lib/hotels.ts` (`withHotel`), `components/TripView.tsx` |
+| Checklist | "Choose where to stay" links to the card (`#choose-base`) from Prepare and the head's Next step, and is done once a hotel is named. The head re-reads its next step after a save on the Plan tab. | `lib/prepare.ts`, `components/Prepare.tsx`, `components/TripPageHead.tsx` |
+| MCP | `hotel_options` (three hotels with averages and booking links) and `choose_hotel` (rebuild and save, reports what moved). `create_trip` takes `hotel_help`; `finalize_trip` reminds the agent to offer hotels. | `lib/mcp/server.ts`, `lib/changes.ts` |
+| Dev | Each sample on `/dev` has a "without a hotel" button: the sample with its hotel as the planner's base and help asked for. | `components/DevTools.tsx` |
+
+**Checked:** tests (`tests/hotels.test.ts`, `tests/prepare.test.ts`, `tests/mcp.test.ts`), `tsc`, `eslint`. In the browser (dev server, guest): Boston "without a hotel": the card loaded by itself with The Whitney Hotel, Wyndham Boston Beacon Hill and J. Miller Flats (26-27 min average to 50 sights, against 31 min from the planner's Back Bay base) and their rings on the map; "Stay here" rebuilt the days around The Whitney Hotel, saved, and Prepare showed "Where you stay ✓".
+
+**Not checked:** the booking link's results on Booking.com itself; a car trip in the browser; `hotel_options` / `choose_hotel` from a real MCP client.
+
+---
+
 # Invite sign-in flow (branch `claude/join-flow`)
 
 Cut from `claude/profile`. No database change. **Supabase dashboard:** add `http://localhost:3000/join` to Authentication, URL Configuration, Redirect URLs (and `SITE/join` when deployed).

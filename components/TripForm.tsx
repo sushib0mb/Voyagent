@@ -115,6 +115,21 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                             <input className="input" value={intake.hotel} onChange={(e) => set("hotel", e.target.value)} placeholder="e.g. Shinjuku Station" />
                         </Field>
                     </div>
+                    {!intake.hotel.trim() && (
+                        <div className="form-row">
+                            <Field label="want help choosing where to stay?" hint="yes: the plan suggests three hotels near your sights, timed by transit" className="field--wide">
+                                <Segmented
+                                    name="hotelHelp"
+                                    value={intake.hotelHelp === false ? "no" : "yes"}
+                                    options={[
+                                        { value: "yes", label: "yes, show me options" },
+                                        { value: "no", label: "no thanks" },
+                                    ]}
+                                    onChange={(v) => set("hotelHelp", v === "yes")}
+                                />
+                            </Field>
+                        </div>
+                    )}
                 </div>
             </fieldset>
 

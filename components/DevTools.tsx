@@ -48,10 +48,14 @@ export default function DevTools() {
         else addLog("not saved; see the status above");
     }
 
-    const loadSample = (sample: Sample) =>
+    // `noHotel` loads it as if the traveler had left the hotel empty and asked for help choosing: the sample's
+    // hotel stays as the planner's base, and the Plan tab shows the "Choose your base" card
+    const loadSample = (sample: Sample, noHotel = false) =>
         act(async () => {
             // a sample whose dates have passed moves forward by whole weeks, so timetables and hours still apply
-            const { name, intake, draft, registry } = upcoming(sample, new Date().toISOString().slice(0, 10));
+            const moved = upcoming(sample, new Date().toISOString().slice(0, 10));
+            const { name, draft, registry } = moved;
+            const intake = noHotel ? { ...moved.intake, hotel: "", hotelHelp: true } : moved.intake;
             setUnsaved(null);
             setLog([`checking the ${name} sample plan, no claude call`]);
             // without saving, the check runs on the dev-only route, which needs no sign-in
@@ -107,6 +111,9 @@ export default function DevTools() {
                     <li key={s.name}>
                         <button type="button" disabled={busy} onClick={() => loadSample(s)}>
                             Load {s.intake.destination}
+                        </button>
+                        <button type="button" disabled={busy} onClick={() => loadSample(s, true)}>
+                            without a hotel
                         </button>
                         <span>
                             {s.intake.nights + 1} days, {s.intake.pace} pace: {s.intake.interests}

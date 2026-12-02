@@ -2,13 +2,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { placeLine, prepareRegistry } from "../agent";
 import { ApiError } from "../auth";
+import { planChanges } from "../changes";
 import { evaluatePlan } from "../checker";
 import { geocode, searchPlaces } from "../geo";
+import { hotelOptions } from "../hotelSearch";
+import { bookingLink, hotelChosen, hotelMinutes, withHotel } from "../hotels";
 import { checkLimiter } from "../limits";
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
 import type { Store, Trip, TripInput } from "../store";
 import { addDays, minToHhmm } from "../time";
-import type { Draft, DraftStop, Evaluation, Intake, Registry } from "../types";
+import { buildTrip } from "../trip";
+import type { Draft, DraftStop, Evaluation, Intake, Registry, TripState } from "../types";
 
 // Voyagent's MCP server: the user's own agent (Claude Desktop, Claude Code, Codex, ...) plans and edits the
 // user's trips with the same tools the built-in planner uses. the agent decides and pays for its own model;
@@ -67,6 +71,7 @@ function describeRequest(intake: Intake) {
         `budget ${intake.budget} ${intake.currency}, getting around by ${intake.getAround}, max walk ${intake.maxWalkMin} min, pace ${intake.pace}`,
     ];
     if (intake.hotel) lines.push(`hotel: ${intake.hotel}`);
+    else lines.push(`hotel: none chosen yet${intake.hotelHelp ? "; the traveler wants help choosing (hotel_options, then choose_hotel)" : ""}`);
     if (intake.arrivalAirport) lines.push(`arrives ${intake.arrivalAirport} ${intake.arrivalTime}`);
     if (intake.departureAirport) lines.push(`departs ${intake.departureAirport} ${intake.departureTime}`);
     if (intake.interests) lines.push(`interests: ${intake.interests}`);
@@ -177,6 +182,29 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         return `${what}; checked and saved as version ${saved.version}.\n\n${describePlan(draft, evaluation, registry)}\n\n${describeIssues(evaluation)}`;
     }
 
+    // the free rebuild, the same path as the website's edits (/api/revise): the days are arranged again from the
+    // edited state with real transit, open meals get a nearby restaurant, no model is called. saved over the
+    // version just loaded, so a change made elsewhere in the meantime gets a 409 instead of being overwritten
+    async function rebuild(trip: Trip, registry: Registry, state: TripState, signal: AbortSignal, what: string, intake: Intake = trip.intake) {
+        const built = await slow(() => buildTrip(intake, state, registry, { previous: trip.draft, fillMeals: true, signal }));
+        const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake, draft: built.draft, evaluation: built.evaluation, registry }));
+        return summary(trip, built.draft, built.evaluation, registry, saved.version, what, built.adjustments);
+    }
+
+    // what an agent reads after a change: what moved, what the app fixed by itself, the plan and the check's problems
+    function summary(trip: Trip, draft: Draft, evaluation: Evaluation, registry: Registry, version: number, what: string, adjustments: string[] = []) {
+        const moved = planChanges(trip.draft, draft, registry);
+        const errors = evaluation.issues.filter((i) => i.level === "error").length;
+        return [
+            `${what}; checked with real transit and saved as version ${version} (the traveler's open page updates by itself).`,
+            `changes:\n${moved.length ? moved.map((m) => `  ${m}`).join("\n") : "  no stop moved"}`,
+            ...(adjustments.length ? [`fixed by the app:\n${adjustments.map((a) => `  ${a}`).join("\n")}`] : []),
+            errors ? `the check still finds ${errors} error${errors === 1 ? "" : "s"}; see below` : "the check finds no errors",
+            describePlan(draft, evaluation, registry),
+            describeIssues(evaluation),
+        ].join("\n\n");
+    }
+
     // a stop of the saved plan, by day and index
     function stopAt(draft: Draft, day: string, index: number): DraftStop {
         const d = draft.days.find((x) => x.date === day);
@@ -229,6 +257,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 start_date: date,
                 nights: z.number().int().min(0).max(30),
                 hotel: z.string().max(300).optional().describe("hotel name or address; if none, pick a central base later"),
+                hotel_help: z.boolean().optional().describe("with no hotel: whether the traveler wants three hotels suggested once the plan is saved"),
                 arrival_airport: z.string().max(200).optional().describe("airport name or code"),
                 arrival_time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
                 departure_airport: z.string().max(200).optional(),
@@ -246,7 +275,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             },
         },
         run(async (a: {
-            destination: string; start_date: string; nights: number; hotel?: string; arrival_airport?: string; arrival_time?: string;
+            destination: string; start_date: string; nights: number; hotel?: string; hotel_help?: boolean; arrival_airport?: string; arrival_time?: string;
             departure_airport?: string; departure_time?: string; adults: number; kids: number; budget: number; currency: string;
             get_around: Intake["getAround"]; max_walk_min: number; car_daily_rate: number; pace: Intake["pace"]; interests: string; title?: string;
         }, signal) => {
@@ -259,6 +288,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 departureAirport: a.departure_airport ?? "",
                 departureTime: a.departure_airport ? (a.departure_time ?? "18:00") : "",
                 hotel: a.hotel ?? "",
+                ...(a.hotel?.trim() ? {} : { hotelHelp: a.hotel_help ?? false }),
                 adults: a.adults,
                 kids: a.kids,
                 budget: a.budget,
@@ -375,7 +405,8 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const latest = await store().get(userId, trip_id);
             const saved = await store().update(userId, trip_id, latest.version, asInput({ title: latest.title, intake: latest.intake, draft, evaluation: final.evaluation, registry }));
             await store().saveWork(userId, trip_id, null);
-            return `saved as version ${saved.version}; the traveler sees it on the website now.\n\n${out.text}\n\nstop indexes for editing:\n${describePlan(draft, final.evaluation, registry)}`;
+            const stay = !hotelChosen(latest.intake) && latest.intake.hotelHelp ? "\n\nthe traveler wants help choosing where to stay: call hotel_options, show them the three options, then choose_hotel with their pick." : "";
+            return `saved as version ${saved.version}; the traveler sees it on the website now.\n\n${out.text}\n\nstop indexes for editing:\n${describePlan(draft, final.evaluation, registry)}${stay}`;
         }),
     );
 
@@ -472,6 +503,59 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it with schedule_trip and finalize_trip");
             const evaluation = await slow(() => evaluatePlan(trip.intake, trip.draft, registry, { signal }));
             return `${describePlan(trip.draft, evaluation, registry)}\n\n${describeIssues(evaluation)}`;
+        }),
+    );
+
+    // ---- where to stay ----
+
+    server.registerTool(
+        "hotel_options",
+        {
+            title: "Suggest hotels",
+            description:
+                "Three hotels near the saved plan's sights, from the map data, each with its average transit minutes to the trip's sights (real Transitous timetables for a weekday morning), plus the current base for comparison. Prices are not in the map data: give the traveler the booking link and say the price is not checked. Then choose_hotel with the traveler's pick. Takes up to a minute.",
+            inputSchema: { trip_id: tripId },
+            annotations: { readOnlyHint: false, openWorldHint: true },
+        },
+        run(async ({ trip_id }: { trip_id: string }, signal) => {
+            const { trip, work, registry } = await load(trip_id);
+            if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, the hotels are measured against its sights");
+            const found = await slow(() => hotelOptions(trip.intake, trip.draft, registry, { signal }));
+            for (const o of found.options) registry[o.place.id] = o.place;
+            await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });
+            const unit = found.mode === "drive" ? "by car (estimate)" : "by transit";
+            const lines = [
+                hotelChosen(trip.intake) ? `the traveler already named a hotel: ${trip.intake.hotel}. choose_hotel replaces it.` : "no hotel chosen yet.",
+                found.base ? `current base: ${found.base.place.name}, ${hotelMinutes(found.base)} on average ${unit} to ${found.stops} sights` : "",
+                found.options.length
+                    ? "options (id | name | area | average to the sights | booking search, price not checked):"
+                    : "no hotels found in the map data near the sights; find one by name with find_place and pass its id to choose_hotel",
+                ...found.options.map((o, i) => `${i + 1}. ${o.place.id} | ${o.place.name} | ${o.place.area ?? ""} | ${hotelMinutes(o)} ${unit} | ${bookingLink(o.place, trip.intake)}`),
+                found.options.some((o) => o.estimated) ? "a ~ means part of the average is an estimate where transit had no answer." : "",
+            ];
+            return lines.filter(Boolean).join("\n");
+        }),
+    );
+
+    server.registerTool(
+        "choose_hotel",
+        {
+            title: "Choose where to stay",
+            description:
+                "Make a place the trip's hotel (an id from hotel_options, find_place or search_places). The days are arranged around it again with real transit (no AI) and saved. Returns what moved and any problems the check found.",
+            inputSchema: { trip_id: tripId, place_id: z.string().describe("the hotel's id") },
+        },
+        run(async ({ trip_id, place_id }: { trip_id: string; place_id: string }, signal) => {
+            const { trip, registry } = await load(trip_id);
+            if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, or give the hotel to start_trip");
+            const place = registry[place_id];
+            if (!place) throw new ApiError(400, `unknown place id ${place_id}; use an id from hotel_options or find_place`);
+            const next = withHotel({ intake: trip.intake, draft: trip.draft, registry }, place);
+            if (next.state) return rebuild(trip, next.registry, next.state, signal, `the trip now stays at ${place.name}`, next.intake);
+            // a plan an agent edited stop by stop has no state: keep its days, swap the base and check them again
+            const evaluation = await slow(() => evaluatePlan(next.intake, next.draft, next.registry, { signal }));
+            const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake: next.intake, draft: next.draft, evaluation, registry: next.registry }));
+            return summary(trip, next.draft, evaluation, next.registry, saved.version, `the trip now stays at ${place.name}`);
         }),
     );
 
