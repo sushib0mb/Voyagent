@@ -1,3 +1,21 @@
+# The budget is the whole trip (main)
+
+**Why.** A budget that left out food, the stay and flights did not match what a traveler means by "the budget".
+
+**What changed.** Every category counts: flights, lodging, transport, sights, food, shopping, other (`lib/money.ts`,
+no `outsideBudget` any more). The plan expects meals at the planner's prices, the stay at the traveler's nightly
+price (`Intake.lodgingNight`) or else the planner's estimate of a typical night (`local_costs.lodging_night`, a new
+required field of `schedule_trip`), and the flights at the traveler's figure (`Intake.flightsCost`, none until known).
+The checker, the scheduler's budget trim (which no longer strips sights when the stay and flights alone take the budget),
+`withBudget` and the over-budget note all count the same things (`fixedCosts`, `overBudgetText`). The stay and the
+flights are projected as one sum each, their plan or what was recorded, whichever is more, so a hotel paid up front
+is not counted twice. The form's Budget section and MCP `start_trip` say the budget is everything and ask the two
+prices (null for "not known yet"; the flights only when flying). Old trips: the stay shows as "planned once you record
+it". Migration 0007 now also allows the `flights` category.
+
+**Test.** `npm test` (312). `/trips/new`: the Budget section, then add an airport to see the flights' price. A
+saved trip's Money tab: Flights and Lodging rows, Food planned at the meals' prices.
+
 # Food is back, and "I paid" belongs to its stop (main)
 
 **Why.** "I paid" on a meal saved it as "other", which counted against a budget that says meals are outside it, and

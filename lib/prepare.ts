@@ -181,7 +181,7 @@ export function checklist(f: TripFacts): CheckItem[] {
         );
         items.push(
             f.budget > 0
-                ? { id: "budget", title: "Budget", detail: `${money(f.budget, f.currency)} for sights, tickets and getting around.`, done: true, tab: "money" }
+                ? { id: "budget", title: "Budget", detail: `${money(f.budget, f.currency)} for the whole trip: flights, the stay, food, sights and getting around.`, done: true, tab: "money" }
                 : { id: "budget", title: "Set a budget", detail: "Spending is then tracked against it during the trip.", done: false, tab: "money" },
         );
     }

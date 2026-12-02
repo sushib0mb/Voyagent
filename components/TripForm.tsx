@@ -35,7 +35,12 @@ const Q = {
     carDailyRate: question("carDailyRate"),
     interests: question("interests"),
     budget: question("budget"),
+    lodgingNight: question("lodgingNight"),
+    flightsCost: question("flightsCost"),
 };
+
+// a price that may not be known yet: an empty box is null
+const maybe = (s: string) => (s.trim() === "" ? null : Math.max(0, Number(s)));
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -214,6 +219,17 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                             <input className="input input--code" value={intake.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />
                         </div>
                     </Field>
+                    {/* the two big prices the plan cannot see; either may be left empty (null) until known */}
+                    <div className="form-row">
+                        <Field label={Q.lodgingNight.label} hint={Q.lodgingNight.hint}>
+                            <input className="input input--short" type="number" min={0} step={10} value={intake.lodgingNight ?? ""} placeholder="estimate it" onChange={(e) => set("lodgingNight", maybe(e.target.value))} aria-label="the stay, per night" />
+                        </Field>
+                        {(intake.arrivalAirport.trim() || intake.departureAirport.trim()) && (
+                            <Field label={Q.flightsCost.label} hint={Q.flightsCost.hint}>
+                                <input className="input input--short" type="number" min={0} step={10} value={intake.flightsCost ?? ""} placeholder="not booked" onChange={(e) => set("flightsCost", maybe(e.target.value))} aria-label="flights, there and back" />
+                            </Field>
+                        )}
+                    </div>
                 </div>
             </fieldset>
 

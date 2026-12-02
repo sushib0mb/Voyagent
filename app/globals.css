@@ -13,13 +13,14 @@
     --mark: #ffe58a;
     --font: var(--font-archivo), system-ui, sans-serif;
     --gutter: 28px;
-    /* categories in charts, a fixed order (the day colors): transport, sights, lodging, shopping, other; food is 6 */
+    /* categories in charts, a fixed order (the day colors): transport, sights, lodging, shopping, other; food is 6, flights 7 */
     --cat-1: #0072b2;
     --cat-2: #d55e00;
     --cat-3: #009e73;
     --cat-4: #cc79a7;
     --cat-5: #b8860b;
     --cat-6: #e69f00;
+    --cat-7: #56b4e9;
     /* one easing for everything that moves: quick out, soft landing */
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -2,6 +2,7 @@ import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { fitOpen, hoursState } from "./hours";
 import { transitDurations, walkMatrix } from "./routing";
 import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
+import { fixedCosts } from "./money";
 import { addDays, hhmmToMin, minToHhmm, timetableDate } from "./time";
 import type { DaySetting, Draft, DraftDay, DraftStop, Intake, Meal, MealPick, Place, Registry, Shortlist, ShortlistItem, StartKind, TimeOfDay } from "./types";
 
@@ -989,20 +990,27 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
     });
     fr.forEach((f, d) => (plans[d] = realize(f, orders[d], ctx, d, dayMeals[d])));
 
-    // estimated cost against the budget: places (meals are outside it), fares for every move that is not a walk, the car
-    // the airport transfers count too, the checker bills both
+    // estimated cost against the budget, the whole trip (lib/money.ts): places and meals, fares for every move that is
+    // not a walk, the car, the nights and the flights. the airport transfers count too, the checker bills both
     const travelers = intake.adults + intake.kids;
     const fare = list.local_costs.transit_fare * travelers;
     const airportRides = (registry.ARR && intake.arrivalTime && !ctx.walkable(registry.ARR, hotel) ? 1 : 0) + (registry.DEP && intake.departureTime ? 1 : 0);
+    const fixed = fixedCosts(intake, list.local_costs);
+    const stayAndFlights = fixed.lodging + fixed.flights;
     const estimateCost = () =>
-        plans.reduce((a, p) => a + p.slots.reduce((b, s) => b + (s.item.meal ? 0 : s.item.cost_per_person * travelers), 0) + p.rides * fare, 0) +
-        (intake.getAround === "car" ? intake.carDailyRate * (intake.nights + 1) : airportRides * fare);
-    while (estimateCost() > intake.budget * BUDGET_SHARE) {
+        plans.reduce((a, p) => a + p.slots.reduce((b, s) => b + s.item.cost_per_person * travelers, 0) + p.rides * fare, 0) +
+        (intake.getAround === "car" ? intake.carDailyRate * (intake.nights + 1) : airportRides * fare) +
+        stayAndFlights;
+    // when the stay and the flights alone take the budget, leaving out sights cannot fix it: say so and keep them
+    if (intake.budget > 0 && stayAndFlights >= intake.budget * BUDGET_SHARE) {
+        problems.push(`the stay and flights alone come to about ${Math.round(stayAndFlights)} ${intake.currency} of the ${intake.budget} ${intake.currency} budget; the budget may be too low`);
+    }
+    while (stayAndFlights < intake.budget * BUDGET_SHARE && estimateCost() > intake.budget * BUDGET_SHARE) {
         const costly = orders
             .flatMap((o, d) => o.filter((a) => a.priority === "nice" && a.cost_per_person > 0).map((a) => ({ a, d })))
             .sort((x, y) => y.a.cost_per_person - x.a.cost_per_person)[0];
         if (!costly) {
-            problems.push(`estimated ${Math.round(estimateCost())} ${intake.currency} is near or over the ${intake.budget} ${intake.currency} budget (meals not included); mark costly sights nice`);
+            problems.push(`estimated ${Math.round(estimateCost())} ${intake.currency} is near or over the ${intake.budget} ${intake.currency} budget (the whole trip); mark costly sights nice`);
             break;
         }
         orders[costly.d] = orders[costly.d].filter((a) => a !== costly.a);

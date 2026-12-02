@@ -128,12 +128,33 @@ const TABLE: Table = {
     budget: {
         field: "budget",
         label: "for the whole trip",
-        ask: "What is the budget for the whole trip?",
-        hint: "sights, tickets and local transport. Meals, the hotel and flights are not included",
+        ask: "What is the budget for the whole trip, for everyone?",
+        hint: "everything: flights, the stay, food, sights, getting around and shopping",
         kind: "number",
         min: 0,
     },
     currency: { field: "currency", label: "currency", ask: "In which currency?", hint: "3 letters, e.g. USD", kind: "currency", suggest: "USD" },
+    lodgingNight: {
+        field: "lodging_per_night",
+        label: "the stay, per night",
+        ask: "What does the stay cost per night, for everyone?",
+        hint: "in the trip's currency; leave empty if you do not know yet and Voyagent estimates a typical hotel night",
+        kind: "number",
+        min: 0,
+        blank: "not known yet: Voyagent estimates a typical hotel night",
+    },
+    flightsCost: {
+        field: "flights_cost",
+        label: "flights, there and back",
+        ask: "What do the flights cost, there and back, for everyone?",
+        hint: "in the trip's currency; leave empty if not booked yet and record them on Money once you have",
+        kind: "number",
+        min: 0,
+        blank: "not booked yet: counted once recorded on Money",
+        when: (a) => flying(a, "arrivalAirport") || flying(a, "departureAirport"),
+        after: "departureAirport",
+        otherwise: null,
+    },
     getAround: { field: "get_around", label: "getting around", ask: "How do you want to get around?", kind: "choice", choices: GET_AROUND_CHOICES, suggest: "mix" },
     maxWalkMin: { field: "max_walk_min", label: "longest walk", ask: "What is the longest walk between stops, in minutes?", hint: "minutes between stops", kind: "count", min: 5, max: 60, suggest: 15 },
     carDailyRate: {
@@ -175,6 +196,8 @@ const ORDER: (keyof Intake)[] = [
     "kids",
     "budget",
     "currency",
+    "lodgingNight",
+    "flightsCost",
     "getAround",
     "maxWalkMin",
     "carDailyRate",
@@ -221,7 +244,8 @@ function schemaOf(q: Question): z.ZodType {
         case "count":
             return z.number().int().min(q.min ?? 0).max(q.max ?? 1000);
         case "number":
-            return z.number().min(q.min ?? 0);
+            // a number that may be unknown (the stay's price, the flights) takes null for "not known yet"
+            return q.blank ? z.number().min(q.min ?? 0).nullable() : z.number().min(q.min ?? 0);
         case "currency":
             return z.string().regex(/^[A-Za-z]{3}$/, "a 3-letter currency code");
         case "choice":
@@ -231,7 +255,9 @@ function schemaOf(q: Question): z.ZodType {
     }
 }
 
-const describe = (q: Question) => [q.ask, q.hint, q.blank && `"" means ${q.blank}`].filter(Boolean).join(" ");
+// what a blank answer is sent as: "" for text, null for a number
+const blankAs = (q: Question) => (q.kind === "number" ? "null" : '""');
+const describe = (q: Question) => [q.ask, q.hint, q.blank && `${blankAs(q)} means ${q.blank}`].filter(Boolean).join(" ");
 
 // start_trip's arguments: every question by its field name, all optional
 export const answerShape = Object.fromEntries(QUESTIONS.map((q) => [q.field, schemaOf(q).optional().describe(describe(q))])) as Record<string, z.ZodOptional<z.ZodType>>;
@@ -247,7 +273,7 @@ export function fromFields(args: Record<string, unknown>): Partial<Intake> {
 export function questionLine(q: Question) {
     const choices = q.choices ? ` choices: ${q.choices.map((c) => `${q.kind === "yesno" ? c.value === "yes" : c.value} (${c.label}${c.hint ? `: ${c.hint}` : ""})`).join(", ")}.` : "";
     const suggest = q.suggest !== undefined ? ` suggested: ${JSON.stringify(q.suggest)}.` : "";
-    const blank = q.blank ? ` "" (empty) means ${q.blank}.` : "";
+    const blank = q.blank ? ` ${q.kind === "number" ? "null" : '"" (empty)'} means ${q.blank}.` : "";
     const hint = q.hint && !q.choices ? ` (${q.hint})` : "";
     return `- ${q.field}: ${q.ask}${hint}${choices}${suggest}${blank}`;
 }
@@ -308,7 +334,7 @@ export function fromForm(content: Record<string, unknown>, shown: ElicitSchema):
     const answers = fromFields(content);
     for (const q of QUESTIONS) {
         if (!shown.properties[q.field] || answers[q.key] !== undefined) continue;
-        if (q.blank) (answers as Record<string, unknown>)[q.key] = "";
+        if (q.blank) (answers as Record<string, unknown>)[q.key] = q.kind === "number" ? null : "";
     }
     return answers;
 }

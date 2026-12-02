@@ -46,6 +46,8 @@ export const ShortlistSchema = z.object({
         taxi_per_km: z.number().min(0),
         fuel_per_km: z.number().min(0),
         parking_per_stop: z.number().min(0),
+        // a typical mid-range hotel night for the whole party, counted when the traveler gave no nightly price
+        lodging_night: z.number().min(0).optional(),
     }),
     items: z.array(ItemSchema).min(1),
     together: z.array(z.array(z.string()).min(2)).optional(),
@@ -189,7 +191,7 @@ export function describeFinal(v: Built, registry: Registry) {
         lines.push(`${d.date}: ${stops || "no stops"}${last ? `; ends ${minToHhmm(last.arriveMin)} at ${registry[last.toId]?.name ?? last.toId}` : ""}`);
     }
     const t = v.evaluation.totals;
-    lines.push(`total ${Math.round(t.total)} of budget ${t.budget}`);
+    lines.push(`total ${Math.round(t.total)} of budget ${t.budget} (the whole trip: flights ${Math.round(t.flights ?? 0)}, the stay ${Math.round(t.lodging ?? 0)}, meals ${Math.round(t.food ?? 0)})`);
     return lines.join("\n");
 }
 

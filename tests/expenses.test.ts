@@ -82,7 +82,7 @@ describe("expense input", () => {
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "dollars", category: "food" })).toThrow();
         expect(() => ExpenseInputSchema.parse({ amount: -1, currency: "USD", category: "food" })).toThrow();
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "gifts" })).toThrow();
-        // food is a category again (migration 0007), kept outside the budget
+        // food is a category again (migration 0007)
         expect(ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "food" }).category).toBe("food");
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "other", split: 0 })).toThrow();
     });

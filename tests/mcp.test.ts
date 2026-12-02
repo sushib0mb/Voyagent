@@ -184,6 +184,7 @@ const tripRequest = {
     kids: 0,
     budget: 1000,
     currency: "USD",
+    lodging_per_night: null,
     get_around: "transit",
     max_walk_min: 15,
     pace: "normal",
@@ -492,7 +493,9 @@ describe("mcp server", () => {
         const r = await call("start_trip", { destination: "Boston", budget: 500 });
         expect(r.isError).toBe(false);
         expect(r.text).toContain("not started yet");
-        for (const field of ["start_date", "nights", "arrival_airport", "departure_airport", "hotel", "adults", "kids", "currency", "get_around", "max_walk_min", "pace", "interests"]) expect(r.text).toContain(`- ${field}:`);
+        for (const field of ["start_date", "nights", "arrival_airport", "departure_airport", "hotel", "adults", "kids", "currency", "lodging_per_night", "get_around", "max_walk_min", "pace", "interests"]) expect(r.text).toContain(`- ${field}:`);
+        // an unknown price is sent as null, and then estimated
+        expect(r.text).toMatch(/lodging_per_night: .*null means not known yet: Voyagent estimates/);
         expect(r.text).not.toContain("- destination:");
         expect(r.text).not.toContain("- budget:");
         // choices and suggestions come along, for the agent to offer
@@ -502,14 +505,14 @@ describe("mcp server", () => {
 
         // answers open the questions that depend on them
         const more = await call("start_trip", { ...tripRequest, arrival_airport: "BOS", hotel: "", get_around: "car" });
-        expect(more.text).toContain("not started yet: 3 questions");
-        for (const field of ["arrival_time", "hotel_help", "car_daily_rate"]) expect(more.text).toContain(`- ${field}:`);
+        expect(more.text).toContain("not started yet: 4 questions");
+        for (const field of ["arrival_time", "flights_cost", "hotel_help", "car_daily_rate"]) expect(more.text).toContain(`- ${field}:`);
         expect(more.text).not.toContain("- departure_time:");
 
-        const done = await call("start_trip", { ...tripRequest, arrival_airport: "BOS", arrival_time: "09:30", hotel: "", hotel_help: false, get_around: "car", car_daily_rate: 55 });
+        const done = await call("start_trip", { ...tripRequest, arrival_airport: "BOS", arrival_time: "09:30", hotel: "", hotel_help: false, get_around: "car", car_daily_rate: 55, flights_cost: 640 });
         expect(done.text).toContain("created trip");
         const trip = [...mem.trips.values()][0];
-        expect(trip.intake).toMatchObject({ arrivalAirport: "BOS", arrivalTime: "09:30", departureTime: "", hotel: "", hotelHelp: false, getAround: "car", carDailyRate: 55 });
+        expect(trip.intake).toMatchObject({ arrivalAirport: "BOS", arrivalTime: "09:30", departureTime: "", hotel: "", hotelHelp: false, getAround: "car", carDailyRate: 55, lodgingNight: null, flightsCost: 640 });
     });
 
     it("asks the user through elicitation when the client supports it", async () => {

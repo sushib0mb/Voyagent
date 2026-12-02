@@ -36,7 +36,7 @@ To change a saved trip: get_trip, then remove_stop, move_to_day, add_stop, set_d
 To track spending: list_expenses, add_expense, edit_expense, delete_expense, the same as the website's Money tab. To settle up between people: settle_up (who owes whom and the fewest payments), record_payment when someone has paid someone back (it only records it; no money moves), confirm_payment for the person who received it, undo_payment for a mistake. Anyone the trip is shared with can use them. Use place ids from the tools' results only; never invent places. The prompt "plan_trip" has the full workflow.`;
 
 const WORKFLOW = `How to plan with Voyagent's tools:
-1. start_trip with every answer the traveler already gave. Voyagent needs the same answers as its website form: destination, first day and nights, flights (airports and times, or none), the hotel or whether they want help choosing one, adults and kids, budget and currency, how they get around and the longest walk (and the car's daily rate with a car), the pace and their interests. Missing answers are asked by a form when your client supports it; otherwise start_trip lists the questions with their choices and suggestions: ask the traveler all of them in one message, then call start_trip again with everything. Never fill in an answer the traveler did not give; a suggestion is only a suggestion. Once started it returns the trip id and the known places (hotel, airports).
+1. start_trip with every answer the traveler already gave. Voyagent needs the same answers as its website form: destination, first day and nights, flights (airports and times, or none), the hotel or whether they want help choosing one, adults and kids, the budget for the whole trip (flights, the stay, food, sights and getting around: say so when you ask) and currency, what the stay costs a night and what the flights cost (null for either when not known yet), how they get around and the longest walk (and the car's daily rate with a car), the pace and their interests. Missing answers are asked by a form when your client supports it; otherwise start_trip lists the questions with their choices and suggestions: ask the traveler all of them in one message, then call start_trip again with everything. Never fill in an answer the traveler did not give; a suggestion is only a suggestion. Once started it returns the trip id and the known places (hotel, airports).
 2. Find every sight yourself: start from the destination's essentials you know (its most famous museums, landmarks, parks, markets and neighbourhoods) plus the traveler's interests, and look each up with find_place; use search_places for a type of place near a known one. Every place must come from these results; refer to it by its id.
 3. schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. Voyagent groups nearby places into days, orders them, fits opening hours and the pace, and reports the days, what it dropped, problems, free time and the meal slots with nearby open restaurants. It then checks the days against real transit timetables (this can take a minute or two), re-arranges them once with real travel times if something fails, and lists what the real check still found. Improve the shortlist from the report and schedule again if needed.
 4. choose_meals for every meal slot, all in one call where you can. If you can search the web, look for well-reviewed places near the slots; a place you find by name must be looked up with find_place first. Picks too far from the slot or closed then are rejected; pick again for those.
@@ -77,11 +77,16 @@ function emptyPlan(intake: Intake): { draft: Draft; evaluation: Evaluation } {
 
 // ---- text for the agent -----------------------------------------------------------------------------------
 
+// the stay's and the flights' prices, as the traveler gave them
+const stayLine = (intake: Intake) =>
+    `; stay ${typeof intake.lodgingNight === "number" ? `${intake.lodgingNight} ${intake.currency} a night` : "price not known (a typical night is estimated)"}` +
+    (intake.arrivalAirport || intake.departureAirport ? `; flights ${typeof intake.flightsCost === "number" ? `${intake.flightsCost} ${intake.currency}` : "not known yet"}` : "");
+
 function describeRequest(intake: Intake) {
     const travelers = `${intake.adults} adult${intake.adults === 1 ? "" : "s"}${intake.kids ? `, ${intake.kids} kid${intake.kids === 1 ? "" : "s"}` : ""}`;
     const lines = [
         `${intake.destination}, ${intake.startDate} to ${addDays(intake.startDate, intake.nights)} (${intake.nights} nights), ${travelers}`,
-        `budget ${intake.budget} ${intake.currency}, getting around by ${intake.getAround}, max walk ${intake.maxWalkMin} min, pace ${intake.pace}`,
+        `budget ${intake.budget} ${intake.currency} for the whole trip (flights, the stay, food, sights, getting around)${stayLine(intake)}, getting around by ${intake.getAround}, max walk ${intake.maxWalkMin} min, pace ${intake.pace}`,
     ];
     if (intake.hotel) lines.push(`hotel: ${intake.hotel}`);
     else lines.push(`hotel: none chosen yet${intake.hotelHelp ? "; the traveler wants help choosing (hotel_options, then choose_hotel)" : ""}`);
@@ -117,7 +122,7 @@ function describePlan(draft: Draft, ev: Evaluation, registry: Registry) {
         });
     }
     const t = ev.totals;
-    lines.push(`total ${Math.round(t.total)} of budget ${t.budget} (activities ${Math.round(t.activities)}, transport ${Math.round(t.transport)}, car ${Math.round(t.car)})`);
+    lines.push(`total ${Math.round(t.total)} of budget ${t.budget} (flights ${Math.round(t.flights ?? 0)}, the stay ${Math.round(t.lodging ?? 0)}${t.lodgingEstimated ? " estimated" : ""}, meals ${Math.round(t.food ?? 0)}, sights ${Math.round(t.activities)}, transport ${Math.round(t.transport)}, car ${Math.round(t.car)})`);
     return lines.join("\n");
 }
 
@@ -610,7 +615,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         {
             title: "What to leave out for the budget",
             description:
-                "Whether the trip is heading over its budget (what was spent so far plus the plan for the rest; the budget covers sights, tickets and local transport, not meals, hotel or flights), and if so, the paid sights still ahead that could be left out: optional ones suggested costliest first, must-sees listed for the traveler to decide. Changes nothing; fit_budget applies a choice.",
+                "Whether the trip is heading over its budget (what was spent so far plus the plan for the rest; the budget is the whole trip: flights, the stay, food, sights and getting around), and if so, the paid sights still ahead that could be left out: optional ones suggested costliest first, must-sees listed for the traveler to decide. Changes nothing; fit_budget applies a choice.",
             inputSchema: { trip_id: tripId },
             annotations: { readOnlyHint: true },
         },
@@ -746,7 +751,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
     const expenseFields = {
         amount: z.number().min(0).max(1_000_000_000).describe("what was paid, in the currency"),
         currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe("3-letter code; default the trip's currency"),
-        category: z.enum(CATEGORIES).describe("food (meals) and lodging are shown but not held against the budget"),
+        category: z.enum(CATEGORIES).describe("every category counts toward the trip's budget"),
         note: z.string().max(500).optional().describe("what it was for, e.g. museum tickets"),
         day: date.optional().describe("the trip day it belongs to, YYYY-MM-DD"),
         paid_by: personId.optional().describe("who paid it; default the user, else the first person on the trip"),

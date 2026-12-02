@@ -1,5 +1,6 @@
 import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { hoursState } from "./hours";
+import { fixedCosts, overBudgetText } from "./money";
 import { osrmRoute, transitRoute } from "./routing";
 import {
     AIRPORT_BEFORE_DEP_MIN,
@@ -373,13 +374,15 @@ export async function evaluatePlan(intake: Intake, draft: Draft, registry: Regis
         });
     }
 
-    // meals are outside the budget: their prices are only the planner's guesses (see lib/money.ts)
+    // the budget is the whole trip (lib/money.ts): sights and meals at the planner's prices, the rides, the car, the
+    // nights and the flights
     const activities = days.reduce((a, d) => a + d.stops.reduce((b, s) => b + (s.meal ? 0 : s.cost), 0), 0);
+    const food = days.reduce((a, d) => a + d.stops.reduce((b, s) => b + (s.meal ? s.cost : 0), 0), 0);
     const transport = days.reduce((a, d) => a + d.legs.reduce((b, l) => b + l.cost, 0), 0);
     const car = intake.getAround === "car" ? intake.carDailyRate * (intake.nights + 1) : 0;
-    const total = activities + transport + car;
-    if (total > budget) {
-        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (meals, lodging and flights not included)` });
-    }
-    return { days, issues, totals: { activities, transport, car, total, budget }, timezone: ctx.tz, transitCalls: ctx.transitCalls };
+    const fixed = fixedCosts(intake, draft.local_costs);
+    const total = activities + food + transport + car + fixed.lodging + fixed.flights;
+    if (total > budget) issues.push({ level: "error", code: "over_budget", message: overBudgetText(total, intake, fixed.lodgingEstimated) });
+    const totals = { activities, transport, car, food, lodging: fixed.lodging, lodgingNight: fixed.lodgingNight, lodgingEstimated: fixed.lodgingEstimated, flights: fixed.flights, total, budget };
+    return { days, issues, totals, timezone: ctx.tz, transitCalls: ctx.transitCalls };
 }

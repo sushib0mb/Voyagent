@@ -15,6 +15,8 @@ export const intake = (over: Partial<Intake> = {}): Intake => ({
     kids: 0,
     budget: 1000,
     currency: "USD",
+    // the stay's price not known yet (the planner's estimate counts); no flights
+    lodgingNight: null,
     getAround: "transit",
     maxWalkMin: 15,
     carDailyRate: 60,

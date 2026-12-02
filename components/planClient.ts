@@ -23,8 +23,11 @@ export const DEFAULT_INTAKE: Intake = {
     hotelHelp: true,
     adults: 2,
     kids: 0,
-    budget: 600,
+    budget: 1500,
     currency: "USD",
+    // not known yet: the planner estimates a night; flights count once recorded
+    lodgingNight: null,
+    flightsCost: null,
     getAround: "mix",
     maxWalkMin: 15,
     carDailyRate: 60,

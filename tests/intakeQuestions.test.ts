@@ -25,9 +25,13 @@ describe("the trip questions", () => {
         expect(missingQuestions({ destination: "Boston" }).map((q) => q.field)).not.toContain("arrival_time");
         // an answer opens the question that depends on it
         const open = (over: Partial<Intake>) => missingQuestions(answered(over)).map((q) => q.field);
-        expect(open({ arrivalAirport: "BOS", arrivalTime: undefined })).toEqual(["arrival_time"]);
+        expect(open({ arrivalAirport: "BOS", arrivalTime: undefined })).toEqual(["arrival_time", "flights_cost"]);
         expect(open({ hotel: "", hotelHelp: undefined })).toEqual(["hotel_help"]);
         expect(open({ getAround: "car", carDailyRate: undefined })).toEqual(["car_daily_rate"]);
+        // flying in or out opens the flights' price; the stay's price is always asked, null when not known
+        expect(open({ arrivalAirport: "BOS", arrivalTime: "09:00" })).toEqual(["flights_cost"]);
+        expect(open({ lodgingNight: undefined })).toEqual(["lodging_per_night"]);
+        expect(open({ lodgingNight: null })).toEqual([]);
         // a blank is an answer: no flight, no hotel yet
         expect(open({ arrivalAirport: "" })).toEqual([]);
     });
@@ -47,6 +51,10 @@ describe("the trip questions", () => {
         expect(answerShape.nights.safeParse(2.5).success).toBe(false);
         expect(answerShape.currency.safeParse("usd").success).toBe(true);
         expect(answerShape.hotel_help.safeParse(true).success).toBe(true);
+        // a price may be unknown (null), a budget may not
+        expect(answerShape.lodging_per_night.safeParse(null).success).toBe(true);
+        expect(answerShape.budget.safeParse(null).success).toBe(false);
+        expect(answerShape.budget.description).toContain("flights, the stay, food");
     });
 
     it("builds an elicitation form for the open questions", () => {
@@ -65,6 +73,7 @@ describe("the trip questions", () => {
         expect(form.required).toContain("budget");
         expect(form.required).not.toContain("hotel");
         // a blank-able question left empty counts as blank
-        expect(fromForm({ budget: 100 }, form)).toMatchObject({ budget: 100, hotel: "", arrivalAirport: "", interests: "" });
+        expect(fromForm({ budget: 100 }, form)).toMatchObject({ budget: 100, hotel: "", arrivalAirport: "", interests: "", lodgingNight: null, flightsCost: null });
+        expect(form.required).not.toContain("lodging_per_night");
     });
 });

@@ -15,8 +15,14 @@ export interface Intake {
     hotelHelp?: boolean;
     adults: number;
     kids: number;
+    // everything the trip costs: flights, the stay, food, sights, getting around and shopping
     budget: number;
     currency: string;
+    // what the stay costs a night for everyone, in the trip's currency. null when not known yet: the planner's
+    // estimate of a typical night (local_costs.lodging_night) counts instead. missing on trips from before it was asked
+    lodgingNight?: number | null;
+    // what the flights cost for everyone, there and back. null when not known yet: counted once recorded on Money
+    flightsCost?: number | null;
     getAround: GetAround;
     maxWalkMin: number;
     carDailyRate: number;
@@ -50,6 +56,9 @@ export interface LocalCosts {
     taxi_per_km: number;
     fuel_per_km: number;
     parking_per_stop: number;
+    // the planner's estimate of a typical mid-range hotel night for the whole party, used when the traveler gave
+    // no nightly price. missing on plans from before the stay counted toward the budget
+    lodging_night?: number;
 }
 
 export type Meal = "lunch" | "dinner";
@@ -269,7 +278,10 @@ export interface Issue {
 export interface Evaluation {
     days: TimedDay[];
     issues: Issue[];
-    totals: { activities: number; transport: number; car: number; total: number; budget: number };
+    // activities are the sights, food the meals at the planner's guessed prices, lodging the nights at lodgingNight
+    // (the traveler's price, else the planner's estimate), flights the traveler's figure. food, lodging and flights
+    // are missing on plans checked before they counted toward the budget
+    totals: { activities: number; transport: number; car: number; food?: number; lodging?: number; lodgingNight?: number; lodgingEstimated?: boolean; flights?: number; total: number; budget: number };
     timezone: string;
     transitCalls: number;
 }

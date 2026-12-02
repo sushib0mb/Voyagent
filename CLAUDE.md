@@ -34,8 +34,11 @@ The planning pipeline, in order:
 - `lib/apiKey.ts`: whose Anthropic key a run uses (the user's own, or the server's unless `REQUIRE_USER_KEY`).
 - `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, password and Google sign-in, password reset, sign out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
-- `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; food and
-  lodging are shown but outside the budget (`outsideBudget`; food came back in migration 0007, meals are never planned); expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
+- `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap. The budget
+  is the whole trip: flights (`Intake.flightsCost`), the stay (`Intake.lodgingNight`, else the planner's
+  `local_costs.lodging_night` estimate), meals at the planner's prices, sights, getting around and shopping; the stay and
+  flights are projected as one sum each (their plan or what was recorded, whichever is more). Categories `food` and
+  `flights` need migration 0007; expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
 - `lib/paid.ts` (pure): "I paid" on a stop. `paidPrefill` fills the Money tab's expense form from a stop (the day, the
   place, the planned price for everyone, the trip's currency, activity for a sight or food for a meal, everyone sharing,
   the signed-in payer); `paidAt` finds what was already paid there, so the stop shows "✓ paid 24 USD" linking to it.

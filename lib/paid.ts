@@ -26,7 +26,7 @@ export function payerFor(people: Person[], me: string | null): string | null {
 }
 
 // a stop's cost is already for every traveler (cost per person × adults and kids, lib/checker.ts). a meal paid for
-// is food, which is shown but kept outside the budget (lib/money.ts); the note says which meal
+// is food, which counts toward the budget like everything else (lib/money.ts); the note says which meal
 export function paidPrefill(intake: Pick<Intake, "currency" | "adults" | "kids">, date: string, stop: Pick<TimedStop, "placeId" | "cost" | "meal">, people: Person[], me: string | null): PaidPrefill {
     const travelers = Math.max(1, intake.adults + intake.kids);
     return {

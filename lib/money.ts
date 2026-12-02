@@ -1,11 +1,12 @@
-import type { Draft, Evaluation, Intake, Issue, Registry, TripState } from "./types";
+import type { Draft, Evaluation, Intake, Issue, LocalCosts, Registry, TripState } from "./types";
 
 // what a trip costs: what was spent (the traveler's expenses), what the plan expects, and how to bring the rest
 // of the trip back within the budget. no network and no model: everything here is arithmetic on the saved plan.
-// food is recorded ("I paid" on a meal, or by hand) but kept outside the budget, like lodging: meal prices are only the
-// planner's guesses, so meals are never planned, and what is spent on them is shown but not held against the budget
+// the budget is the whole trip: flights, the stay, food, sights, getting around, shopping and the rest. the plan
+// expects the sights and meals at the planner's prices, the rides, the stay at the traveler's nightly price (else the
+// planner's estimate of a typical night) and the flights at the traveler's figure (none until known)
 
-export const CATEGORIES = ["transport", "activity", "food", "lodging", "shopping", "other"] as const;
+export const CATEGORIES = ["flights", "lodging", "transport", "activity", "food", "shopping", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface Expense {
@@ -28,10 +29,25 @@ export interface Expense {
     receiptUrl: string | null;
 }
 
-// the budget here covers sights, local transport, a rented car, shopping and the rest. lodging and flights are
-// booked outside it and meals are never planned, so food and lodging expenses are shown but not held against it
-export const BUDGET_CATEGORIES: Category[] = ["transport", "activity", "shopping", "other"];
-export const outsideBudget = (c: Category) => !BUDGET_CATEGORIES.includes(c);
+// the nightly price the plan counts for the stay: the traveler's own, else the planner's estimate of a typical night
+export function stayNight(intake: Intake, local?: Partial<LocalCosts>): { rate: number; estimated: boolean } {
+    if (typeof intake.lodgingNight === "number") return { rate: intake.lodgingNight, estimated: false };
+    return { rate: local?.lodging_night ?? 0, estimated: true };
+}
+
+// what the trip costs before any sight: the nights and the flights
+export function fixedCosts(intake: Intake, local?: Partial<LocalCosts>) {
+    const night = stayNight(intake, local);
+    return { lodging: night.rate * intake.nights, lodgingNight: night.rate, lodgingEstimated: night.estimated, flights: intake.flightsCost ?? 0 };
+}
+
+// the over-budget note, worded the same by the checker and a budget change. it says what the estimate leaves out
+export function overBudgetText(total: number, intake: Intake, lodgingEstimated: boolean): string {
+    const c = intake.currency;
+    const flying = !!(intake.arrivalAirport?.trim() || intake.departureAirport?.trim());
+    const notes = [lodgingEstimated && "the stay at a typical night's price", flying && typeof intake.flightsCost !== "number" && "no flights yet"].filter(Boolean);
+    return `estimated ${Math.round(total)} ${c} is over the ${intake.budget} ${c} budget (flights, the stay, food, sights and getting around${notes.length ? `; ${notes.join(", ")}` : ""})`;
+}
 
 export type Phase = "before" | "during" | "after";
 
@@ -50,7 +66,7 @@ export interface Spending {
     planned: Record<Category, number>;
     spent: Record<Category, number>;
     days: DayMoney[];
-    // spent against the budget so far (trip currency, no food or lodging)
+    // spent against the budget so far (trip currency, every category)
     spentBudget: number;
     plannedTotal: number;
     // what the whole trip will have cost if the rest goes as planned
@@ -61,8 +77,14 @@ export interface Spending {
     otherCurrency: Expense[];
     // spent before the trip, or on no day in particular
     undated: number;
-    // one traveler's part of what was spent (each expense divided by the people sharing it), food and lodging included
+    // one traveler's part of what was spent (each expense divided by the people sharing it)
     share: number;
+    // the plan's stay is the planner's estimate of a typical night, not the traveler's price
+    stayEstimated: boolean;
+    // the trip flies but the flights' price is not known: the plan leaves them out until they are recorded
+    flightsUnknown: boolean;
+    // the plan has no price for the stay (no nightly price, and planned before the planner estimated one)
+    stayUnknown: boolean;
 }
 
 // the date in the trip's own time zone, YYYY-MM-DD
@@ -74,19 +96,25 @@ export function tripToday(timezone: string, now = new Date()): string {
     }
 }
 
-const zero = (): Record<Category, number> => ({ transport: 0, activity: 0, food: 0, lodging: 0, shopping: 0, other: 0 });
+const zero = (): Record<Category, number> => ({ flights: 0, lodging: 0, transport: 0, activity: 0, food: 0, shopping: 0, other: 0 });
 const round = (n: number) => Math.round(n * 100) / 100;
 
-// what the plan expects to spend on one day: sights at their stops (meals left out), rides on the legs, the car
-function plannedDay(intake: Intake, day: Evaluation["days"][number]): Record<Category, number> {
+// what the plan expects to spend on one day (the i-th): sights and meals at their stops, rides on the legs, the car, a
+// night of the stay on every day but the last, and the flights on the first
+function plannedDay(intake: Intake, evaluation: Evaluation, i: number): Record<Category, number> {
+    const day = evaluation.days[i];
     const out = zero();
-    for (const s of day.stops) if (!s.meal) out.activity += s.cost;
+    for (const s of day.stops) out[s.meal ? "food" : "activity"] += s.cost;
     for (const l of day.legs) out.transport += l.cost;
     if (intake.getAround === "car") out.transport += intake.carDailyRate;
+    if (i < intake.nights) out.lodging += typeof intake.lodgingNight === "number" ? intake.lodgingNight : (evaluation.totals.lodgingNight ?? 0);
+    if (i === 0) out.flights += intake.flightsCost ?? 0;
     return out;
 }
 
-const sum = (r: Record<Category, number>, only: Category[] = BUDGET_CATEGORIES) => only.reduce((a, c) => a + r[c], 0);
+// paid in one go rather than day by day: projected as a whole (spending)
+const LUMP: Category[] = ["flights", "lodging"];
+const sum = (r: Record<Category, number>) => CATEGORIES.reduce((a, c) => a + r[c], 0);
 
 export function spending(intake: Intake, evaluation: Evaluation, expenses: Expense[], now = new Date()): Spending {
     const currency = intake.currency.trim().toUpperCase();
@@ -97,9 +125,12 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
     const phase: Phase = today < start ? "before" : today > end ? "after" : "during";
 
     const planned = zero();
-    const days: DayMoney[] = evaluation.days.map((d) => {
-        const p = plannedDay(intake, d);
+    // each day's plan and spending without the stay and the flights, which are projected on their own (below)
+    const daily = new Map<string, { planned: number; spent: number }>();
+    const days: DayMoney[] = evaluation.days.map((d, i) => {
+        const p = plannedDay(intake, evaluation, i);
         for (const c of CATEGORIES) planned[c] += p[c];
+        daily.set(d.date, { planned: sum(p) - p.flights - p.lodging, spent: 0 });
         return { date: d.date, planned: sum(p), spent: 0 };
     });
 
@@ -116,23 +147,26 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
         const category: Category = CATEGORIES.includes(e.category) ? e.category : "other";
         spent[category] += e.amount;
         share += e.amount / Math.max(1, e.split || 1);
-        if (outsideBudget(category)) continue;
         const day = e.day ? days.find((d) => d.date === e.day) : undefined;
         if (day) day.spent += e.amount;
         else undated += e.amount;
+        if (day && !LUMP.includes(category)) daily.get(day.date)!.spent += e.amount;
     }
 
     const spentBudget = sum(spent);
     const plannedTotal = sum(planned);
     // the days still to come count at their plan; today counts at whichever is more, its plan or what is already
-    // spent on it, since part of today's plan may not have been paid yet
+    // spent on it, since part of today's plan may not have been paid yet. the stay and the flights are usually paid in
+    // one go, often before the trip, so they count at whichever is more, their plan or what was recorded, never both
     let ahead = 0;
     for (const d of days) {
         if (phase === "after") break;
-        if (d.date > today) ahead += d.planned;
-        else if (d.date === today) ahead += Math.max(0, d.planned - d.spent);
+        const own = daily.get(d.date)!;
+        if (d.date > today) ahead += own.planned;
+        else if (d.date === today) ahead += Math.max(0, own.planned - own.spent);
     }
-    const projected = spentBudget + ahead;
+    const lump = LUMP.reduce((a, c) => a + (phase === "after" ? spent[c] : Math.max(spent[c], planned[c])), 0);
+    const projected = spentBudget - LUMP.reduce((a, c) => a + spent[c], 0) + ahead + lump;
     const budget = intake.budget;
     return {
         currency,
@@ -149,13 +183,16 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
         otherCurrency,
         undated: round(undated),
         share: round(share),
+        stayEstimated: typeof intake.lodgingNight !== "number" && (evaluation.totals.lodgingNight ?? 0) > 0,
+        stayUnknown: intake.nights > 0 && planned.lodging === 0,
+        flightsUnknown: !!(intake.arrivalAirport?.trim() || intake.departureAirport?.trim()) && typeof intake.flightsCost !== "number",
     };
 }
 
-// what the plan costs against the budget: sights, rides and the car, never meals. worked out from the days rather
-// than read from the saved totals, so trips checked before meals were left out add up the same way
+// what the plan costs against the budget: flights, the stay, sights, meals, rides and the car. worked out from the
+// days rather than read from the saved totals, so trips checked before the budget covered everything add up the same
 export function plannedTotal(intake: Intake, evaluation: Evaluation): number {
-    return round(evaluation.days.reduce((a, d) => a + sum(plannedDay(intake, d)), 0));
+    return round(evaluation.days.reduce((a, _, i) => a + sum(plannedDay(intake, evaluation, i)), 0));
 }
 
 // the plan with a new budget, without planning again: the budget, the totals' copy of it and the over-budget
@@ -165,7 +202,7 @@ export function withBudget<P extends { intake: Intake; evaluation: Evaluation }>
     const total = plannedTotal(intake, evaluation);
     const issues: Issue[] = evaluation.issues.filter((i) => i.code !== "over_budget");
     if (total > budget) {
-        issues.push({ level: "error", code: "over_budget", message: `estimated ${Math.round(total)} ${intake.currency} is over the ${budget} ${intake.currency} budget (meals, lodging and flights not included)` });
+        issues.push({ level: "error", code: "over_budget", message: overBudgetText(total, { ...intake, budget }, evaluation.totals.lodgingEstimated ?? false) });
     }
     return { ...plan, intake: { ...intake, budget }, evaluation: { ...evaluation, issues, totals: { ...evaluation.totals, budget } } };
 }
@@ -262,9 +299,6 @@ export interface Recap {
     // spent minus budget: below zero is money left over
     vsBudget: number;
     vsPlan: number;
-    // spent outside the budget, shown on their own
-    food: number;
-    lodging: number;
     perDay: number;
     // the day with the most spent, and the biggest single expenses
     topDay: DayMoney | null;
@@ -279,7 +313,7 @@ export function recap(money: Spending, expenses: Expense[]): Recap {
     const counted = expenses.filter((e) => e.currency.trim().toUpperCase() === money.currency);
     const days = money.days.length || 1;
     const topDay = money.days.reduce<DayMoney | null>((a, d) => (d.spent > 0 && (!a || d.spent > a.spent) ? d : a), null);
-    const overPlan = BUDGET_CATEGORIES.filter((c) => money.spent[c] > money.planned[c])
+    const overPlan = CATEGORIES.filter((c) => money.spent[c] > money.planned[c])
         .map((c) => ({ category: c, planned: money.planned[c], spent: money.spent[c] }))
         .sort((a, b) => b.spent - b.planned - (a.spent - a.planned));
     return {
@@ -288,8 +322,6 @@ export function recap(money: Spending, expenses: Expense[]): Recap {
         plannedTotal: money.plannedTotal,
         vsBudget: round(money.spentBudget - money.budget),
         vsPlan: round(money.spentBudget - money.plannedTotal),
-        food: money.spent.food,
-        lodging: money.spent.lodging,
         perDay: round(money.spentBudget / days),
         topDay,
         biggest: [...counted].sort((a, b) => b.amount - a.amount).slice(0, 3),

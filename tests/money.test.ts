@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitBudget, leaveOut, outsideBudget, plannedTotal, recap, spending, tripToday, withBudget, type Expense } from "../lib/money";
+import { fitBudget, leaveOut, plannedTotal, recap, spending, tripToday, withBudget, type Expense } from "../lib/money";
 import type { Draft, Evaluation, Leg, TimedStop, TripState } from "../lib/types";
 import { costs, intake, registry } from "./fixtures";
 
@@ -68,17 +68,45 @@ const spent = (amount: number, over: Partial<Expense> = {}): Expense => ({
 const at = (date: string) => new Date(`${date}T17:00:00Z`);
 
 describe("spending", () => {
-    it("splits the plan into categories and days, leaving meals out", () => {
+    it("splits the plan into categories and days, meals at their planned prices", () => {
         const m = spending(intake(), evaluation(), [], at("2027-01-10"));
         expect(m.phase).toBe("before");
         expect(m.planned.activity).toBe(130);
         expect(m.planned.transport).toBe(20);
-        // meals are never planned: food has a row of its own, always 0 in the plan
-        expect(m.planned.food).toBe(0);
-        expect(m.days.map((d) => d.planned)).toEqual([65, 50, 35]);
-        expect(m.plannedTotal).toBe(150);
-        expect(m.projected).toBe(150);
+        expect(m.planned.food).toBe(120);
+        // no nightly price and no estimate on this old evaluation, and no flights
+        expect(m.planned.lodging).toBe(0);
+        expect(m.planned.flights).toBe(0);
+        expect(m.days.map((d) => d.planned)).toEqual([105, 130, 35]);
+        expect(m.plannedTotal).toBe(270);
+        expect(m.projected).toBe(270);
         expect(m.over).toBe(0);
+    });
+
+    it("plans the stay on every night and the flights on the first day, the traveler's prices first", () => {
+        const flying = intake({ nights: 2, arrivalAirport: "BOS", lodgingNight: 100, flightsCost: 400 });
+        const m = spending(flying, evaluation(), [], at("2027-01-10"));
+        expect(m.planned.lodging).toBe(200);
+        expect(m.planned.flights).toBe(400);
+        expect(m.days.map((d) => d.planned)).toEqual([105 + 100 + 400, 130 + 100, 35]);
+        expect(m.stayEstimated).toBe(false);
+        expect(m.flightsUnknown).toBe(false);
+        // with no nightly price, the planner's estimate saved with the check counts, and is marked as one
+        const e = evaluation();
+        e.totals.lodgingNight = 90;
+        const est = spending(intake({ nights: 2, arrivalAirport: "BOS", lodgingNight: null }), e, [], at("2027-01-10"));
+        expect(est.planned.lodging).toBe(180);
+        expect(est.stayEstimated).toBe(true);
+        expect(est.flightsUnknown).toBe(true);
+    });
+
+    it("counts the stay and the flights once: their plan or what was recorded, whichever is more", () => {
+        const flying = intake({ nights: 2, arrivalAirport: "BOS", lodgingNight: 100, flightsCost: 400 });
+        // flights booked for a little less than planned, the hotel paid up front for more
+        const list = [spent(380, { category: "flights" }), spent(260, { category: "lodging" })];
+        const m = spending(flying, evaluation(), list, at("2027-01-10"));
+        expect(m.spentBudget).toBe(640);
+        expect(m.projected).toBe(400 + 260 + 270);
     });
 
     it("projects what is spent plus the rest of the plan during the trip", () => {
@@ -87,34 +115,28 @@ describe("spending", () => {
         expect(m.phase).toBe("during");
         expect(m.today).toBe("2027-01-16");
         expect(m.days.map((d) => d.spent)).toEqual([300, 30, 0]);
-        // spent 330, today's plan 50 of which 30 is paid, then 35 tomorrow
-        expect(m.projected).toBe(330 + 20 + 35);
+        // spent 330, today's plan 130 (dinner included) of which 30 is paid, then 35 tomorrow
+        expect(m.projected).toBe(330 + 100 + 35);
     });
 
-    it("keeps lodging and other currencies out of the budget", () => {
+    it("counts lodging in the budget and keeps other currencies out", () => {
         const list = [spent(500, { category: "lodging", day: "2027-01-15" }), spent(90, { currency: "EUR" }), spent(20)];
         const m = spending(intake(), evaluation(), list, at("2027-01-20"));
         expect(m.phase).toBe("after");
-        expect(m.spentBudget).toBe(20);
+        expect(m.spentBudget).toBe(520);
         expect(m.spent.lodging).toBe(500);
         expect(m.otherCurrency).toHaveLength(1);
         expect(m.undated).toBe(20);
-        expect(m.projected).toBe(20);
+        expect(m.projected).toBe(520);
     });
 
-    it("shows food but keeps it out of the budget, the day's total held to the plan and the recap's overruns", () => {
+    it("counts food in the budget and the day, against the meals' planned prices", () => {
         const list = [spent(45, { category: "food", day: "2027-01-15" }), spent(20, { day: "2027-01-15" })];
         const m = spending(intake(), evaluation(), list, at("2027-01-20"));
         expect(m.spent.food).toBe(45);
-        expect(m.spentBudget).toBe(20);
-        expect(m.days.find((d) => d.date === "2027-01-15")!.spent).toBe(20);
-        expect(m.planned.food).toBe(0);
-        const r = recap(m, list);
-        expect(r.food).toBe(45);
-        expect(r.overPlan.map((o) => o.category)).not.toContain("food");
-        expect(outsideBudget("food")).toBe(true);
-        expect(outsideBudget("lodging")).toBe(true);
-        expect(outsideBudget("other")).toBe(false);
+        expect(m.spentBudget).toBe(65);
+        expect(m.days.find((d) => d.date === "2027-01-15")!.spent).toBe(65);
+        expect(recap(m, list).overPlan.map((o) => o.category)).toEqual(["other"]);
     });
 
     it("gives one person's share of split expenses", () => {
@@ -122,11 +144,11 @@ describe("spending", () => {
         expect(spending(intake(), evaluation(), list, at("2027-01-20")).share).toBe(30 + 20 + 5);
     });
 
-    it("keeps a food expense as food, never other, and out of the budget", () => {
+    it("keeps a food expense as food, never other", () => {
         const m = spending(intake(), evaluation(), [spent(12, { category: "food" })], at("2027-01-20"));
         expect(m.spent.food).toBe(12);
         expect(m.spent.other).toBe(0);
-        expect(m.spentBudget).toBe(0);
+        expect(m.spentBudget).toBe(12);
         expect(m.share).toBe(12);
     });
 
@@ -138,10 +160,10 @@ describe("spending", () => {
 });
 
 describe("plannedTotal", () => {
-    it("adds up sights, rides and the car, never meals, whatever the saved totals say", () => {
-        // the saved totals (270) still include the meals of a trip checked before they were left out
-        expect(plannedTotal(intake(), evaluation())).toBe(150);
-        expect(plannedTotal(intake({ getAround: "car", carDailyRate: 50 }), evaluation())).toBe(300);
+    it("adds up sights, meals, rides, the car, the stay and the flights from the days", () => {
+        expect(plannedTotal(intake(), evaluation())).toBe(270);
+        expect(plannedTotal(intake({ getAround: "car", carDailyRate: 50 }), evaluation())).toBe(420);
+        expect(plannedTotal(intake({ nights: 2, lodgingNight: 100, flightsCost: 400 }), evaluation())).toBe(270 + 200 + 400);
     });
 });
 
@@ -169,8 +191,8 @@ describe("fitBudget", () => {
     });
 
     it("suggests the costliest optional sights still ahead, offers must-sees, never restaurants or past days", () => {
-        // on the 15th, 280 already spent (more than the day's plan) against a 255 budget: 280 + 50 + 35 = 365, 110 over
-        const i = intake({ budget: 255 });
+        // on the 15th, 280 already spent (more than the day's plan) against a 335 budget: 280 + 130 + 35 = 445, 110 over
+        const i = intake({ budget: 335 });
         const e = evaluation();
         const m = spending(i, e, [spent(280, { day: "2027-01-15" })], at("2027-01-15"));
         expect(m.over).toBe(110);
@@ -188,7 +210,7 @@ describe("fitBudget", () => {
     });
 
     it("stops suggesting once the projection is under, and offers must-sees unticked", () => {
-        const i = intake({ budget: 120 });
+        const i = intake({ budget: 240 });
         const e = evaluation();
         const m = spending(i, e, [], at("2027-01-10"));
         expect(m.over).toBe(30);
@@ -204,7 +226,7 @@ describe("fitBudget", () => {
     });
 
     it("treats every paid sight as optional in a plan without a state", () => {
-        const i = intake({ budget: 120 });
+        const i = intake({ budget: 240 });
         const e = evaluation();
         const fit = fitBudget(draft(false), e, registry(), spending(i, e, [], at("2027-01-10")))!;
         expect(fit.suggested).toEqual(["mfa"]);
@@ -243,14 +265,13 @@ describe("recap", () => {
         ];
         const m = spending(intake(), evaluation(), list, at("2027-01-20"));
         const r = recap(m, list);
-        expect(r.spentBudget).toBe(240);
-        expect(r.vsBudget).toBe(-760);
-        expect(r.vsPlan).toBe(90);
-        expect(r.perDay).toBe(80);
+        expect(r.spentBudget).toBe(640);
+        expect(r.vsBudget).toBe(-360);
+        expect(r.vsPlan).toBe(370);
+        expect(r.perDay).toBe(213.33);
         expect(r.topDay!.date).toBe("2027-01-15");
         expect(r.biggest[0].amount).toBe(400);
-        expect(r.overPlan.map((o) => o.category)).toEqual(["other", "transport"]);
-        expect(r.lodging).toBe(400);
+        expect(r.overPlan.map((o) => o.category)).toEqual(["lodging", "other", "transport"]);
         expect(r.receipts).toBe(1);
         expect(r.count).toBe(4);
     });
