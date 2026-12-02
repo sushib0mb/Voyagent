@@ -6,10 +6,14 @@ import type { Focus } from "@/components/TripMap";
 import { announceSaved } from "@/components/TripPageHead";
 import { failureText, revisePlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { PayLink } from "@/components/Itinerary";
+import { listExpenses } from "@/components/moneyClient";
 import { planChanges } from "@/lib/changes";
 import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
 import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
 import { daySteps } from "@/lib/mapData";
+import type { Expense } from "@/lib/money";
+import { paidAt } from "@/lib/paid";
 import { minToHhmm } from "@/lib/time";
 import type { TimedDay } from "@/lib/types";
 
@@ -75,6 +79,8 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const { open } = saved;
     const [plan, setPlan] = useState<Plan | null>(null);
     const [viewer, setViewer] = useState(false);
+    // the trip's expenses, for "I paid" on the stops made or under way; null until loaded
+    const [expenses, setExpenses] = useState<Expense[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [proposal, setProposal] = useState<Proposal | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -105,6 +111,9 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                 setViewer(trip.role === "viewer");
             })
             .catch((e: unknown) => live && setError(failureText(e).replace(/^error: /, "")));
+        listExpenses(id)
+            .then((list) => live && setExpenses(list))
+            .catch(() => live && setExpenses(null));
         return () => {
             live = false;
         };
@@ -608,6 +617,12 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                             </span>
                                         )}
                                     </button>
+                                    {/* paying happens on the spot: offered once the stop is under way or made, or shown as paid */}
+                                    {stop && expenses && (stopState || paidAt(expenses, day.date, stop.placeId)) && (
+                                        <span className="live-pay">
+                                            <PayLink pay={{ tripId: id, expenses }} date={day.date} index={stop.index} placeId={stop.placeId} cost={stop.cost} picked />
+                                        </span>
+                                    )}
                                 </li>
                             );
                         })}

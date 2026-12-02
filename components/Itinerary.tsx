@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { dayColor, readableText } from "@/lib/colors";
 import { daySteps } from "@/lib/mapData";
 import { stopNames } from "@/lib/names";
+import type { Expense } from "@/lib/money";
+import { expenseHash, paidAt, paidText, payHash } from "@/lib/paid";
 import { minToHhmm } from "@/lib/time";
 import type { Evaluation, Issue, Leg, Registry, Segment, TimedDay } from "@/lib/types";
 import type { Focus } from "./TripMap";
@@ -35,6 +38,33 @@ interface Props {
     // the day shown, in the timetable and on the map; null shows every day
     day: number | null;
     onDay: (day: number | null) => void;
+    // "I paid" on each stop: the saved trip and its expenses. missing on a plan that is not saved, or while the
+    // expenses load. everyone the trip is shared with may add expenses, so viewers get it too
+    pay?: Pay;
+}
+
+export interface Pay {
+    tripId: string;
+    expenses: Expense[];
+}
+
+// under a stop: "paid 24 USD" linking to that expense on the Money tab when something was paid there, else "I paid",
+// which opens the Money tab's form filled in from the stop. a free stop offers it only while its row is picked
+export function PayLink({ pay, date, index, placeId, cost, picked }: { pay: Pay; date: string; index: number; placeId: string; cost: number; picked: boolean }) {
+    const money = `/trips/${encodeURIComponent(pay.tripId)}/expenses`;
+    const p = paidAt(pay.expenses, date, placeId);
+    if (p)
+        return (
+            <Link className="pay-link is-paid" href={money + expenseHash(p.expenses[0].id)} title="see this expense on the Money tab">
+                ✓ {paidText(p)}
+            </Link>
+        );
+    if (cost <= 0 && !picked) return null;
+    return (
+        <Link className="pay-link" href={money + payHash(date, index)} title="add what you paid here as an expense">
+            I paid
+        </Link>
+    );
 }
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -134,6 +164,7 @@ function DayTable({
     focus,
     onFocus,
     onRemove,
+    pay,
 }: {
     d: TimedDay;
     di: number;
@@ -146,6 +177,7 @@ function DayTable({
     onFocus: (focus: Focus | null) => void;
     // missing for someone who may only view the trip
     onRemove?: (date: string, index: number) => void;
+    pay?: Pay;
 }) {
     const notes = new Notes();
     const steps = daySteps(d);
@@ -237,6 +269,7 @@ function DayTable({
                                             · {Math.round(s.cost)} {currency}
                                         </span>
                                     )}
+                                    {pay && <PayLink pay={pay} date={d.date} index={s.index} placeId={s.placeId} cost={s.cost} picked={here} />}
                                     {s.note && <p className="tt-note">{s.note}</p>}
                                 </td>
                                 <td className="tt-stay">{stay(s.endMin - s.startMin)}</td>
@@ -296,7 +329,7 @@ function DayTable({
     );
 }
 
-export default function Itinerary({ evaluation, registry, currency, busy, onRemove, reasons, focus, onFocus, day, onDay }: Props) {
+export default function Itinerary({ evaluation, registry, currency, busy, onRemove, reasons, focus, onFocus, day, onDay, pay }: Props) {
     // stops carry the english name, the registry may only have the local one
     const shown = stopNames(evaluation.days);
     const name = (id: string) => shown.get(id) ?? registry[id]?.name ?? id;
@@ -333,6 +366,7 @@ export default function Itinerary({ evaluation, registry, currency, busy, onRemo
                     focus={focus}
                     onFocus={onFocus}
                     onRemove={onRemove}
+                    pay={pay}
                 />
                 ),
             )}

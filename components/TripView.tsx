@@ -12,10 +12,11 @@ import ChangePlan from "@/components/ChangePlan";
 import ChooseBase from "@/components/ChooseBase";
 import FlightsCard, { type Flights } from "@/components/FlightsCard";
 import type { Focus } from "@/components/TripMap";
+import { listExpenses } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { hotelChosen, withHotel, type HotelOptions } from "@/lib/hotels";
-import { plannedTotal, withBudget } from "@/lib/money";
+import { plannedTotal, withBudget, type Expense } from "@/lib/money";
 import { watchTrip } from "@/lib/supabase/browser";
 import type { Draft, Place, TripState } from "@/lib/types";
 
@@ -51,6 +52,8 @@ export default function TripView({ id, initial }: Props) {
     const [viewer, setViewer] = useState(false);
     // hotels the "Choose your base" card offers, shown on the map while it is open
     const [hotels, setHotels] = useState<HotelOptions | null>(null);
+    // the trip's expenses, for "I paid" and "paid 24 USD" on each stop; null until loaded (or when they cannot be)
+    const [expenses, setExpenses] = useState<Expense[] | null>(null);
 
     // the days and the map fill the rest of the screen: the days scroll, the map stays put
     const body = useRef<HTMLDivElement>(null);
@@ -104,6 +107,17 @@ export default function TripView({ id, initial }: Props) {
             live = false;
         };
     }, [id, open, saved.available]);
+
+    useEffect(() => {
+        if (!id || !saved.available) return;
+        let live = true;
+        listExpenses(id)
+            .then((list) => live && setExpenses(list))
+            .catch(() => live && setExpenses(null));
+        return () => {
+            live = false;
+        };
+    }, [id, saved.available]);
 
     // an edit saved anywhere else, such as by the user's agent over MCP, shows up here without a reload
     useEffect(() => {
@@ -318,6 +332,7 @@ export default function TripView({ id, initial }: Props) {
                             currency={plan.intake.currency}
                             busy={busy}
                             onRemove={viewer ? undefined : removeStop}
+                            pay={id && expenses ? { tripId: id, expenses } : undefined}
                             focus={focus}
                             day={day}
                             onDay={(d) => (setDay(d), setFocus(null))}

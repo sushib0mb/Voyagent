@@ -146,8 +146,11 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 **Finishing the trip flow**
 
 8. **Close the trip**: a "settled" state once every payment is confirmed, and an export of the final split (CSV).
-9. **"I paid" on each stop** in the itinerary, opening the expense form prefilled (day, place, planned price, everyone
-   sharing, the payer): planned costs become confirmed expenses.
+9. ~~**"I paid" on each stop**~~ **done** on branch `claude/i-paid-d3700b` (`lib/paid.ts`): "I paid" under a stop on
+   Plan and Today opens the Money tab's form filled in; a stop paid for shows "✓ paid 24 USD" linking to the expense.
+   `/dev` "A stop already paid". Open: a meal is saved as "other", which counts against the budget, while the budget
+   says meals are outside it (food was dropped as a category in migration 0003); a meal held at a sight shares its
+   place id, so paying one marks both as paid.
 10. **Leave-now reminders** during the trip (the live view already knows the leave-by time).
 11. **Bulk expenses by chat** ("taxi 24 split with Sam, museum 40 for all" becomes several expenses) and **exchange
     rates** for expenses in another currency.

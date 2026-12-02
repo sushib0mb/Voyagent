@@ -5669,3 +5669,38 @@ button.link:not(:disabled):active,
     margin-top: 14px;
     font-size: 0.9em;
 }
+
+/* ---- "I paid" on a stop (lib/paid.ts): a small link under the stop's name on Plan and Today; a stop already
+   paid shows the amount, ticked, linking to that expense on the Money tab ---- */
+.pay-link {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: 13px;
+    color: var(--blue);
+    white-space: nowrap;
+}
+
+.pay-link.is-paid {
+    color: var(--cat-3);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.pay-link.is-paid:hover {
+    text-decoration: underline;
+}
+
+/* on Today the link sits under the stop row, lined up with the stop's name past the time column */
+.live-pay {
+    display: block;
+    padding: 0 6px 5px calc(56px + 16px);
+}
+
+.live-pay .pay-link {
+    margin-left: 0;
+}
+
+/* the expense a "paid" link pointed at, marked on the Money tab */
+.expense-item.is-linked {
+    background: var(--mark);
+}
