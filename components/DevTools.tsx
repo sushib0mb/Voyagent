@@ -11,6 +11,7 @@ import { moveEvaluation, withTravelerEdits } from "@/lib/devPastTrip";
 import { onPretendToday, pretendTime, pretendToday, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
 import { plannedTotal, withBudget } from "@/lib/money";
+import { paidPrefill } from "@/lib/paid";
 import { shiftWeeks, upcoming } from "@/lib/sampleDates";
 import { addDays } from "@/lib/time";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
@@ -74,6 +75,22 @@ export default function DevTools() {
             await addExpense(picked.id, { amount: 80, currency: plan.intake.currency, category: "activity", note: "dev: shared tickets", day: picked.startDate || null, placeId: null, split: folks.length, paidBy: me.id, sharedWith: null });
             addLog(`added an 80 ${plan.intake.currency} expense paid by ${me.name} for ${folks.length} people`);
             router.push(`/trips/${picked.id}/expenses`);
+        });
+
+    // "I paid" already used: an expense filled in from the picked trip's first paid sight, as the Money tab's form
+    // would save it, then the Plan tab on that day, where the stop shows "paid ... " linking to the expense
+    const paidStop = () =>
+        act(async () => {
+            if (!picked) throw new Error("pick a saved trip first");
+            const plan = await target();
+            const di = plan.evaluation.days.findIndex((d) => d.stops.some((s) => s.cost > 0 && !s.meal));
+            if (di < 0) throw new Error("this trip has no paid sight");
+            const day = plan.evaluation.days[di];
+            const stop = day.stops.find((s) => s.cost > 0 && !s.meal)!;
+            const folks = await listPeople(picked.id).catch(() => []);
+            await addExpense(picked.id, { ...paidPrefill(plan.intake, day.date, stop, folks, null), note: "dev: paid from the plan" });
+            addLog(`marked ${stop.name} on day ${di + 1} as paid`);
+            router.push(`/trips/${picked.id}#day-${di + 1}`);
         });
 
     function act(work: () => Promise<void>) {
@@ -392,6 +409,15 @@ export default function DevTools() {
                             A shared expense
                         </button>
                         <span>adds Sam and an expense you paid for everyone: the settle-up with Mark as paid on Money (and on Wrap up after the trip)</span>
+                    </li>
+                    <li>
+                        <button type="button" disabled={busy} onClick={paidStop}>
+                            A stop already paid
+                        </button>
+                        <span>
+                            adds an expense for the first paid sight, as &quot;I paid&quot; would, and opens its day on the Plan tab: the stop shows &quot;paid ...&quot;
+                            linking to it on Money. Every other paid stop offers &quot;I paid&quot; (a free one once its row is picked; on Today once it is under way)
+                        </span>
                     </li>
                 </ul>
             )}

@@ -31,6 +31,12 @@ The planning pipeline, in order:
 - `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, password and Google sign-in, password reset, sign out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
 - `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
+- `lib/paid.ts` (pure): "I paid" on a stop. `paidPrefill` fills the Money tab's expense form from a stop (the day, the
+  place, the planned price for everyone, the trip's currency, activity for a sight or other for a meal, everyone sharing,
+  the signed-in payer); `paidAt` finds what was already paid there, so the stop shows "✓ paid 24 USD" linking to it.
+  The Plan tab (`Itinerary`'s `PayLink`, on stops with a cost, a free one once its row is picked) and Today (stops under
+  way or made) link to the Money tab with `#pay=<date>.<stop index>` or `#expense-<id>`, which `components/Expenses.tsx`
+  reads. Everyone the trip is shared with sees it (members add expenses too). `/dev`: "A stop already paid".
 - `lib/liveTrip.ts`: keeps an open trip page current (Realtime push plus a light version check).
 - `lib/prepare.ts`: the trip's phase (before, during, after) and the tab that follows it (`phaseView`: Prepare before,
   Today during, Wrap up after), the checklist with each plan problem named in the traveler's words (`problemText`), and

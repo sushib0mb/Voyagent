@@ -16,6 +16,7 @@ import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Cate
 import { settle, type Person } from "@/lib/settle";
 import type { Payment, Role } from "@/lib/store";
 import { clockNow } from "@/lib/devClock";
+import { paidPrefill, payerFor, readMoneyHash } from "@/lib/paid";
 
 // a trip's money. from the top: what was spent against the budget (the budget can be changed here), an add button
 // that opens the form, the optional "stay within the budget" re-plan, the days (each opens to its expenses, which
@@ -32,8 +33,9 @@ function fmt(n: number, currency: string, cents = false) {
 
 const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-// where the expense form is open: at the top, inside a day ("" is "no day"), or editing one expense
-type FormAt = { at: "top" } | { at: "day"; day: string } | { at: "edit"; expense: Expense };
+// where the expense form is open: at the top, inside a day ("" is "no day"), or editing one expense. a day's form
+// opened by "I paid" on a stop (#pay=, lib/paid.ts) starts filled in from that stop
+type FormAt = { at: "top" } | { at: "day"; day: string; initial?: Partial<ExpenseFields> } | { at: "edit"; expense: Expense };
 
 const NO_DAY = "";
 
@@ -66,6 +68,8 @@ export default function Expenses({ id }: { id: string }) {
     // the people on the trip (null until loaded, or before migration 0004) and what the user may do here
     const [people, setPeople] = useState<Person[] | null>(last?.people ?? null);
     const [role, setRole] = useState<Role>(last?.role ?? "owner");
+    // the expense a link pointed at (#expense-<id>, from "paid 24 USD" on a stop), marked while in view
+    const [linked, setLinked] = useState<string | null>(null);
 
     useEffect(() => {
         if (!saved.available) return;
@@ -90,6 +94,42 @@ export default function Expenses({ id }: { id: string }) {
     useEffect(() => {
         if (plan && expenses) remember<Shown>(`expenses:${id}`, { plan, expenses, people, role });
     }, [id, plan, expenses, people, role]);
+
+    // a link from a stop of the plan: "I paid" opens its day with the form filled in from the stop, "paid 24 USD"
+    // opens the day of that expense and scrolls to it. read once everything it needs has loaded (people and the
+    // signed-in account decide who pays), and again when the hash changes
+    const ready = !!plan && !!expenses && account !== null;
+    useEffect(() => {
+        if (!ready) return;
+        const follow = () => {
+            const link = readMoneyHash(window.location.hash);
+            if (!link || !plan || !expenses) return;
+            let day: string;
+            let target: string;
+            if ("pay" in link) {
+                const stop = plan.evaluation.days.find((d) => d.date === link.pay.date)?.stops.find((s) => s.index === link.pay.index);
+                if (!stop) return;
+                const me = account && account.kind !== "none" ? account.id : null;
+                day = link.pay.date;
+                target = `day-form-${day}`;
+                setForm({ at: "day", day, initial: paidPrefill(plan.intake, day, stop, people ?? [], me) });
+            } else {
+                const e = expenses.find((x) => x.id === link.expense);
+                if (!e) return;
+                day = e.day ?? NO_DAY;
+                target = `expense-${e.id}`;
+                setLinked(e.id);
+            }
+            setOpenDays((s) => new Set(s).add(day));
+            // the hash is spent: a reload or a later save does not open the form again
+            history.replaceState(null, "", window.location.pathname + window.location.search);
+            setTimeout(() => document.getElementById(target)?.scrollIntoView({ block: "center", behavior: "smooth" }), 350);
+        };
+        follow();
+        window.addEventListener("hashchange", follow);
+        return () => window.removeEventListener("hashchange", follow);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- read when loaded; later list changes are this tab's own
+    }, [ready]);
 
     const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses, clockNow()) : null), [plan, expenses]);
     const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency, payments ?? []) : null), [people, expenses, plan, payments]);
@@ -237,7 +277,7 @@ export default function Expenses({ id }: { id: string }) {
                                 <ExpenseForm {...formProps} initial={e} submitLabel="Save changes" />
                             </li>
                         ) : (
-                            <li key={e.id} className="expense-item">
+                            <li key={e.id} id={`expense-${e.id}`} className={`expense-item${linked === e.id ? " is-linked" : ""}`}>
                                 <span className="expense-what">
                                     <b>{label(e.category)}</b>
                                     {(e.note || e.placeId) && <span className="muted"> · {[placeName(e.placeId), e.note].filter(Boolean).join(", ")}</span>}
@@ -287,7 +327,9 @@ export default function Expenses({ id }: { id: string }) {
                 </ul>
             )}
             {form?.at === "day" && form.day === day ? (
-                <ExpenseForm {...formProps} initial={{ day: day || null }} submitLabel="Add expense" />
+                <div id={`day-form-${day}`}>
+                    <ExpenseForm key={form.initial?.placeId ?? "day"} {...formProps} initial={form.initial ?? { day: day || null }} submitLabel="Add expense" />
+                </div>
             ) : (
                 <button type="button" className="link" disabled={!!busy} onClick={() => setForm({ at: "day", day })}>
                     + add an expense {day ? `on ${dayLabel(day)}` : "with no day"}
@@ -528,10 +570,11 @@ function ExpenseForm({
 }) {
     // the person adding it pays by default (the owner when they are not on the list); with no list of people, the
     // split is a count of travelers
-    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: people.length ? 1 : travelers, paidBy: (people.find((p) => p.userId === me) ?? people[0])?.id ?? null, sharedWith: null, ...initial });
+    const [f, setF] = useState<ExpenseFields>({ amount: 0, currency, category: "activity", note: null, day: null, placeId: null, split: people.length ? 1 : travelers, paidBy: payerFor(people, me), sharedWith: null, ...initial });
     const [photo, setPhoto] = useState<File | null>(null);
     const set = <K extends keyof ExpenseFields>(k: K, v: ExpenseFields[K]) => setF((x) => ({ ...x, [k]: v }));
-    const stops = f.day ? (plan.evaluation.days.find((d) => d.date === f.day)?.stops ?? []).filter((s) => !s.meal) : [];
+    // the day's stops, meals too: a restaurant is a place an expense can be tied to ("I paid" on a meal)
+    const stops = f.day ? (plan.evaluation.days.find((d) => d.date === f.day)?.stops ?? []) : [];
     // ticked sharers; none ticked is the same as everyone
     const sharers = new Set(f.sharedWith?.length ? f.sharedWith : people.map((p) => p.id));
     const toggleSharer = (pid: string) => {
@@ -622,6 +665,7 @@ function ExpenseForm({
                         {stops.map((s) => (
                             <option key={`${s.index}-${s.placeId}`} value={s.placeId}>
                                 {s.name}
+                                {s.meal ? ` (${s.meal})` : ""}
                             </option>
                         ))}
                     </select>
