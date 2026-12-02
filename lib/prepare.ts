@@ -68,6 +68,9 @@ export interface NextStep {
 // the Plan tab's "Choose your base" card (components/ChooseBase.tsx)
 export const BASE_ANCHOR = "choose-base";
 
+// the Plan tab's flights card (components/FlightsCard.tsx)
+export const FLIGHTS_ANCHOR = "flights";
+
 // before the first day, during, or after the last. a trip with no dates yet is still being planned
 export function tripPhase(today: string, startDate: string, nights: number): Phase {
     if (!startDate) return "before";
@@ -150,8 +153,8 @@ export function checklist(f: TripFacts): CheckItem[] {
         );
         items.push(
             f.flights
-                ? { id: "flights", title: "Flights", detail: "The first and last days fit your flight times.", done: true, tab: "plan" }
-                : { id: "flights", title: "Add your flights", detail: "With flight times, the first and last days are planned around landing and leaving.", done: false, tab: "plan" },
+                ? { id: "flights", title: "Flights", detail: "The first and last days fit your flight times.", done: true, tab: "plan", anchor: FLIGHTS_ANCHOR }
+                : { id: "flights", title: "Add your flights", detail: "With your flight times, the first and last days are planned around landing and leaving. Free: no new plan is needed.", done: false, tab: "plan", anchor: FLIGHTS_ANCHOR },
         );
         items.push(
             f.budget > 0

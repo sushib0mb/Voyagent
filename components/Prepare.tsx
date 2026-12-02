@@ -69,9 +69,10 @@ export default function Prepare({ id }: { id: string }) {
                                 </ul>
                             )}
                         </div>
-                        {!item.done && (
+                        {/* open items link to where they are done; a done one with a place of its own (flights) can be changed */}
+                        {(!item.done || item.anchor) && (
                             <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
-                                {TAB_NAMES[item.tab]} →
+                                {item.done ? "Change" : `${TAB_NAMES[item.tab]} →`}
                             </Link>
                         )}
                     </li>

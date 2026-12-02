@@ -4261,3 +4261,30 @@ button.link:not(:disabled):active,
     margin: 8px 0;
     color: var(--ink-2);
 }
+
+/* the flights card on the Plan tab (components/FlightsCard.tsx), styled like the Choose your base card */
+.flights-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+}
+
+.flights-form label {
+    display: grid;
+    gap: 4px;
+    font-size: 14px;
+}
+
+.flights-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+
+@media (max-width: 640px) {
+    .flights-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

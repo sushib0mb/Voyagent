@@ -98,8 +98,9 @@ export async function checkPlan(intake: Intake, draft: Draft, registry: Registry
 
 // rebuilds the days from an edited trip state without calling the model: places keep their days where they can,
 // open meals get a nearby restaurant, then the real transit check
-export async function revisePlan(plan: Plan, state: TripState): Promise<Plan & { adjustments: string[] }> {
-    const res = await authedFetch("/api/revise", { method: "POST", body: JSON.stringify({ intake: plan.intake, state, registry: plan.registry, previous: plan.draft }) });
+// airports: the flights changed, so the server finds the airports again before rebuilding
+export async function revisePlan(plan: Plan, state: TripState, { airports = false }: { airports?: boolean } = {}): Promise<Plan & { adjustments: string[] }> {
+    const res = await authedFetch("/api/revise", { method: "POST", body: JSON.stringify({ intake: plan.intake, state, registry: plan.registry, previous: plan.draft, airports }) });
     const d = await readJson<{ draft: Draft; evaluation: Evaluation; registry: Registry; adjustments: string[] }>(res);
     return { intake: plan.intake, draft: d.draft, evaluation: d.evaluation, registry: d.registry, adjustments: d.adjustments };
 }

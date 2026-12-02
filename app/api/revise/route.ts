@@ -1,5 +1,6 @@
 import { admit, errorResponse } from "@/lib/auth";
 import { checkLimiter } from "@/lib/limits";
+import { refreshAirports } from "@/lib/agent";
 import { buildTrip } from "@/lib/trip";
 import type { Draft, Intake, Registry, TripState } from "@/lib/types";
 
@@ -18,10 +19,16 @@ export async function POST(req: Request) {
         return errorResponse(e);
     }
     try {
-        const { intake, state, registry, previous } = (await req.json()) as { intake: Intake; state: TripState; registry: Registry; previous?: Draft };
+        const body = (await req.json()) as { intake: Intake; state: TripState; registry: Registry; previous?: Draft; airports?: boolean };
+        const { intake, state, previous } = body;
+        let registry = body.registry;
+        let notes: string[] = [];
+        // the flights changed: find the airports again, near the trip's base
+        const base = registry[state.list.hotel_place_id];
+        if (body.airports && base) ({ registry, notes } = await refreshAirports(intake, registry, base));
         const built = await buildTrip(intake, state, registry, { previous, fillMeals: true, signal: req.signal });
         // restaurants picked on the server were added to the registry, the page needs them to show the plan
-        return Response.json({ draft: built.draft, evaluation: built.evaluation, registry, adjustments: built.adjustments });
+        return Response.json({ draft: built.draft, evaluation: built.evaluation, registry, adjustments: [...notes, ...built.adjustments] });
     } catch (e) {
         if (req.signal.aborted) return new Response(null, { status: 499 });
         return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

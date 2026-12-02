@@ -126,6 +126,24 @@ export async function prepareRegistry(intake: Intake, log: (m: string) => void):
     return registry;
 }
 
+// the airports again after the traveler changed their flights: looked up near the trip's base, dropped when the
+// airport is now blank. returns notes for the airports that could not be found (their legs are then left out)
+export async function refreshAirports(intake: Intake, registry: Registry, near: Place): Promise<{ registry: Registry; notes: string[] }> {
+    const next: Registry = { ...registry };
+    const notes: string[] = [];
+    for (const [code, alias] of [
+        [intake.arrivalAirport, "ARR"],
+        [intake.departureAirport, "DEP"],
+    ] as const) {
+        delete next[alias];
+        if (!code.trim()) continue;
+        const hit = await findAirport(code.trim(), near);
+        if (hit) next[alias] = { ...hit, id: alias };
+        else notes.push(`could not find the airport "${code.trim()}"; the plan leaves out that airport ride`);
+    }
+    return { registry: next, notes };
+}
+
 export async function callModel(client: Anthropic, system: string, tools: Anthropic.Beta.BetaToolUnion[], messages: Anthropic.Beta.BetaMessageParam[], signal?: AbortSignal) {
     signal?.throwIfAborted();
     const stream = client.beta.messages.stream(

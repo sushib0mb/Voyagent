@@ -10,6 +10,7 @@ import { announceDates, announceSaved, useHeadActions } from "@/components/TripP
 import BudgetEditor from "@/components/BudgetEditor";
 import ChangePlan from "@/components/ChangePlan";
 import ChooseBase from "@/components/ChooseBase";
+import FlightsCard, { type Flights } from "@/components/FlightsCard";
 import type { Focus } from "@/components/TripMap";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
@@ -215,6 +216,24 @@ export default function TripView({ id, initial }: Props) {
             .finally(() => setBusy(false));
     }
 
+    // the traveler added or changed their flights: the airports are found again and the days rebuilt around them,
+    // with real transit and no model, then saved like any other change
+    function changeFlights(flights: Flights) {
+        if (!plan) return;
+        const state = plan.draft.state;
+        if (!state) return addLog("this trip was planned before rebuilding was possible; ask for the change with Change plan instead");
+        setBusy(true);
+        setLog([]);
+        addLog("finding your airports and arranging the first and last days around your flights");
+        revisePlan({ ...plan, intake: { ...plan.intake, ...flights } }, state, { airports: true })
+            .then(({ adjustments, ...p }) => {
+                setPlan(p);
+                addLog(...adjustments);
+            })
+            .catch(fail)
+            .finally(() => setBusy(false));
+    }
+
     if (id && !saved.available) return <p>Saved trips need Supabase, which is not configured on this server.</p>;
     if (loadError === MISSING) return <TripMissing />;
     if (loadError)
@@ -290,6 +309,7 @@ export default function TripView({ id, initial }: Props) {
                 <div className="trip-body" ref={body}>
                     <div className="trip-main">
                         {!viewer && !hotelChosen(plan.intake) && <ChooseBase plan={plan} busy={busy} onOptions={setHotels} onPick={chooseHotel} />}
+                        {!viewer && <FlightsCard key={`${plan.intake.arrivalTime}|${plan.intake.departureTime}`} intake={plan.intake} busy={busy} onSave={changeFlights} />}
                         <Itinerary
                             reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}
                             evaluation={plan.evaluation}
