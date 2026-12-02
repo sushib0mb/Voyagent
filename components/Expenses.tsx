@@ -12,7 +12,7 @@ import { addExpense, confirmPayment, deleteExpense, deleteReceipt, listExpenses,
 import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/components/planClient";
 import { useAccount } from "@/components/useAccount";
 import { useSavedTrips } from "@/components/useSavedTrips";
-import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
+import { CATEGORIES, fitBudget, leaveOut, outsideBudget, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
 import { closing, closingText, SETTLE_ANCHOR, splitCsv, splitFileName } from "@/lib/closeTrip";
 import { settle, type Person } from "@/lib/settle";
 import type { Payment, Role } from "@/lib/store";
@@ -24,7 +24,7 @@ import { paidPrefill, payerFor, readMoneyHash } from "@/lib/paid";
 // can be added, edited and removed there), and spending by category. once the trip is over, a recap leads.
 // nothing here calls Claude
 
-const LABELS: Record<Category, string> = { transport: "Transport", activity: "Sights", lodging: "Lodging", shopping: "Shopping", other: "Other" };
+const LABELS: Record<Category, string> = { transport: "Transport", activity: "Sights", food: "Food", lodging: "Lodging", shopping: "Shopping", other: "Other" };
 const label = (c: Category) => LABELS[c] ?? "Other";
 
 function fmt(n: number, currency: string, cents = false) {
@@ -472,9 +472,9 @@ export default function Expenses({ id }: { id: string }) {
                                     d.date,
                                     dayLabel(d.date),
                                     d.planned,
-                                    d.spent + byDay(d.date).filter((e) => e.category === "lodging" && e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
+                                    d.spent + byDay(d.date).filter((e) => outsideBudget(e.category) && e.currency.toUpperCase() === currency).reduce((a, e) => a + e.amount, 0),
                                     byDay(d.date).length,
-                                    // lodging is shown in the day's spending but only the budgeted part is held to the plan
+                                    // food and lodging are shown in the day's spending but only the budgeted part is held to the plan
                                     d.spent > d.planned,
                                 ),
                             )}
@@ -524,7 +524,7 @@ export default function Expenses({ id }: { id: string }) {
                     <section aria-label="spending by category">
                         <h2>By category</h2>
                         <div className="expenses-categories">
-                            {money.spentBudget + money.spent.lodging > 0 ? (
+                            {money.spentBudget + money.spent.food + money.spent.lodging > 0 ? (
                                 <CategoryPie values={money.spent} currency={currency} labels={LABELS} title="Spent so far" />
                             ) : (
                                 <CategoryPie values={money.planned} currency={currency} labels={LABELS} title="Planned (nothing spent yet)" />
@@ -709,6 +709,7 @@ function Recap({ money, expenses }: { money: Spending; expenses: Expense[] }) {
                 <Figure label="Against the plan" value={r.vsPlan > 0 ? `${fmt(r.vsPlan, c)} more` : `${fmt(-r.vsPlan, c)} less`} />
                 <Figure label="Per day" value={fmt(r.perDay, c)} />
                 {r.topDay && <Figure label="Costliest day" value={`${dayLabel(r.topDay.date)}, ${fmt(r.topDay.spent, c)}`} />}
+                {r.food > 0 && <Figure label="Food" value={fmt(r.food, c)} />}
                 {r.lodging > 0 && <Figure label="Lodging" value={fmt(r.lodging, c)} />}
             </div>
             {r.biggest.length > 0 && <p>Biggest expenses: {r.biggest.map((e) => `${e.note ?? label(e.category)} (${fmt(e.amount, e.currency)})`).join(", ")}.</p>}
@@ -738,10 +739,10 @@ function CategoryTable({ money }: { money: Spending }) {
                     <tr key={k}>
                         <td>
                             {label(k)}
-                            {k === "lodging" && <span className="muted"> (outside the budget)</span>}
+                            {outsideBudget(k) && <span className="muted"> (outside the budget)</span>}
                         </td>
-                        <td className="num">{k === "lodging" ? "" : fmt(money.planned[k], c)}</td>
-                        <td className={`num${k !== "lodging" && money.planned[k] > 0 && money.spent[k] > money.planned[k] ? " alert" : ""}`}>{fmt(money.spent[k], c)}</td>
+                        <td className="num">{outsideBudget(k) ? "" : fmt(money.planned[k], c)}</td>
+                        <td className={`num${!outsideBudget(k) && money.planned[k] > 0 && money.spent[k] > money.planned[k] ? " alert" : ""}`}>{fmt(money.spent[k], c)}</td>
                     </tr>
                 ))}
             </tbody>
@@ -753,7 +754,7 @@ function Footnotes({ money }: { money: Spending }) {
     const c = money.currency;
     return (
         <p className="muted expenses-foot">
-            The budget covers sights, getting around, shopping and the rest. Meals, flights and lodging are outside it; lodging is shown but not counted.
+            The budget covers sights, getting around, shopping and the rest. Food, flights and lodging are outside it; food and lodging are shown but not counted.
             {money.undated > 0 && ` ${fmt(money.undated, c)} was spent on no trip day.`}
             {money.otherCurrency.length > 0 && ` ${money.otherCurrency.length} expense${money.otherCurrency.length > 1 ? "s" : ""} in another currency ${money.otherCurrency.length > 1 ? "are" : "is"} listed but not added up.`}
         </p>

@@ -644,7 +644,7 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                     {/* paying happens on the spot: offered once the stop is under way or made, or shown as paid */}
                                     {stop && expenses && (stopState || paidAt(expenses, day.date, stop.placeId)) && (
                                         <span className="live-pay">
-                                            <PayLink pay={{ tripId: id, expenses }} date={day.date} index={stop.index} placeId={stop.placeId} cost={stop.cost} picked />
+                                            <PayLink pay={{ tripId: id, expenses }} date={day.date} index={stop.index} placeId={stop.placeId} name={stop.name} cost={stop.cost} picked />
                                         </span>
                                     )}
                                 </li>

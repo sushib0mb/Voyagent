@@ -7,7 +7,7 @@ import { CATEGORIES, type Category } from "@/lib/money";
 // alone) and a readout in the middle for the slice under the pointer. colors follow the category, in a fixed order,
 // never its size. the table beside it has the exact figures
 
-const COLORS: Record<Category, string> = { transport: "var(--cat-1)", activity: "var(--cat-2)", lodging: "var(--cat-3)", shopping: "var(--cat-4)", other: "var(--cat-5)" };
+const COLORS: Record<Category, string> = { transport: "var(--cat-1)", activity: "var(--cat-2)", food: "var(--cat-6)", lodging: "var(--cat-3)", shopping: "var(--cat-4)", other: "var(--cat-5)" };
 
 // the middle of the ring fits about this many characters
 const short = (label: string) => (label.length > 14 ? `${label.slice(0, 13)}…` : label);

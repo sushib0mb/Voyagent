@@ -2,9 +2,10 @@ import type { Draft, Evaluation, Intake, Issue, Registry, TripState } from "./ty
 
 // what a trip costs: what was spent (the traveler's expenses), what the plan expects, and how to bring the rest
 // of the trip back within the budget. no network and no model: everything here is arithmetic on the saved plan.
-// food is not tracked: meal prices are only the planner's guesses, so meals count neither as planned nor as spent
+// food is recorded ("I paid" on a meal, or by hand) but kept outside the budget, like lodging: meal prices are only the
+// planner's guesses, so meals are never planned, and what is spent on them is shown but not held against the budget
 
-export const CATEGORIES = ["transport", "activity", "lodging", "shopping", "other"] as const;
+export const CATEGORIES = ["transport", "activity", "food", "lodging", "shopping", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface Expense {
@@ -28,8 +29,9 @@ export interface Expense {
 }
 
 // the budget here covers sights, local transport, a rented car, shopping and the rest. lodging and flights are
-// booked outside it, so lodging expenses are shown but not held against it
+// booked outside it and meals are never planned, so food and lodging expenses are shown but not held against it
 export const BUDGET_CATEGORIES: Category[] = ["transport", "activity", "shopping", "other"];
+export const outsideBudget = (c: Category) => !BUDGET_CATEGORIES.includes(c);
 
 export type Phase = "before" | "during" | "after";
 
@@ -48,7 +50,7 @@ export interface Spending {
     planned: Record<Category, number>;
     spent: Record<Category, number>;
     days: DayMoney[];
-    // spent against the budget so far (trip currency, no lodging)
+    // spent against the budget so far (trip currency, no food or lodging)
     spentBudget: number;
     plannedTotal: number;
     // what the whole trip will have cost if the rest goes as planned
@@ -59,7 +61,7 @@ export interface Spending {
     otherCurrency: Expense[];
     // spent before the trip, or on no day in particular
     undated: number;
-    // one traveler's part of what was spent (each expense divided by the people sharing it), lodging included
+    // one traveler's part of what was spent (each expense divided by the people sharing it), food and lodging included
     share: number;
 }
 
@@ -72,7 +74,7 @@ export function tripToday(timezone: string, now = new Date()): string {
     }
 }
 
-const zero = (): Record<Category, number> => ({ transport: 0, activity: 0, lodging: 0, shopping: 0, other: 0 });
+const zero = (): Record<Category, number> => ({ transport: 0, activity: 0, food: 0, lodging: 0, shopping: 0, other: 0 });
 const round = (n: number) => Math.round(n * 100) / 100;
 
 // what the plan expects to spend on one day: sights at their stops (meals left out), rides on the legs, the car
@@ -110,11 +112,11 @@ export function spending(intake: Intake, evaluation: Evaluation, expenses: Expen
             otherCurrency.push(e);
             continue;
         }
-        // an old expense from before food was dropped counts as other
+        // a category this version does not know counts as other
         const category: Category = CATEGORIES.includes(e.category) ? e.category : "other";
         spent[category] += e.amount;
         share += e.amount / Math.max(1, e.split || 1);
-        if (category === "lodging") continue;
+        if (outsideBudget(category)) continue;
         const day = e.day ? days.find((d) => d.date === e.day) : undefined;
         if (day) day.spent += e.amount;
         else undated += e.amount;
@@ -260,6 +262,8 @@ export interface Recap {
     // spent minus budget: below zero is money left over
     vsBudget: number;
     vsPlan: number;
+    // spent outside the budget, shown on their own
+    food: number;
     lodging: number;
     perDay: number;
     // the day with the most spent, and the biggest single expenses
@@ -284,6 +288,7 @@ export function recap(money: Spending, expenses: Expense[]): Recap {
         plannedTotal: money.plannedTotal,
         vsBudget: round(money.spentBudget - money.budget),
         vsPlan: round(money.spentBudget - money.plannedTotal),
+        food: money.spent.food,
         lodging: money.spent.lodging,
         perDay: round(money.spentBudget / days),
         topDay,

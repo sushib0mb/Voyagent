@@ -82,8 +82,8 @@ describe("expense input", () => {
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "dollars", category: "food" })).toThrow();
         expect(() => ExpenseInputSchema.parse({ amount: -1, currency: "USD", category: "food" })).toThrow();
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "gifts" })).toThrow();
-        // food is not tracked any more
-        expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "food" })).toThrow();
+        // food is a category again (migration 0007), kept outside the budget
+        expect(ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "food" }).category).toBe("food");
         expect(() => ExpenseInputSchema.parse({ amount: 1, currency: "USD", category: "other", split: 0 })).toThrow();
     });
 });

@@ -1,3 +1,18 @@
+# Food is back, and "I paid" belongs to its stop (main)
+
+**Why.** "I paid" on a meal saved it as "other", which counted against a budget that says meals are outside it, and
+the link was a small underlined word that wrapped onto its own line, so it was hard to tell which stop it was for.
+
+**What changed.** Food is an expense category again, shown on Money (its own colour in the pie, a row in the table, a
+figure in the recap, in the split) but outside the budget like lodging (`outsideBudget` in `lib/money.ts`); a meal
+paid for is food (`lib/paid.ts`). Database: `supabase/migrations/0007_food.sql` widens the category check; until it
+runs, a food expense is refused with a 503 naming the file (`dbError` in `lib/store.ts`). "I paid" is an outlined
+pill on the stop's price line ("30 USD (I paid)"), filled on hover, green once paid, and names the stop in its
+title and aria-label.
+
+**Test.** `npm test` (310). Plan tab: a restaurant with a price shows "I paid" next to it; it opens Money with
+category Food. Run 0007 before saving one.
+
 # Model cost: what each plan costs in Claude tokens, and cuts to it (branch `claude/model-cost-db03c8`)
 
 Cut from `main` at e13af5a. No database change. **No Claude call was made**: the numbers below come from the real

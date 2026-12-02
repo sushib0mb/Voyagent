@@ -13,12 +13,13 @@
     --mark: #ffe58a;
     --font: var(--font-archivo), system-ui, sans-serif;
     --gutter: 28px;
-    /* categories in charts, a fixed order (the day colors): transport, sights, lodging, shopping, other */
+    /* categories in charts, a fixed order (the day colors): transport, sights, lodging, shopping, other; food is 6 */
     --cat-1: #0072b2;
     --cat-2: #d55e00;
     --cat-3: #009e73;
     --cat-4: #cc79a7;
     --cat-5: #b8860b;
+    --cat-6: #e69f00;
     /* one easing for everything that moves: quick out, soft landing */
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -5670,24 +5671,44 @@ button.link:not(:disabled):active,
     font-size: 0.9em;
 }
 
-/* ---- "I paid" on a stop (lib/paid.ts): a small link under the stop's name on Plan and Today; a stop already
-   paid shows the amount, ticked, linking to that expense on the Money tab ---- */
+/* ---- "I paid" on a stop (lib/paid.ts): a small outlined button on the stop's price line on Plan, under the stop on
+   Today; a stop already paid shows the amount, ticked, linking to that expense on the Money tab ---- */
+.tt-price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 3px;
+}
+
 .pay-link {
     display: inline-block;
-    margin-left: 8px;
-    font-size: 13px;
+    padding: 1px 8px;
+    border: 1px solid var(--blue);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
     color: var(--blue);
+    text-decoration: none;
     white-space: nowrap;
 }
 
-.pay-link.is-paid {
-    color: var(--cat-3);
-    font-weight: 700;
-    text-decoration: none;
+.pay-link:hover,
+.pay-link:focus-visible {
+    background: var(--blue);
+    color: var(--paper);
 }
 
-.pay-link.is-paid:hover {
-    text-decoration: underline;
+.pay-link.is-paid {
+    border-color: var(--cat-3);
+    color: var(--cat-3);
+}
+
+.pay-link.is-paid:hover,
+.pay-link.is-paid:focus-visible {
+    background: var(--cat-3);
+    color: var(--paper);
 }
 
 /* on Today the link sits under the stop row, lined up with the stop's name past the time column */
@@ -5696,9 +5717,6 @@ button.link:not(:disabled):active,
     padding: 0 6px 5px calc(56px + 16px);
 }
 
-.live-pay .pay-link {
-    margin-left: 0;
-}
 
 /* the expense a "paid" link pointed at, marked on the Money tab */
 .expense-item.is-linked {

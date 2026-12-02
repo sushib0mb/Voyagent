@@ -746,7 +746,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
     const expenseFields = {
         amount: z.number().min(0).max(1_000_000_000).describe("what was paid, in the currency"),
         currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe("3-letter code; default the trip's currency"),
-        category: z.enum(CATEGORIES).describe("lodging is shown but not held against the budget; meals go under other"),
+        category: z.enum(CATEGORIES).describe("food (meals) and lodging are shown but not held against the budget"),
         note: z.string().max(500).optional().describe("what it was for, e.g. museum tickets"),
         day: date.optional().describe("the trip day it belongs to, YYYY-MM-DD"),
         paid_by: personId.optional().describe("who paid it; default the user, else the first person on the trip"),

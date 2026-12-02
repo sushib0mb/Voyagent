@@ -25,14 +25,14 @@ export function payerFor(people: Person[], me: string | null): string | null {
     return ((me ? people.find((p) => p.userId === me) : undefined) ?? people[0])?.id ?? null;
 }
 
-// a stop's cost is already for every traveler (cost per person × adults and kids, lib/checker.ts). meals have no
-// category of their own (food is not tracked, lib/money.ts), so a meal paid for is "other", named in the note
+// a stop's cost is already for every traveler (cost per person × adults and kids, lib/checker.ts). a meal paid for
+// is food, which is shown but kept outside the budget (lib/money.ts); the note says which meal
 export function paidPrefill(intake: Pick<Intake, "currency" | "adults" | "kids">, date: string, stop: Pick<TimedStop, "placeId" | "cost" | "meal">, people: Person[], me: string | null): PaidPrefill {
     const travelers = Math.max(1, intake.adults + intake.kids);
     return {
         amount: Math.max(0, Math.round(stop.cost * 100) / 100),
         currency: intake.currency.trim().toUpperCase(),
-        category: stop.meal ? "other" : "activity",
+        category: stop.meal ? "food" : "activity",
         note: stop.meal ?? null,
         day: date,
         placeId: stop.placeId,

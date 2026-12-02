@@ -155,6 +155,10 @@ function dbError(error: PostgrestError): ApiError {
     if (error.code === "42P01" || error.code === "PGRST205" || error.code === "42703" || error.code === "PGRST204") {
         return new ApiError(503, "the database is not up to date; run the files in supabase/migrations, in order, in the Supabase SQL Editor");
     }
+    // food came back as a category in migration 0007; before it runs, the old check refuses a food expense
+    if (error.code === "23514" && error.message.includes("expenses_category_check")) {
+        return new ApiError(503, "food expenses need the database update in supabase/migrations/0007_food.sql; run it in the Supabase SQL Editor, or save this one as Other for now");
+    }
     console.error("supabase:", error.code, error.message);
     return new ApiError(500, "the database could not save or load the trip");
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitBudget, leaveOut, plannedTotal, recap, spending, tripToday, withBudget, type Expense } from "../lib/money";
+import { fitBudget, leaveOut, outsideBudget, plannedTotal, recap, spending, tripToday, withBudget, type Expense } from "../lib/money";
 import type { Draft, Evaluation, Leg, TimedStop, TripState } from "../lib/types";
 import { costs, intake, registry } from "./fixtures";
 
@@ -73,7 +73,8 @@ describe("spending", () => {
         expect(m.phase).toBe("before");
         expect(m.planned.activity).toBe(130);
         expect(m.planned.transport).toBe(20);
-        expect("food" in m.planned).toBe(false);
+        // meals are never planned: food has a row of its own, always 0 in the plan
+        expect(m.planned.food).toBe(0);
         expect(m.days.map((d) => d.planned)).toEqual([65, 50, 35]);
         expect(m.plannedTotal).toBe(150);
         expect(m.projected).toBe(150);
@@ -101,14 +102,32 @@ describe("spending", () => {
         expect(m.projected).toBe(20);
     });
 
+    it("shows food but keeps it out of the budget, the day's total held to the plan and the recap's overruns", () => {
+        const list = [spent(45, { category: "food", day: "2027-01-15" }), spent(20, { day: "2027-01-15" })];
+        const m = spending(intake(), evaluation(), list, at("2027-01-20"));
+        expect(m.spent.food).toBe(45);
+        expect(m.spentBudget).toBe(20);
+        expect(m.days.find((d) => d.date === "2027-01-15")!.spent).toBe(20);
+        expect(m.planned.food).toBe(0);
+        const r = recap(m, list);
+        expect(r.food).toBe(45);
+        expect(r.overPlan.map((o) => o.category)).not.toContain("food");
+        expect(outsideBudget("food")).toBe(true);
+        expect(outsideBudget("lodging")).toBe(true);
+        expect(outsideBudget("other")).toBe(false);
+    });
+
     it("gives one person's share of split expenses", () => {
         const list = [spent(90, { split: 3 }), spent(40, { split: 2, category: "lodging" }), spent(5)];
         expect(spending(intake(), evaluation(), list, at("2027-01-20")).share).toBe(30 + 20 + 5);
     });
 
-    it("counts an old food expense as other", () => {
-        const old = spent(12, { category: "food" as never });
-        expect(spending(intake(), evaluation(), [old], at("2027-01-20")).spent.other).toBe(12);
+    it("keeps a food expense as food, never other, and out of the budget", () => {
+        const m = spending(intake(), evaluation(), [spent(12, { category: "food" })], at("2027-01-20"));
+        expect(m.spent.food).toBe(12);
+        expect(m.spent.other).toBe(0);
+        expect(m.spentBudget).toBe(0);
+        expect(m.share).toBe(12);
     });
 
     it("reads today in the trip's time zone", () => {

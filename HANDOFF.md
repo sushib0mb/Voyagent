@@ -56,7 +56,7 @@ against real transit, hours and budget). Everything after planning works without
 
 ## Testing
 
-- `npm test` (309 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
+- `npm test` (310 tests, no network), `npx next typegen` then `npx tsc --noEmit`, `npx eslint .`, `npx next build`. All
   pass on `main` as merged.
 - **Never run real Claude plans without the project owner's OK**: they cost money. Nothing added in this round calls
   Claude.
@@ -103,7 +103,8 @@ History.
    deployed site, most simply behind an env flag. Not done until the owner says so.
 2. **Review the before-trip tables** in `lib/beforeTrip.ts` before presenting: they are general guidance written in
    December 2026, not live data (entry rules change, ETIAS and K-ETA dates especially).
-3. **Run migration 0006** so Mark as paid works.
+3. **Run migrations 0006 and 0007** (in that order, SQL Editor): 0006 so Mark as paid works, 0007 so food
+   expenses save (until then a food expense is refused with a message naming the file; everything else works).
 4. **A teammate decides on the map change.** It is on branch `claude/map-readability-462888` (commit `e5b5614`, pushed,
    not merged): map readability is a team priority, so a teammate chooses whether it is good and merges it themselves.
    To see it, check out the branch, `npm run dev`, `/dev` "Load Boston" (six days), and look at the map in "all days"
@@ -153,11 +154,11 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 8. ~~**Close the trip**~~: done (see "Close the trip" above). Left: a payment whose payee has no account can never
    be confirmed, so such a trip stays "waiting" (the owner could confirm for a person with no account); the CSV is
    not offered over MCP.
-9. ~~**"I paid" on each stop**~~: done (`lib/paid.ts`): "I paid" under a stop on Plan and Today opens the Money tab's
-   form filled in; a stop paid for shows "✓ paid 24 USD" linking to the expense. `/dev` "A stop already paid". Open:
-   a meal is saved as "other", which counts against the budget, while the budget says meals are outside it (food was
-   dropped as a category in migration 0003); a meal held at a sight shares its place id, so paying one marks both as
-   paid. Decide: hide "I paid" on meals, or bring back a food category kept outside the budget (a migration).
+9. ~~**"I paid" on each stop**~~: done (`lib/paid.ts`): an outlined "I paid" button on the stop's price line on Plan
+   (under the stop on Today), named for its stop on hover and for screen readers, opens the Money tab's form filled in;
+   a stop paid for shows "✓ paid 24 USD" linking to the expense. `/dev` "A stop already paid". Food is a category
+   again (migration 0007), shown on Money and in the split but outside the budget like lodging; a meal paid for is
+   saved as food. Open: a meal held at a sight shares its place id, so paying one marks both as paid.
 10. ~~**Leave-now reminders**~~: done (see "Leave-now reminders" above): clock-based, no location. True push reminders
     and location-aware reminders are written up in `FUTURE_PLANS.md`.
 11. **Bulk expenses by chat** ("taxi 24 split with Sam, museum 40 for all" becomes several expenses) and **exchange

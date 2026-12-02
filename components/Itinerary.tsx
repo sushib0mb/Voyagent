@@ -48,20 +48,21 @@ export interface Pay {
     expenses: Expense[];
 }
 
-// under a stop: "paid 24 USD" linking to that expense on the Money tab when something was paid there, else "I paid",
-// which opens the Money tab's form filled in from the stop. a free stop offers it only while its row is picked
-export function PayLink({ pay, date, index, placeId, cost, picked }: { pay: Pay; date: string; index: number; placeId: string; cost: number; picked: boolean }) {
+// beside a stop's price: "paid 24 USD" linking to that expense on the Money tab when something was paid there, else
+// an "I paid" button, which opens the Money tab's form filled in from the stop. a free stop offers it only while its row
+// is picked. both name the stop for screen readers and on hover, since several sit close together in a day
+export function PayLink({ pay, date, index, placeId, name, cost, picked }: { pay: Pay; date: string; index: number; placeId: string; name: string; cost: number; picked: boolean }) {
     const money = `/trips/${encodeURIComponent(pay.tripId)}/expenses`;
     const p = paidAt(pay.expenses, date, placeId);
     if (p)
         return (
-            <Link className="pay-link is-paid" href={money + expenseHash(p.expenses[0].id)} title="see this expense on the Money tab">
+            <Link className="pay-link is-paid" href={money + expenseHash(p.expenses[0].id)} title={`see what you paid for ${name} on the Money tab`}>
                 ✓ {paidText(p)}
             </Link>
         );
     if (cost <= 0 && !picked) return null;
     return (
-        <Link className="pay-link" href={money + payHash(date, index)} title="add what you paid here as an expense">
+        <Link className="pay-link" href={money + payHash(date, index)} title={`add what you paid for ${name} as an expense`} aria-label={`I paid for ${name}`}>
             I paid
         </Link>
     );
@@ -263,13 +264,17 @@ function DayTable({
                                         {s.name}
                                         <Marks marks={marks} />
                                     </button>
-                                    {s.cost > 0 && (
-                                        <span className="muted tt-cost">
-                                            {" "}
-                                            · {Math.round(s.cost)} {currency}
+                                    {/* the price and "I paid" share a line under the name, so each button plainly belongs to its stop */}
+                                    {(s.cost > 0 || (pay && here)) && (
+                                        <span className="tt-price">
+                                            {s.cost > 0 && (
+                                                <span className="muted tt-cost">
+                                                    {Math.round(s.cost)} {currency}
+                                                </span>
+                                            )}
+                                            {pay && <PayLink pay={pay} date={d.date} index={s.index} placeId={s.placeId} name={s.name} cost={s.cost} picked={here} />}
                                         </span>
                                     )}
-                                    {pay && <PayLink pay={pay} date={d.date} index={s.index} placeId={s.placeId} cost={s.cost} picked={here} />}
                                     {s.note && <p className="tt-note">{s.note}</p>}
                                 </td>
                                 <td className="tt-stay">{stay(s.endMin - s.startMin)}</td>

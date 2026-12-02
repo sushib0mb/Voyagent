@@ -34,9 +34,10 @@ The planning pipeline, in order:
 - `lib/apiKey.ts`: whose Anthropic key a run uses (the user's own, or the server's unless `REQUIRE_USER_KEY`).
 - `lib/supabase/browser.ts` + `lib/account.ts`: guest (anonymous) users, password and Google sign-in, password reset, sign out.
 - `lib/limits.ts`: in-memory rate limits, per server process.
-- `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
+- `lib/money.ts`: spending vs. plan, the budget re-plan (`fitBudget`, `leaveOut`) and the after-trip recap; food and
+  lodging are shown but outside the budget (`outsideBudget`; food came back in migration 0007, meals are never planned); expenses and receipt photos are stored by `lib/store.ts` (private `receipts` bucket, migration 0003).
 - `lib/paid.ts` (pure): "I paid" on a stop. `paidPrefill` fills the Money tab's expense form from a stop (the day, the
-  place, the planned price for everyone, the trip's currency, activity for a sight or other for a meal, everyone sharing,
+  place, the planned price for everyone, the trip's currency, activity for a sight or food for a meal, everyone sharing,
   the signed-in payer); `paidAt` finds what was already paid there, so the stop shows "✓ paid 24 USD" linking to it.
   The Plan tab (`Itinerary`'s `PayLink`, on stops with a cost, a free one once its row is picked) and Today (stops under
   way or made) link to the Money tab with `#pay=<date>.<stop index>` or `#expense-<id>`, which `components/Expenses.tsx`

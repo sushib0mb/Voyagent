@@ -33,9 +33,9 @@ describe("paidPrefill", () => {
         expect(f).toEqual({ amount: 75, currency: "USD", category: "activity", note: null, day: "2026-12-10", placeId: "museum", split: 1, paidBy: "p-sam", sharedWith: null });
     });
 
-    it("files a meal as other, named in the note", () => {
+    it("files a meal as food (outside the budget), named in the note", () => {
         const f = paidPrefill(intake, "2026-12-10", { placeId: "diner", cost: 45.456, meal: "lunch" }, people, "u-owner");
-        expect(f.category).toBe("other");
+        expect(f.category).toBe("food");
         expect(f.note).toBe("lunch");
         expect(f.amount).toBe(45.46);
     });
