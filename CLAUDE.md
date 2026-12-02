@@ -100,6 +100,9 @@ handoff: what exists, setup, what was never tested, and what to build next.
   for sign-in only.
 - Tests live in `tests/`; the Vitest timezone is set to one with daylight saving on purpose.
 - Prefer plain explanations. Ask before expensive operations. Restaurant ratings are parked.
+- **Claude is never a co-author.** No `Co-Authored-By: Claude` (or any Claude/Anthropic attribution) in commit
+  messages or PR bodies, for anyone on the team. `.claude/settings.json` turns Claude Code's attribution off,
+  `.githooks/commit-msg` strips such a line (on after `npm install`), and a GitHub check fails a push that has one.
 
 ## History
 

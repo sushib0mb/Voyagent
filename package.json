@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "bench": "tsx bench/score.ts",
     "bench:revisions": "tsx bench/revisions.ts",
-    "samples": "tsx bench/samples.ts"
+    "samples": "tsx bench/samples.ts",
+    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
