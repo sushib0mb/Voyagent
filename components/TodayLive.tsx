@@ -758,7 +758,10 @@ function CutChoices({ cuts, days, today, startDate, viewer, busy, onApply }: { c
                             <b>{c.name}</b> {c.to ? `moves from day ${n(c.from)} to day ${n(c.to)}` : `is left out of the trip (was day ${n(c.from)})`}
                         </span>
                         {!viewer && (
-                            <select aria-label={`what to do with ${c.name}`} value={picks[c.placeId] ?? outcome(c)} disabled={busy} onChange={(e) => setPicks({ ...picks, [c.placeId]: e.target.value })}>
+                            <select
+                                aria-label={`what to do with ${c.name}`}
+                                className={(picks[c.placeId] ?? outcome(c)) !== outcome(c) ? "is-changed" : undefined}
+                                value={picks[c.placeId] ?? outcome(c)} disabled={busy} onChange={(e) => setPicks({ ...picks, [c.placeId]: e.target.value })}>
                                 {days.map((d) => (
                                     <option key={d} value={d}>
                                         {d === c.from ? "Keep on" : "Move to"} day {n(d)}
