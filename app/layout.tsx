@@ -6,6 +6,7 @@ import GuestTripsOffer from "@/components/GuestTripsOffer";
 import PendingInvite from "@/components/PendingInvite";
 import SessionSwitch from "@/components/SessionSwitch";
 import DevBar from "@/components/DevBar";
+import SiteFooter from "@/components/SiteFooter";
 import "./globals.css";
 
 // one family for the whole app: its width axis gives the timetable its condensed figures and headings, while
@@ -38,6 +39,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     </Suspense>
                     {children}
                 </main>
+                {/* reads the address (it stays off the plan tab and the invite page) */}
+                <Suspense fallback={null}>
+                    <SiteFooter />
+                </Suspense>
             </body>
         </html>
     );

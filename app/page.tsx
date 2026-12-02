@@ -52,12 +52,6 @@ export default function Home() {
             </nav>
 
             </Reveal>
-
-            <p className="landing-foot">
-                Voyagent, a CS598 final project. Photos from <a href="https://unsplash.com">Unsplash</a>. Map data ©{" "}
-                <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Transit routes from{" "}
-                <a href="https://transitous.org">Transitous</a>.
-            </p>
         </section>
     );
 }
