@@ -7,7 +7,9 @@ import { tripStore } from "@/lib/store";
 
 // Voyagent's MCP server over Streamable HTTP, for the user's own agent. stateless: every request carries the
 // user's agent token and gets a fresh server, so any server instance can answer it. what an agent is working
-// on between calls is kept on the trip itself (lib/mcp/server.ts)
+// on between calls is kept on the trip itself (lib/mcp/server.ts). being stateless, a request never sees the
+// client's initialize, so start_trip asks its questions in its reply rather than by elicitation, which needs a
+// session (BRANCH_NOTES.md, structured MCP)
 
 // the final check runs real transit lookups for every leg and can take a few minutes
 export const maxDuration = 300;

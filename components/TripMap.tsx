@@ -5,7 +5,7 @@ import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, Popup, setWor
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dayColor } from "@/lib/colors";
 import { ARROW_SIZE, buildMapData, daySteps, LABEL_SIZE, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
-import type { Evaluation, Registry } from "@/lib/types";
+import type { Evaluation, Place, Registry } from "@/lib/types";
 
 // the bundler breaks maplibre's own worker path, postinstall copies the worker into public
 setWorkerUrl("/maplibre-gl-worker.mjs");
@@ -52,6 +52,8 @@ interface Props {
     evaluation: Evaluation;
     registry: Registry;
     hotelId: string;
+    // places to stay offered by the "Choose your base" card, numbered in its order
+    candidates?: { place: Place }[];
     // the day shown alone, null for every day
     day: number | null;
     onDay: (day: number | null) => void;
@@ -200,7 +202,7 @@ function fit(map: MapLibre, coords: [number, number][], maxZoom = 15) {
     map.fitBounds(bounds, { padding: { top: pad(70, h), bottom: pad(90, h), left: pad(50, w), right: pad(50, w) }, maxZoom, duration: reducedMotion() ? 0 : 600 });
 }
 
-export default function TripMap({ evaluation, registry, hotelId, day, onDay, focus, onFocus }: Props) {
+export default function TripMap({ evaluation, registry, hotelId, candidates, day, onDay, focus, onFocus }: Props) {
     const container = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibre | null>(null);
     const linesRef = useRef<Collection>({ type: "FeatureCollection", features: [] });
@@ -354,6 +356,25 @@ export default function TripMap({ evaluation, registry, hotelId, day, onDay, foc
     useEffect(() => {
         coordsRef.current = data.coords;
     });
+
+    // hotels offered as a base: numbered rings, framed together with the trip while they are offered
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || !candidates?.length) return;
+        const markers = candidates.map(({ place: p }, i) => {
+            const el = document.createElement("div");
+            const dot = document.createElement("span");
+            dot.className = "trip-marker trip-marker--candidate";
+            dot.textContent = String(i + 1);
+            dot.title = `hotel option ${i + 1}: ${p.name}`;
+            el.appendChild(dot);
+            return new Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map);
+        });
+        fit(map, [...coordsRef.current, ...candidates.map(({ place: p }) => [p.lon, p.lat] as [number, number])]);
+        return () => {
+            for (const m of markers) m.remove();
+        };
+    }, [candidates]);
     useEffect(() => {
         const el = container.current;
         if (!el) return;

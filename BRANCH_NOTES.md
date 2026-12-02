@@ -1,3 +1,43 @@
+# Hotel help and structured MCP (branch `claude/hotel-and-mcp-23a563`)
+
+Cut from `claude/trip-phases`. No database change (the new `hotelHelp` answer lives in the trip's `intake` JSON). Nothing here calls Claude.
+
+## 1. Hotel help
+
+| Area | Change | Where |
+|---|---|---|
+| Form | With the hotel left empty, the form asks "Want help choosing where to stay?" (yes by default). Stored as `intake.hotelHelp`. | `components/TripForm.tsx`, `lib/types.ts`, `lib/store.ts` |
+| Candidates | Hotels (and hostels, guest houses...) around the middle of the plan's sights from the free Nominatim search, a wider box if few; the 6 nearest are each timed to every sight with one batched Transitous one-to-many request (weekday 10:00, as the scheduler measures). Walkable sights use the walk time; sights transit cannot reach use the rough estimate and the average gets a `~`. Car trips use driving estimates. The best 3 are offered, and the planner's current base is scored too for comparison. | `lib/hotelSearch.ts`, `app/api/hotels` |
+| Card | "Choose your base" at the top of the Plan tab's days while no hotel is named (owner only). Loads by itself when the traveler said yes, or when opened from the checklist link; otherwise one button. Each option: name, area, average minutes, "Price not checked" and a Booking.com search link for the trip's dates and travelers. The three show on the map as dashed numbered rings. | `components/ChooseBase.tsx`, `components/TripMap.tsx`, `app/globals.css` |
+| Picking | "Stay here" names the hotel in the request, makes it every day's base and rebuilds with `buildTrip` through `/api/revise` (real transit, no Claude), then saves with the usual version check. A plan with no state just swaps its base and is checked again. | `lib/hotels.ts` (`withHotel`), `components/TripView.tsx` |
+| Checklist | "Choose where to stay" links to the card (`#choose-base`) from Prepare and the head's Next step, and is done once a hotel is named. The head re-reads its next step after a save on the Plan tab. | `lib/prepare.ts`, `components/Prepare.tsx`, `components/TripPageHead.tsx` |
+| MCP | `hotel_options` (three hotels with averages and booking links) and `choose_hotel` (rebuild and save, reports what moved). `create_trip` takes `hotel_help`; `finalize_trip` reminds the agent to offer hotels. | `lib/mcp/server.ts`, `lib/changes.ts` |
+| Dev | `/dev`, "See a condition: hotel help and agents": "<city> without a hotel" per sample (its hotel cleared, help asked for, its hotel kept as the planner's base) shows the card; "Trip an agent just started" saves a trip with no plan, as `start_trip` leaves it (the Plan tab's "No plan yet"); the questions `start_trip` asks are listed. A separate section from `claude/dev-conditions`' "See a condition", so both merge. | `components/DevTools.tsx`, `app/globals.css` |
+
+**Checked:** tests (`tests/hotels.test.ts`, `tests/prepare.test.ts`, `tests/mcp.test.ts`), `tsc`, `eslint`. In the browser (dev server, guest): Boston "without a hotel": the card loaded by itself with The Whitney Hotel, Wyndham Boston Beacon Hill and J. Miller Flats (26-27 min average to 50 sights, against 31 min from the planner's Back Bay base) and their rings on the map; "Stay here" rebuilt the days around The Whitney Hotel, saved, and Prepare showed "Where you stay ✓". Tokyo "without a hotel": the Prepare link opened the Plan tab at the card (`#choose-base`) with APA Hotel, Shoryukan and a third at 28-29 min, against 27 min from the planner's Shinjuku base; the card now says when the planner's spot is already as quick (picking a hotel then gives a real place to sleep, not shorter rides).
+
+**Not checked:** the booking link's results on Booking.com itself; a car trip in the browser; `hotel_options` / `choose_hotel` from a real MCP client.
+
+## 2. Structured MCP: the main way to start and edit a trip
+
+| Area | Change | Where |
+|---|---|---|
+| One set of questions | Every question a trip starts from (destination, dates, flights, hotel or help choosing, travelers, budget and currency, getting around, longest walk, car rate, pace, interests) is in one table keyed by every `Intake` field, so a new field without a question does not compile. The form takes its labels, hints and choices from it; MCP takes its schema, its question list and its elicitation form from it. A test holds the form to it. | `lib/intakeQuestions.ts`, `components/TripForm.tsx`, `tests/intakeQuestions.test.ts` |
+| `start_trip` | Replaces `create_trip`. Takes every answer by field, all optional. With a client that declared the elicitation capability, the missing ones are asked in a form (`elicitation/create`, up to three rounds, since an answer can open a question: a flight's time, a car's rate, help with the hotel). Otherwise nothing is created and it returns the open questions with their choices and suggestions for the agent to ask. A blank is a real answer where the question allows it (no flight, no hotel yet). | `lib/mcp/server.ts` |
+| Prompt and instructions | `plan_trip` now starts with the questions (its `request` is optional) and says never to answer for the traveler; the server instructions list the edit tools. | `lib/mcp/server.ts` |
+| Edits rebuild | `remove_stop`, `move_to_day`, `add_stop` now change the plan's state and rebuild with `buildTrip` (the website's `/api/revise` path: real transit, open meals filled nearby, no Claude), instead of patching the days and dropping the state. Moving pins the sight to the day; restaurants follow their sights. Plans without a state (edited stop by stop before) keep the old patch-and-check. | `lib/mcp/server.ts` |
+| New edit tools | `set_day` (late start, early end, pace of one day, or clear), `budget_options` (read-only: projected spend from real expenses plus the plan, paid sights to leave out, suggested ones), `fit_budget` (`leaveOut` then rebuild), plus the hotel tools from part 1. | `lib/mcp/server.ts`, `lib/money.ts` |
+| Replies | After each change: what moved (`lib/changes.ts`: sights added, dropped, moved between days, restaurants swapped, the base), what the app fixed by itself, the plan with stop indexes, and the check's errors and warnings. | `lib/changes.ts` |
+| Saving | Every edit saves over the version it loaded, so a change made on the website in the meantime gets a 409 ("changed elsewhere") instead of being overwritten; an open trip page updates live as before. | `lib/store.ts` (unchanged) |
+
+**Elicitation over HTTP:** the `/api/mcp` endpoint is stateless (each request gets a fresh server, so any server instance can answer). A stateless server never sees the client's `initialize`, so it does not know the client can elicit, and it could not receive the answer anyway (it arrives as a new request). Over the deployed endpoint, clients therefore get the `start_trip` question list, which works everywhere. The elicitation path is used on any connection that keeps a session (tested with the SDK's in-memory transport). Making it work over HTTP needs stateful MCP sessions (session ids kept in memory or a shared store), which on Vercel means sticky sessions or a store: a decision for later.
+
+**Checked:** 183 tests (`tests/mcp.test.ts` drives the real server with an MCP client: questions refused and listed, dependent questions, elicitation with two rounds, a declined form, move/remove/add/set_day rebuilding and saving, a 409 on a stale version, budget options and fit; `tests/intakeQuestions.test.ts`), `tsc`, `eslint`, `next build`. In the browser: the form's labels from the shared questions and the hotel question appearing when the hotel is cleared.
+
+**Not checked:** any of it from a real MCP client (Claude Desktop, Claude Code, MCP Inspector: the Inspector is an npm download, not run without the owner's OK); a real elicitation form in a client; the rebuild tools' timing on a real multi-day trip over MCP (each rebuild runs real transit for every leg, a minute or two, within the 300 s limit).
+
+---
+
 # Invite sign-in flow (branch `claude/join-flow`)
 
 Cut from `claude/profile`. No database change. **Supabase dashboard:** add `http://localhost:3000/join` to Authentication, URL Configuration, Redirect URLs (and `SITE/join` when deployed).

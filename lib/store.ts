@@ -22,6 +22,7 @@ const IntakeSchema = z.object({
     departureAirport: z.string().max(200),
     departureTime: z.string().max(5),
     hotel: z.string().max(300),
+    hotelHelp: z.boolean().optional(),
     adults: z.number().int().min(0).max(50),
     kids: z.number().int().min(0).max(50),
     budget: z.number().min(0),

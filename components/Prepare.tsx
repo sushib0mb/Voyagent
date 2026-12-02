@@ -63,7 +63,7 @@ export default function Prepare({ id }: { id: string }) {
                             <p className="prepare-detail">{item.detail}</p>
                         </div>
                         {!item.done && (
-                            <Link href={hrefs[item.tab]} className="prepare-go">
+                            <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
                                 {TAB_NAMES[item.tab]} →
                             </Link>
                         )}

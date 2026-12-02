@@ -10,6 +10,9 @@ export interface Intake {
     departureAirport: string;
     departureTime: string;
     hotel: string;
+    // with no hotel named: whether the traveler wants the app to suggest where to stay (the Plan tab's "Choose
+    // your base" card). missing on trips from before the question existed
+    hotelHelp?: boolean;
     adults: number;
     kids: number;
     budget: number;

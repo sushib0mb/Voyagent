@@ -45,12 +45,18 @@ export interface CheckItem {
     detail: string;
     done: boolean;
     tab: TripTab;
+    // a place on that tab to go straight to, e.g. the Plan tab's "Choose your base" card
+    anchor?: string;
 }
 
 export interface NextStep {
     text: string;
     tab: TripTab;
+    anchor?: string;
 }
+
+// the Plan tab's "Choose your base" card (components/ChooseBase.tsx)
+export const BASE_ANCHOR = "choose-base";
 
 // before the first day, during, or after the last. a trip with no dates yet is still being planned
 export function tripPhase(today: string, startDate: string, nights: number): Phase {
@@ -83,7 +89,14 @@ export function checklist(f: TripFacts): CheckItem[] {
         items.push(
             f.hotel.trim()
                 ? { id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" }
-                : { id: "stay", title: "Choose where to stay", detail: "No hotel was given, so the plan starts each day from a central base the planner picked.", done: false, tab: "plan" },
+                : {
+                      id: "stay",
+                      title: "Choose where to stay",
+                      detail: "No hotel yet, so each day starts from a central spot the planner picked. The Plan tab suggests three hotels near your sights, timed by transit.",
+                      done: false,
+                      tab: "plan",
+                      anchor: BASE_ANCHOR,
+                  },
         );
         items.push(
             f.flights
@@ -127,7 +140,7 @@ export function nextStep(f: TripFacts): NextStep | null {
         return { text: `Day ${day} of ${f.nights + 1}: ${money(f.spentToday, f.currency)} spent today`, tab: "plan" };
     }
     const todo = checklist(f).find((i) => !i.done);
-    if (todo) return { text: todo.title, tab: todo.tab };
+    if (todo) return { text: todo.title, tab: todo.tab, ...(todo.anchor ? { anchor: todo.anchor } : {}) };
     if (!f.startDate) return null;
     const days = Math.round((Date.parse(f.startDate) - Date.parse(f.today)) / 86_400_000);
     return { text: days === 1 ? "Ready to go: the trip starts tomorrow" : `Ready to go: the trip starts in ${days} days`, tab: "prepare" };

@@ -2,13 +2,20 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { placeLine, prepareRegistry } from "../agent";
 import { ApiError } from "../auth";
+import { planChanges } from "../changes";
 import { evaluatePlan } from "../checker";
 import { geocode, searchPlaces } from "../geo";
+import { hotelOptions } from "../hotelSearch";
+import { answerShape, elicitSchema, fromFields, fromForm, missingQuestions, QUESTIONS, questionLine, toIntake } from "../intakeQuestions";
+import { bookingLink, hotelChosen, hotelMinutes, withHotel } from "../hotels";
 import { checkLimiter } from "../limits";
+import { fitBudget, leaveOut, spending } from "../money";
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
 import type { Store, Trip, TripInput } from "../store";
 import { addDays, minToHhmm } from "../time";
-import type { Draft, DraftStop, Evaluation, Intake, Registry } from "../types";
+import { buildTrip } from "../trip";
+import { shortlistFromDraft } from "../scheduler";
+import type { DaySetting, Draft, DraftStop, Evaluation, Intake, Registry, ShortlistItem, TripState } from "../types";
 
 // Voyagent's MCP server: the user's own agent (Claude Desktop, Claude Code, Codex, ...) plans and edits the
 // user's trips with the same tools the built-in planner uses. the agent decides and pays for its own model;
@@ -19,14 +26,19 @@ const AGENT_LIMITS = { schedules: 10, mealRounds: 10, finalizes: 3 };
 
 export const INSTRUCTIONS = `Voyagent plans trips that work in the real world. You pick the places; Voyagent arranges them into days, checks every leg against real transit timetables, opening hours, flights and the budget, repairs what it can, and saves the trip on the user's Voyagent website, where they see your changes live.
 
-To plan a new trip: create_trip, then find_place / search_places for sights, schedule_trip with a shortlist (repeat to improve it), choose_meals for the meal slots it reports, and finalize_trip to run the real check and save. To change a saved trip: get_trip, then remove_stop, move_to_day, add_stop (each re-checks and saves), or plan again from schedule_trip. Use place ids from the tools' results only; never invent places. The prompt "plan_trip" has the full workflow.`;
+To start a trip, call start_trip with what the traveler already told you; it asks the rest of the website's questions (by a form when your client supports elicitation, otherwise it returns them for you to ask) and refuses to start until they are answered. Never guess an answer. Then find_place / search_places for sights, schedule_trip with a shortlist (repeat to improve it), choose_meals for the meal slots it reports, and finalize_trip to run the real check and save.
+
+To change a saved trip: get_trip, then remove_stop, move_to_day, add_stop, set_day (late start, early end, pace of one day), budget_options and fit_budget, hotel_options and choose_hotel. Each one re-arranges the days with real transit, with no AI on Voyagent's side, saves, and reports what moved and any problems. Use place ids from the tools' results only; never invent places. The prompt "plan_trip" has the full workflow.`;
 
 const WORKFLOW = `How to plan with Voyagent's tools:
-1. create_trip with the traveler's request. It returns the trip id and the known places (hotel, airports).
+1. start_trip with every answer the traveler already gave. Voyagent needs the same answers as its website form: destination, first day and nights, flights (airports and times, or none), the hotel or whether they want help choosing one, adults and kids, budget and currency, how they get around and the longest walk (and the car's daily rate with a car), the pace and their interests. Missing answers are asked by a form when your client supports it; otherwise start_trip lists the questions with their choices and suggestions: ask the traveler all of them in one message, then call start_trip again with everything. Never fill in an answer the traveler did not give; a suggestion is only a suggestion. Once started it returns the trip id and the known places (hotel, airports).
 2. Find every sight yourself: start from the destination's essentials you know (its most famous museums, landmarks, parks, markets and neighbourhoods) plus the traveler's interests, and look each up with find_place; use search_places for a type of place near a known one. Every place must come from these results; refer to it by its id.
 3. schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. Voyagent groups nearby places into days, orders them, fits opening hours and the pace, and reports the days, what it dropped, problems, free time and the meal slots with nearby open restaurants. It then checks the days against real transit timetables (this can take a minute or two), re-arranges them once with real travel times if something fails, and lists what the real check still found. Improve the shortlist from the report and schedule again if needed.
 4. choose_meals for every meal slot, all in one call where you can. If you can search the web, look for well-reviewed places near the slots; a place you find by name must be looked up with find_place first. Picks too far from the slot or closed then are rejected; pick again for those.
 5. finalize_trip: checks again with the restaurants in it (this takes one to three minutes), re-arranges with real travel times if needed, and saves the trip. Then tell the traveler the plan in a few sentences, including anything dropped or unconfirmed.
+6. If the traveler has no hotel and wanted help choosing, call hotel_options, show the three hotels with their average transit time (the price is not checked: give the booking link), and choose_hotel with their pick.
+
+Changing a saved trip afterwards costs Voyagent no AI: remove_stop, move_to_day, add_stop, set_day, fit_budget and choose_hotel each re-arrange the days with real transit and save. Read the "changes" they return and tell the traveler what moved.
 
 Shortlist rules:
 - Offer enough for the pace plus a few spares: relaxed 2-3, normal 3-5, packed 5-7 sights per full day. Priority "must" for the traveler's must-sees and the destination's highlights, "nice" for the rest; the scheduler drops nice ones first.
@@ -67,6 +79,7 @@ function describeRequest(intake: Intake) {
         `budget ${intake.budget} ${intake.currency}, getting around by ${intake.getAround}, max walk ${intake.maxWalkMin} min, pace ${intake.pace}`,
     ];
     if (intake.hotel) lines.push(`hotel: ${intake.hotel}`);
+    else lines.push(`hotel: none chosen yet${intake.hotelHelp ? "; the traveler wants help choosing (hotel_options, then choose_hotel)" : ""}`);
     if (intake.arrivalAirport) lines.push(`arrives ${intake.arrivalAirport} ${intake.arrivalTime}`);
     if (intake.departureAirport) lines.push(`departs ${intake.departureAirport} ${intake.departureTime}`);
     if (intake.interests) lines.push(`interests: ${intake.interests}`);
@@ -115,6 +128,16 @@ function describeTrip(trip: Trip, work: Work) {
     return lines.join("\n");
 }
 
+// a form's answers checked one by one against start_trip's own schema: a bad one stays open and is asked again
+function valid(answers: Partial<Intake>): Partial<Intake> {
+    const out: Record<string, unknown> = {};
+    for (const q of QUESTIONS) {
+        const v = answers[q.key];
+        if (v !== undefined && answerShape[q.field].safeParse(v).success) out[q.key] = v;
+    }
+    return out as Partial<Intake>;
+}
+
 // ---- the server -------------------------------------------------------------------------------------------
 
 // a plan in the app's own types as the store's input, whose json schemas only check the top level
@@ -131,7 +154,7 @@ function failure(e: unknown): Text {
     return reply(e instanceof Error ? e.message : String(e), true);
 }
 
-const tripId = z.string().describe("the trip's id, from list_trips or create_trip");
+const tripId = z.string().describe("the trip's id, from list_trips or start_trip");
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD");
 const stopIndex = z.number().int().min(0).describe("the stop's [index] in its day, from get_trip");
 
@@ -174,7 +197,30 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         draft = { ...draft, state: undefined };
         const evaluation = await slow(() => evaluatePlan(trip.intake, draft, registry, { signal }));
         const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake: trip.intake, draft, evaluation, registry }));
-        return `${what}; checked and saved as version ${saved.version}.\n\n${describePlan(draft, evaluation, registry)}\n\n${describeIssues(evaluation)}`;
+        return summary(trip, draft, evaluation, registry, saved.version, what);
+    }
+
+    // the free rebuild, the same path as the website's edits (/api/revise): the days are arranged again from the
+    // edited state with real transit, open meals get a nearby restaurant, no model is called. saved over the
+    // version just loaded, so a change made elsewhere in the meantime gets a 409 instead of being overwritten
+    async function rebuild(trip: Trip, registry: Registry, state: TripState, signal: AbortSignal, what: string, intake: Intake = trip.intake) {
+        const built = await slow(() => buildTrip(intake, state, registry, { previous: trip.draft, fillMeals: true, signal }));
+        const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake, draft: built.draft, evaluation: built.evaluation, registry }));
+        return summary(trip, built.draft, built.evaluation, registry, saved.version, what, built.adjustments);
+    }
+
+    // what an agent reads after a change: what moved, what the app fixed by itself, the plan and the check's problems
+    function summary(trip: Trip, draft: Draft, evaluation: Evaluation, registry: Registry, version: number, what: string, adjustments: string[] = []) {
+        const moved = planChanges(trip.draft, draft, registry);
+        const errors = evaluation.issues.filter((i) => i.level === "error").length;
+        return [
+            `${what}; checked with real transit and saved as version ${version} (the traveler's open page updates by itself).`,
+            `changes:\n${moved.length ? moved.map((m) => `  ${m}`).join("\n") : "  no stop moved"}`,
+            ...(adjustments.length ? [`fixed by the app:\n${adjustments.map((a) => `  ${a}`).join("\n")}`] : []),
+            errors ? `the check still finds ${errors} error${errors === 1 ? "" : "s"}; see below` : "the check finds no errors",
+            describePlan(draft, evaluation, registry),
+            describeIssues(evaluation),
+        ].join("\n\n");
     }
 
     // a stop of the saved plan, by day and index
@@ -194,7 +240,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         async () => {
             try {
                 const trips = await store().list(userId);
-                if (!trips.length) return reply("no saved trips yet; create one with create_trip");
+                if (!trips.length) return reply("no saved trips yet; start one with start_trip");
                 return reply(trips.map((t) => `${t.id} | ${t.title} | ${t.startDate}, ${t.nights} nights | version ${t.version}`).join("\n"));
             } catch (e) {
                 return failure(e);
@@ -219,65 +265,49 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
     // ---- planning ----
 
     server.registerTool(
-        "create_trip",
+        "start_trip",
         {
-            title: "Create a trip",
+            title: "Start a trip",
             description:
-                "Start a new trip from the traveler's request. Looks up the destination, hotel and airports and saves an empty trip to plan with the other tools. Times are local HH:MM.",
-            inputSchema: {
-                destination: z.string().min(1).max(200),
-                start_date: date,
-                nights: z.number().int().min(0).max(30),
-                hotel: z.string().max(300).optional().describe("hotel name or address; if none, pick a central base later"),
-                arrival_airport: z.string().max(200).optional().describe("airport name or code"),
-                arrival_time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-                departure_airport: z.string().max(200).optional(),
-                departure_time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-                adults: z.number().int().min(1).max(20).default(2),
-                kids: z.number().int().min(0).max(20).default(0),
-                budget: z.number().min(0).describe("total for the trip's sights, tickets and local transport; meals, flights and hotel are not included"),
-                currency: z.string().min(3).max(3).default("USD"),
-                get_around: z.enum(["transit", "car", "mix"]).default("transit"),
-                max_walk_min: z.number().min(0).max(120).default(15),
-                car_daily_rate: z.number().min(0).default(0),
-                pace: z.enum(["relaxed", "normal", "packed"]).default("normal"),
-                interests: z.string().max(2000).default(""),
-                title: z.string().min(1).max(200).optional(),
-            },
+                "Start a new trip once the traveler has answered the same questions as Voyagent's website form. Pass every answer you have, by field; leave out what the traveler has not said. If your client supports elicitation, Voyagent asks the missing ones in a form. Otherwise nothing is created: the reply lists the open questions with their choices and suggestions, for you to ask the traveler, then call start_trip again with all the answers. Once complete, it looks up the destination, hotel and airports and saves an empty trip to plan. Times are local HH:MM; an empty string is a real answer where the question says so (no flight, no hotel yet).",
+            inputSchema: { ...answerShape, title: z.string().min(1).max(200).optional().describe("a name for the trip; default the destination") },
         },
-        run(async (a: {
-            destination: string; start_date: string; nights: number; hotel?: string; arrival_airport?: string; arrival_time?: string;
-            departure_airport?: string; departure_time?: string; adults: number; kids: number; budget: number; currency: string;
-            get_around: Intake["getAround"]; max_walk_min: number; car_daily_rate: number; pace: Intake["pace"]; interests: string; title?: string;
-        }, signal) => {
-            const intake: Intake = {
-                destination: a.destination,
-                startDate: a.start_date,
-                nights: a.nights,
-                arrivalAirport: a.arrival_airport ?? "",
-                arrivalTime: a.arrival_airport ? (a.arrival_time ?? "12:00") : "",
-                departureAirport: a.departure_airport ?? "",
-                departureTime: a.departure_airport ? (a.departure_time ?? "18:00") : "",
-                hotel: a.hotel ?? "",
-                adults: a.adults,
-                kids: a.kids,
-                budget: a.budget,
-                currency: a.currency.toUpperCase(),
-                getAround: a.get_around,
-                maxWalkMin: a.max_walk_min,
-                carDailyRate: a.car_daily_rate,
-                pace: a.pace,
-                interests: a.interests,
-            };
+        run(async (args: Record<string, unknown> & { title?: string }, signal) => {
+            let answers = fromFields(args);
+            // a client with elicitation asks its user directly: up to three rounds, since an answer can open a
+            // question (a flight's time, a car's rate, help with the hotel)
+            if (missingQuestions(answers).length && server.server.getClientCapabilities()?.elicitation) {
+                for (let round = 0; round < 3 && missingQuestions(answers).length; round++) {
+                    const form = elicitSchema(missingQuestions(answers), answers);
+                    const r = await server.server.elicitInput({ message: round ? "A few more questions for your trip:" : "Voyagent needs a few answers to plan your trip:", requestedSchema: form }, { signal });
+                    if (r.action !== "accept" || !r.content) break;
+                    answers = { ...answers, ...valid(fromForm(r.content, form)) };
+                }
+            }
+            const open = missingQuestions(answers);
+            const intake = toIntake(answers);
+            if (open.length || !intake) {
+                return [
+                    `not started yet: ${open.length} question${open.length === 1 ? "" : "s"} still open. Ask the traveler all of these in one message (offer the suggestions, do not answer for them), then call start_trip again with every answer, including the ones given before:`,
+                    ...open.map(questionLine),
+                    QUESTIONS.some((q) => q.when && answers[q.key] === undefined) ? "some answers open another question (a flight's landing time, a rental car's daily rate, help choosing a hotel); start_trip asks for those next time if they apply." : "",
+                ]
+                    .filter(Boolean)
+                    .join("\n");
+            }
             const registry = await slow(() => prepareRegistry(intake, () => {}));
             signal.throwIfAborted();
-            const saved = await store().create(userId, asInput({ title: a.title, intake, ...emptyPlan(intake), registry }));
+            const saved = await store().create(userId, asInput({ title: args.title, intake, ...emptyPlan(intake), registry }));
             const known = Object.values(registry);
             return [
                 `created trip ${saved.id}`,
+                describeRequest(intake),
                 `known places (id | name | kind | area | lat,lon | hours):\n${known.map(placeLine).join("\n")}`,
+                intake.hotel ? "" : "no hotel: pick a well-connected central place from your results as hotel_place_id for now" + (intake.hotelHelp ? "; after finalize_trip, offer hotel_options." : "."),
                 "next: find sights with find_place and search_places, then schedule_trip",
-            ].join("\n\n");
+            ]
+                .filter(Boolean)
+                .join("\n\n");
         }),
     );
 
@@ -375,25 +405,45 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const latest = await store().get(userId, trip_id);
             const saved = await store().update(userId, trip_id, latest.version, asInput({ title: latest.title, intake: latest.intake, draft, evaluation: final.evaluation, registry }));
             await store().saveWork(userId, trip_id, null);
-            return `saved as version ${saved.version}; the traveler sees it on the website now.\n\n${out.text}\n\nstop indexes for editing:\n${describePlan(draft, final.evaluation, registry)}`;
+            const stay = !hotelChosen(latest.intake) && latest.intake.hotelHelp ? "\n\nthe traveler wants help choosing where to stay: call hotel_options, show them the three options, then choose_hotel with their pick." : "";
+            return `saved as version ${saved.version}; the traveler sees it on the website now.\n\n${out.text}\n\nstop indexes for editing:\n${describePlan(draft, final.evaluation, registry)}${stay}`;
         }),
     );
 
     // ---- editing a saved plan ----
+    // a plan built from a state (every plan Voyagent made since scheduler v2) is edited by changing the state and
+    // arranging the days again, as the website does; one an agent edited stop by stop before has no state, and
+    // is patched in place and checked
+
+    function savedPlan(trip: Trip) {
+        if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it with schedule_trip and finalize_trip");
+        return trip.draft;
+    }
+
+    const nameOf = (stop: DraftStop, registry: Registry) => stop.name_en ?? registry[stop.place_id]?.name ?? stop.place_id;
 
     server.registerTool(
         "remove_stop",
         {
             title: "Remove a stop",
-            description: "Remove one stop from a day of the saved plan, then re-check the trip with real transit and save it.",
+            description:
+                "Remove one stop from the saved plan. A sight leaves the trip and the days are arranged again (the others keep their days where they can); a restaurant is replaced by another one nearby. Re-checked with real transit and saved; returns what moved.",
             inputSchema: { trip_id: tripId, day: date, index: stopIndex },
             annotations: { destructiveHint: true },
         },
         run(async ({ trip_id, day, index }: { trip_id: string; day: string; index: number }, signal) => {
             const { trip, registry } = await load(trip_id);
-            const stop = stopAt(trip.draft, day, index);
-            const draft: Draft = { ...trip.draft, days: trip.draft.days.map((d) => (d.date === day ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d)) };
-            return saveEdit(trip, registry, draft, signal, `removed ${stop.name_en ?? registry[stop.place_id]?.name ?? stop.place_id} from ${day}`);
+            const stop = stopAt(savedPlan(trip), day, index);
+            const state = trip.draft.state;
+            if (!state) {
+                const draft: Draft = { ...trip.draft, days: trip.draft.days.map((d) => (d.date === day ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d)) };
+                return saveEdit(trip, registry, draft, signal, `removed ${nameOf(stop, registry)} from ${day}`);
+            }
+            const { list, meals, rejected = [] } = state;
+            const next: TripState = stop.meal
+                ? { ...state, meals: meals.filter((m) => !(m.date === day && m.kind === stop.meal)), rejected: [...rejected, stop.place_id] }
+                : { ...state, list: { ...list, items: list.items.filter((i) => i.meal || i.place_id !== stop.place_id) } };
+            return rebuild(trip, registry, next, signal, stop.meal ? `replaced ${nameOf(stop, registry)} (${stop.meal} on ${day})` : `removed ${nameOf(stop, registry)}`);
         }),
     );
 
@@ -401,24 +451,35 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         "move_to_day",
         {
             title: "Move a stop to another day",
-            description: "Move one stop of the saved plan to another day, at a position in that day (default: the end), then re-check and save. Times follow from the order; a fixed start_after is kept.",
-            inputSchema: { trip_id: tripId, day: date, index: stopIndex, to_day: date, position: z.number().int().min(0).optional().describe("index in the new day; default the end") },
+            description:
+                "Move one sight of the saved plan to another day. The days are arranged again with the sight pinned to that day (the scheduler picks its time and order; position only applies to a plan edited stop by stop). Restaurants follow their sights: to change one, use remove_stop. Re-checked and saved; returns what moved.",
+            inputSchema: { trip_id: tripId, day: date, index: stopIndex, to_day: date, position: z.number().int().min(0).optional().describe("index in the new day, only for a plan without a state; default the end") },
         },
         run(async ({ trip_id, day, index, to_day, position }: { trip_id: string; day: string; index: number; to_day: string; position?: number }, signal) => {
             const { trip, registry } = await load(trip_id);
-            const stop = stopAt(trip.draft, day, index);
+            const stop = stopAt(savedPlan(trip), day, index);
             if (!trip.draft.days.some((d) => d.date === to_day)) throw new ApiError(400, `the trip has no day ${to_day}`);
-            const days = trip.draft.days.map((d) => (d.date === day ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d));
-            const draft: Draft = {
-                ...trip.draft,
-                days: days.map((d) => {
-                    if (d.date !== to_day) return d;
-                    const stops = [...d.stops];
-                    stops.splice(Math.min(position ?? stops.length, stops.length), 0, stop);
-                    return { ...d, stops };
-                }),
-            };
-            return saveEdit(trip, registry, draft, signal, `moved ${stop.name_en ?? registry[stop.place_id]?.name ?? stop.place_id} from ${day} to ${to_day}`);
+            const state = trip.draft.state;
+            if (!state) {
+                const days = trip.draft.days.map((d) => (d.date === day ? { ...d, stops: d.stops.filter((_, i) => i !== index) } : d));
+                const draft: Draft = {
+                    ...trip.draft,
+                    days: days.map((d) => {
+                        if (d.date !== to_day) return d;
+                        const stops = [...d.stops];
+                        stops.splice(Math.min(position ?? stops.length, stops.length), 0, stop);
+                        return { ...d, stops };
+                    }),
+                };
+                return saveEdit(trip, registry, draft, signal, `moved ${nameOf(stop, registry)} from ${day} to ${to_day}`);
+            }
+            if (stop.meal) throw new ApiError(400, `${nameOf(stop, registry)} is a restaurant; restaurants follow the sights around them. Move a sight, or remove_stop it to get another restaurant nearby`);
+            const pin = (i: ShortlistItem): ShortlistItem => ({ ...i, day: to_day, not_days: i.not_days?.filter((d) => d !== to_day) });
+            const known = state.list.items.some((i) => !i.meal && i.place_id === stop.place_id);
+            const items = known
+                ? state.list.items.map((i) => (!i.meal && i.place_id === stop.place_id ? pin(i) : i))
+                : [...state.list.items, pin({ place_id: stop.place_id, priority: "must", duration_min: stop.duration_min, cost_per_person: stop.cost_per_person, name_en: stop.name_en, note: stop.note })];
+            return rebuild(trip, registry, { ...state, list: { ...state.list, items } }, signal, `pinned ${nameOf(stop, registry)} to ${to_day}`);
         }),
     );
 
@@ -426,15 +487,16 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         "add_stop",
         {
             title: "Add a stop",
-            description: "Add a place (an id from find_place or search_places) to a day of the saved plan, then re-check and save.",
+            description:
+                "Add a place (an id from find_place or search_places) to the saved plan on a day. The days are arranged again with it pinned to that day; a place already in the trip just moves there. Re-checked and saved; returns what moved.",
             inputSchema: {
                 trip_id: tripId,
                 day: date,
                 place_id: z.string(),
                 duration_min: z.number().min(5).max(600),
                 cost_per_person: z.number().min(0),
-                position: z.number().int().min(0).optional().describe("index in the day; default the end"),
-                meal: z.enum(["lunch", "dinner"]).optional(),
+                position: z.number().int().min(0).optional().describe("index in the day, only for a plan without a state; default the end"),
+                meal: z.enum(["lunch", "dinner"]).optional().describe("only for a restaurant worth a trip by itself"),
                 start_after: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("a fixed start HH:MM the traveler must make, e.g. a booked tour"),
                 name_en: z.string().max(200).optional(),
                 note: z.string().max(500).optional(),
@@ -442,20 +504,126 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         },
         run(async (a: { trip_id: string; day: string; place_id: string; duration_min: number; cost_per_person: number; position?: number; meal?: "lunch" | "dinner"; start_after?: string; name_en?: string; note?: string }, signal) => {
             const { trip, registry } = await load(a.trip_id);
+            savedPlan(trip);
             const place = registry[a.place_id];
             if (!place) throw new ApiError(400, `unknown place id ${a.place_id}; find it with find_place or search_places first`);
             if (!trip.draft.days.some((d) => d.date === a.day)) throw new ApiError(400, `the trip has no day ${a.day}`);
-            const stop: DraftStop = { place_id: a.place_id, duration_min: a.duration_min, cost_per_person: a.cost_per_person, meal: a.meal, name_en: a.name_en, note: a.note, ...(a.start_after ? { start_after: a.start_after, start_kind: "fixed" as const } : {}) };
-            const draft: Draft = {
-                ...trip.draft,
-                days: trip.draft.days.map((d) => {
-                    if (d.date !== a.day) return d;
-                    const stops = [...d.stops];
-                    stops.splice(Math.min(a.position ?? stops.length, stops.length), 0, stop);
-                    return { ...d, stops };
-                }),
-            };
-            return saveEdit(trip, registry, draft, signal, `added ${a.name_en ?? place.name} to ${a.day}`);
+            const state = trip.draft.state;
+            if (!state) {
+                const stop: DraftStop = { place_id: a.place_id, duration_min: a.duration_min, cost_per_person: a.cost_per_person, meal: a.meal, name_en: a.name_en, note: a.note, ...(a.start_after ? { start_after: a.start_after, start_kind: "fixed" as const } : {}) };
+                const draft: Draft = {
+                    ...trip.draft,
+                    days: trip.draft.days.map((d) => {
+                        if (d.date !== a.day) return d;
+                        const stops = [...d.stops];
+                        stops.splice(Math.min(a.position ?? stops.length, stops.length), 0, stop);
+                        return { ...d, stops };
+                    }),
+                };
+                return saveEdit(trip, registry, draft, signal, `added ${a.name_en ?? place.name} to ${a.day}`);
+            }
+            const item: ShortlistItem = { place_id: a.place_id, priority: "must", duration_min: a.duration_min, cost_per_person: a.cost_per_person, meal: a.meal, name_en: a.name_en, note: a.note, day: a.day, start_after: a.start_after };
+            const same = (i: ShortlistItem) => i.place_id === a.place_id && !!i.meal === !!a.meal;
+            const items = [...state.list.items.filter((i) => !same(i)), item];
+            return rebuild(trip, registry, { ...state, list: { ...state.list, items } }, signal, `added ${a.name_en ?? place.name} on ${a.day}`);
+        }),
+    );
+
+    // the state to change for a whole-trip edit: the plan's own, or one made from its days (restaurants are then
+    // picked again nearby)
+    function stateFor(trip: Trip, registry: Registry): { state: TripState; note: string } {
+        if (trip.draft.state) return { state: trip.draft.state, note: "" };
+        return { state: { list: shortlistFromDraft(trip.draft, registry), meals: [] }, note: " (this plan had been edited stop by stop, so its restaurants were picked again nearby)" };
+    }
+
+    server.registerTool(
+        "set_day",
+        {
+            title: "Change one day",
+            description:
+                "Change how one day runs: a late start (start), an early end (end: back at the hotel by then, no dinner out if that is before dinner time), or its own pace. Leave a field out to keep it; clear removes the day's own settings. The days are arranged again with real transit and saved; returns what moved.",
+            inputSchema: {
+                trip_id: tripId,
+                day: date,
+                start: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("earliest start HH:MM"),
+                end: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("back at the hotel by HH:MM"),
+                pace: z.enum(["relaxed", "normal", "packed"]).optional(),
+                clear: z.boolean().optional().describe("go back to the trip's own pace and hours for this day"),
+            },
+        },
+        run(async (a: { trip_id: string; day: string; start?: string; end?: string; pace?: DaySetting["pace"]; clear?: boolean }, signal) => {
+            const { trip, registry } = await load(a.trip_id);
+            savedPlan(trip);
+            if (!trip.draft.days.some((d) => d.date === a.day)) throw new ApiError(400, `the trip has no day ${a.day}; days are ${trip.draft.days.map((d) => d.date).join(", ")}`);
+            if (!a.clear && !a.start && !a.end && !a.pace) throw new ApiError(400, "nothing to change: give start, end, pace or clear");
+            if (a.start && a.end && a.start >= a.end) throw new ApiError(400, "the day must start before it ends");
+            const { state, note } = stateFor(trip, registry);
+            const others = (state.list.days ?? []).filter((d) => d.date !== a.day);
+            const was = state.list.days?.find((d) => d.date === a.day);
+            const setting: DaySetting = a.clear ? { date: a.day } : { ...was, date: a.day, ...(a.start ? { start: a.start } : {}), ...(a.end ? { end: a.end } : {}), ...(a.pace ? { pace: a.pace } : {}) };
+            const days = Object.keys(setting).length > 1 ? [...others, setting] : others;
+            const what = a.clear ? `${a.day} back to the trip's own pace and hours` : `${a.day}: ${[setting.start && `starts ${setting.start}`, setting.end && `ends ${setting.end}`, setting.pace && `${setting.pace} pace`].filter(Boolean).join(", ")}`;
+            return rebuild(trip, registry, { ...state, list: { ...state.list, days } }, signal, what + note);
+        }),
+    );
+
+    // ---- staying within the budget ----
+
+    async function budgetFit(trip: Trip, registry: Registry) {
+        const expenses = await store().listExpenses(userId, trip.id);
+        const money = spending(trip.intake, trip.evaluation, expenses);
+        return { money, fit: fitBudget(trip.draft, trip.evaluation, registry, money) };
+    }
+
+    server.registerTool(
+        "budget_options",
+        {
+            title: "What to leave out for the budget",
+            description:
+                "Whether the trip is heading over its budget (what was spent so far plus the plan for the rest; the budget covers sights, tickets and local transport, not meals, hotel or flights), and if so, the paid sights still ahead that could be left out: optional ones suggested costliest first, must-sees listed for the traveler to decide. Changes nothing; fit_budget applies a choice.",
+            inputSchema: { trip_id: tripId },
+            annotations: { readOnlyHint: true },
+        },
+        run(async ({ trip_id }: { trip_id: string }) => {
+            const { trip, registry } = await load(trip_id);
+            savedPlan(trip);
+            const { money, fit } = await budgetFit(trip, registry);
+            const c = money.currency;
+            const head = `budget ${money.budget} ${c}; spent so far ${money.spentBudget.toFixed(2)} ${c}; projected ${money.projected.toFixed(2)} ${c}`;
+            if (!fit) return `${head}\n${money.over > 0 ? "over budget, but there is nothing left to leave out (the trip is over, or no paid sights remain)" : "within the budget: nothing to leave out"}`;
+            const picked = new Set(fit.suggested);
+            return [
+                `${head}; over by ${money.over.toFixed(2)} ${c}`,
+                `paid sights from ${fit.from} on (place_id | name | day | cost | must-see | suggested):`,
+                ...fit.options.map((o) => `  ${o.placeId} | ${o.name} | ${o.date} | ${o.cost.toFixed(2)} ${c} | ${o.must ? "must-see" : "optional"} | ${picked.has(o.placeId) ? "suggested" : ""}`),
+                `leaving out the suggested ones saves ${fit.saves.toFixed(2)} ${c}${fit.short > 0 ? `, still ${fit.short.toFixed(2)} ${c} over: only the traveler can drop a must-see` : " and fits the budget"}.`,
+                "ask the traveler, then fit_budget with their choice.",
+            ].join("\n");
+        }),
+    );
+
+    server.registerTool(
+        "fit_budget",
+        {
+            title: "Leave sights out to fit the budget",
+            description:
+                "Leave the chosen paid sights out of the rest of the trip (ids from budget_options; default the suggested ones) and arrange the remaining days again with real transit. Days already lived and restaurants stay. Saved; returns what moved and the new total.",
+            inputSchema: { trip_id: tripId, place_ids: z.array(z.string()).min(1).optional().describe("sights to leave out; default budget_options' suggestion") },
+            annotations: { destructiveHint: true },
+        },
+        run(async ({ trip_id, place_ids }: { trip_id: string; place_ids?: string[] }, signal) => {
+            const { trip, registry } = await load(trip_id);
+            savedPlan(trip);
+            const { fit } = await budgetFit(trip, registry);
+            if (!fit) throw new ApiError(400, "the trip is not heading over its budget, or nothing is left to leave out; see budget_options");
+            const ids = place_ids ?? fit.suggested;
+            const unknown = ids.filter((id) => !fit.options.some((o) => o.placeId === id));
+            if (unknown.length) throw new ApiError(400, `not a paid sight still ahead: ${unknown.join(", ")}; see budget_options`);
+            if (!ids.length) throw new ApiError(400, "nothing suggested: every paid sight left is a must-see; pass place_ids the traveler chose");
+            const names = ids.map((id) => fit.options.find((o) => o.placeId === id)!.name).join(", ");
+            const out = leaveOut(trip.draft, trip.evaluation, fit.from, ids);
+            if ("state" in out) return rebuild(trip, registry, out.state, signal, `left out ${names} to fit the budget`);
+            return saveEdit(trip, registry, out.draft, signal, `left out ${names} to fit the budget`);
         }),
     );
 
@@ -475,16 +643,79 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         }),
     );
 
+    // ---- where to stay ----
+
+    server.registerTool(
+        "hotel_options",
+        {
+            title: "Suggest hotels",
+            description:
+                "Three hotels near the saved plan's sights, from the map data, each with its average transit minutes to the trip's sights (real Transitous timetables for a weekday morning), plus the current base for comparison. Prices are not in the map data: give the traveler the booking link and say the price is not checked. Then choose_hotel with the traveler's pick. Takes up to a minute.",
+            inputSchema: { trip_id: tripId },
+            annotations: { readOnlyHint: false, openWorldHint: true },
+        },
+        run(async ({ trip_id }: { trip_id: string }, signal) => {
+            const { trip, work, registry } = await load(trip_id);
+            if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, the hotels are measured against its sights");
+            const found = await slow(() => hotelOptions(trip.intake, trip.draft, registry, { signal }));
+            for (const o of found.options) registry[o.place.id] = o.place;
+            await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });
+            const unit = found.mode === "drive" ? "by car (estimate)" : "by transit";
+            const lines = [
+                hotelChosen(trip.intake) ? `the traveler already named a hotel: ${trip.intake.hotel}. choose_hotel replaces it.` : "no hotel chosen yet.",
+                found.base ? `current base: ${found.base.place.name}, ${hotelMinutes(found.base)} on average ${unit} to ${found.stops} sights` : "",
+                found.options.length
+                    ? "options (id | name | area | average to the sights | booking search, price not checked):"
+                    : "no hotels found in the map data near the sights; find one by name with find_place and pass its id to choose_hotel",
+                ...found.options.map((o, i) => `${i + 1}. ${o.place.id} | ${o.place.name} | ${o.place.area ?? ""} | ${hotelMinutes(o)} ${unit} | ${bookingLink(o.place, trip.intake)}`),
+                found.options.some((o) => o.estimated) ? "a ~ means part of the average is an estimate where transit had no answer." : "",
+            ];
+            return lines.filter(Boolean).join("\n");
+        }),
+    );
+
+    server.registerTool(
+        "choose_hotel",
+        {
+            title: "Choose where to stay",
+            description:
+                "Make a place the trip's hotel (an id from hotel_options, find_place or search_places). The days are arranged around it again with real transit (no AI) and saved. Returns what moved and any problems the check found.",
+            inputSchema: { trip_id: tripId, place_id: z.string().describe("the hotel's id") },
+        },
+        run(async ({ trip_id, place_id }: { trip_id: string; place_id: string }, signal) => {
+            const { trip, registry } = await load(trip_id);
+            if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, or give the hotel to start_trip");
+            const place = registry[place_id];
+            if (!place) throw new ApiError(400, `unknown place id ${place_id}; use an id from hotel_options or find_place`);
+            const next = withHotel({ intake: trip.intake, draft: trip.draft, registry }, place);
+            if (next.state) return rebuild(trip, next.registry, next.state, signal, `the trip now stays at ${place.name}`, next.intake);
+            // a plan an agent edited stop by stop has no state: keep its days, swap the base and check them again
+            const evaluation = await slow(() => evaluatePlan(next.intake, next.draft, next.registry, { signal }));
+            const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake: next.intake, draft: next.draft, evaluation, registry: next.registry }));
+            return summary(trip, next.draft, evaluation, next.registry, saved.version, `the trip now stays at ${place.name}`);
+        }),
+    );
+
     // ---- the workflow as a prompt ----
 
     server.registerPrompt(
         "plan_trip",
         {
             title: "Plan a trip with Voyagent",
-            description: "The workflow for planning a trip with Voyagent's tools, followed by the traveler's request.",
-            argsSchema: { request: z.string().describe("the trip: where, when, who, budget, interests") },
+            description: "The workflow for planning a trip with Voyagent's tools: first the website's questions (start_trip), then the plan. Followed by what the traveler said so far.",
+            argsSchema: { request: z.string().optional().describe("what the traveler said so far, if anything: where, when, who, budget, interests") },
         },
-        ({ request }) => ({ messages: [{ role: "user", content: { type: "text", text: `${WORKFLOW}\n\nThe traveler's request:\n${request}` } }] }),
+        ({ request }) => ({
+            messages: [
+                {
+                    role: "user",
+                    content: {
+                        type: "text",
+                        text: `${WORKFLOW}\n\nThe questions start_trip needs answered:\n${QUESTIONS.map(questionLine).join("\n")}\n\nWhat the traveler said so far:\n${request?.trim() || "nothing yet: start by asking them the questions above in one message"}`,
+                    },
+                },
+            ],
+        }),
     );
 
     return server;

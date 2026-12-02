@@ -22,6 +22,13 @@ export function announceDates(id: string, startDate: string, nights: number) {
     window.dispatchEvent(new CustomEvent(EVENT, { detail: { id, startDate, nights } }));
 }
 
+// a page saved a change to the trip (e.g. a hotel chosen on the Plan tab): the next step is read again
+const SAVED = "trip-saved";
+
+export function announceSaved(id: string) {
+    window.dispatchEvent(new CustomEvent(SAVED, { detail: { id } }));
+}
+
 // the element on the head's right where a page puts its own actions (the plan's budget and change button), shared
 // through a tiny store because the head and the page mount separately
 let slot: HTMLElement | null = null;
@@ -62,6 +69,14 @@ export default function TripPageHead({ id }: { id: string }) {
     ];
     // the one thing to do next, read again whenever the tab changes, so it follows what was just done there
     const [next, setNext] = useState<NextStep | null>(() => remembered<NextStep | null>(`next:${id}`) ?? null);
+    const [saves, setSaves] = useState(0);
+    useEffect(() => {
+        const onSaved = (e: Event) => {
+            if ((e as CustomEvent<{ id: string }>).detail.id === id) setSaves((n) => n + 1);
+        };
+        window.addEventListener(SAVED, onSaved);
+        return () => window.removeEventListener(SAVED, onSaved);
+    }, [id]);
     useEffect(() => {
         if (!savingAvailable) return;
         let live = true;
@@ -75,7 +90,7 @@ export default function TripPageHead({ id }: { id: string }) {
         return () => {
             live = false;
         };
-    }, [id, path]);
+    }, [id, path, saves]);
     const tab = tabs.find((t) => t.href === path)?.label ?? "";
 
     useEffect(() => {
@@ -179,7 +194,7 @@ export default function TripPageHead({ id }: { id: string }) {
                     </Link>
                 ))}
                 {next && (
-                    <Link href={hrefs[next.tab]} className="trip-next">
+                    <Link href={`${hrefs[next.tab]}${next.anchor ? `#${next.anchor}` : ""}`} className="trip-next">
                         <span className="trip-next-label">Next</span>
                         <span className="trip-next-text">{next.text}</span>
                     </Link>

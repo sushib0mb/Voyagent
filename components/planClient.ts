@@ -4,6 +4,7 @@ import type { SaveStatus } from "@/components/useSavedTrips";
 import { KEY_HEADER } from "@/lib/apiKey";
 import { savedKey } from "@/lib/browserKey";
 import { authedFetch } from "@/lib/supabase/browser";
+import type { HotelOptions } from "@/lib/hotels";
 import type { Draft, Evaluation, Intake, Registry, StreamEvent, TripState } from "@/lib/types";
 
 // the browser side of planning, shared by the pages: calling /api/plan and /api/check, and the plan shape they pass around
@@ -18,6 +19,8 @@ export const DEFAULT_INTAKE: Intake = {
     departureAirport: "",
     departureTime: "",
     hotel: "Shinjuku Station",
+    // asked only when the hotel is left empty
+    hotelHelp: true,
     adults: 2,
     kids: 0,
     budget: 600,
@@ -99,6 +102,12 @@ export async function revisePlan(plan: Plan, state: TripState): Promise<Plan & {
     const res = await authedFetch("/api/revise", { method: "POST", body: JSON.stringify({ intake: plan.intake, state, registry: plan.registry, previous: plan.draft }) });
     const d = await readJson<{ draft: Draft; evaluation: Evaluation; registry: Registry; adjustments: string[] }>(res);
     return { intake: plan.intake, draft: d.draft, evaluation: d.evaluation, registry: d.registry, adjustments: d.adjustments };
+}
+
+// three places to stay near the plan's sights, scored by average transit time to them (no model, free)
+export async function findHotels(plan: Plan, signal?: AbortSignal): Promise<HotelOptions> {
+    const res = await authedFetch("/api/hotels", { method: "POST", body: JSON.stringify({ intake: plan.intake, draft: plan.draft, registry: plan.registry }), signal });
+    return readJson<HotelOptions>(res);
 }
 
 export function statusText(s: SaveStatus) {

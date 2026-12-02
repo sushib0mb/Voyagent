@@ -39,6 +39,16 @@ The planning pipeline, in order:
 - `components/SessionSwitch.tsx`: a sign-in arriving in the address is never used for another account without asking.
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
+- `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three
+  hotels near the plan's sights from the free map search, scored by average transit minutes to them (`transitDurations`);
+  picking one rebuilds the plan with `buildTrip` (no Claude). Card: `components/ChooseBase.tsx`; MCP: `hotel_options`, `choose_hotel`.
+- `lib/changes.ts`: what a rebuild moved (sights added, dropped, moved, restaurants swapped), for the MCP tools' replies.
+- `lib/intakeQuestions.ts`: the trip questions (one per `Intake` field, enforced by its type): the form's labels and
+  choices, MCP `start_trip`'s input schema, its open-question list and the elicitation form all come from here.
+- MCP is meant to be the main way to plan and edit: `start_trip` (guided intake: elicitation when the client can,
+  otherwise it returns the open questions and refuses to start), then the planning tools; edits (`remove_stop`,
+  `move_to_day`, `add_stop`, `set_day`, `budget_options`/`fit_budget`, `hotel_options`/`choose_hotel`) rebuild from
+  `draft.state` with `buildTrip` (real transit, no Claude), save with the version check and report what moved.
 - `app/api/plan` streams the planner as newline-delimited JSON; `app/api/check` re-checks an edit for free.
 
 ## Pages (`app/`)
