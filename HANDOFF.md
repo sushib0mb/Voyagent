@@ -99,6 +99,14 @@ History.
 2. **Review the before-trip tables** in `lib/beforeTrip.ts` before presenting: they are general guidance written in
    December 2026, not live data (entry rules change, ETIAS and K-ETA dates especially).
 3. **Run migration 0006** so Mark as paid works.
+4. **A teammate decides on the map change.** It is on branch `claude/map-readability-462888` (commit `e5b5614`, pushed,
+   not merged): map readability is a team priority, so a teammate chooses whether it is good and merges it themselves.
+   To see it, check out the branch, `npm run dev`, `/dev` "Load Boston" (six days), and look at the map in "all days"
+   and in one day, on a desktop and a phone, with the light and satellite styles. What changed: all days shows small
+   unnumbered pins instead of numbered markers, numbered markers that touch spread apart, walk dots have a white ring,
+   and on a phone the map's buttons are one row with the credits folded (details in that branch's `BRANCH_NOTES.md`).
+   Questions for them: are the unnumbered pins in all days clear enough, and should days 1 and 6 (both blue) get
+   different colours? If yes, merge the branch into `main`; if not, say what to change, or delete the branch.
 
 ## Where the rules live
 
@@ -124,8 +132,8 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 
 **The team's standing priorities**
 
-4. **Map readability** (next; started 2026-12-02 in its own session): the route map is hard to read; clearer lines,
-   labels and day colours.
+4. **Map readability**: a first pass is on branch `claude/map-readability-462888`, waiting for a teammate to review
+   and merge it (see the decisions above).
 5. **The estimate-then-verify scheduler**: days are arranged with estimated travel times and only checked against real
    transit afterwards. Handle the case where the estimate turns out wrong more gracefully (no idle gaps, no stops
    dropped without saying why).
