@@ -13,6 +13,7 @@ import { checkPlan, failureText, revisePlan, statusText, type Plan } from "@/com
 import { useAccount } from "@/components/useAccount";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Category, type Expense, type Spending } from "@/lib/money";
+import { closing, closingText, SETTLE_ANCHOR, splitCsv, splitFileName } from "@/lib/closeTrip";
 import { settle, type Person } from "@/lib/settle";
 import type { Payment, Role } from "@/lib/store";
 import { clockNow } from "@/lib/devClock";
@@ -38,6 +39,7 @@ type FormAt = { at: "top" } | { at: "day"; day: string } | { at: "edit"; expense
 const NO_DAY = "";
 
 interface Shown {
+    title?: string;
     plan: Plan;
     expenses: Expense[];
     people: Person[] | null;
@@ -50,6 +52,7 @@ export default function Expenses({ id }: { id: string }) {
     const [account] = useAccount();
     const [last] = useState(() => remembered<Shown>(`expenses:${id}`));
     const [plan, setPlan] = useState<Plan | null>(last?.plan ?? null);
+    const [title, setTitle] = useState(last?.title ?? "");
     const [expenses, setExpenses] = useState<Expense[] | null>(last?.expenses ?? null);
     // settle-up payments already made; null before migration 0006, when they cannot be recorded
     const [payments, setPayments] = useState<Payment[] | null>(null);
@@ -75,6 +78,7 @@ export default function Expenses({ id }: { id: string }) {
             .then(([trip, list, folks, paid]) => {
                 setPayments(paid);
                 if (!live) return;
+                setTitle(trip.title);
                 setPlan({ intake: trip.intake, draft: trip.draft, evaluation: trip.evaluation, registry: trip.registry });
                 setRole(trip.role ?? "owner");
                 setExpenses(list);
@@ -88,8 +92,8 @@ export default function Expenses({ id }: { id: string }) {
 
     // what is shown, for coming back to this tab, including the changes made here
     useEffect(() => {
-        if (plan && expenses) remember<Shown>(`expenses:${id}`, { plan, expenses, people, role });
-    }, [id, plan, expenses, people, role]);
+        if (plan && expenses) remember<Shown>(`expenses:${id}`, { title, plan, expenses, people, role });
+    }, [id, title, plan, expenses, people, role]);
 
     const money = useMemo(() => (plan && expenses ? spending(plan.intake, plan.evaluation, expenses, clockNow()) : null), [plan, expenses]);
     const settlement = useMemo(() => (people && people.length > 1 && expenses && plan ? settle(people, expenses, plan.intake.currency, payments ?? []) : null), [people, expenses, plan, payments]);
@@ -454,6 +458,8 @@ export default function Expenses({ id }: { id: string }) {
                     {settlement && (
                         <SettleUp
                             settlement={settlement}
+                            title={title || plan.intake.destination}
+                            expenses={expenses}
                             people={people!}
                             currency={currency}
                             final={money.phase === "after"}
@@ -714,6 +720,9 @@ function Footnotes({ money }: { money: Spending }) {
 // final word
 interface SettleProps {
     settlement: ReturnType<typeof settle>;
+    // the trip's title and every expense, for the split's download
+    title: string;
+    expenses: Expense[];
     people: Person[];
     currency: string;
     final: boolean;
@@ -730,14 +739,24 @@ interface SettleProps {
 
 // who owes whom, with a "Mark as paid" on each payment still to make. a payment made is listed below: the person
 // who received it confirms it from their own account, and whoever recorded it (or the owner) can undo it
-function SettleUp({ settlement, people, currency, final, payments, me, owner, busy, onPaid, onConfirm, onUndo }: SettleProps) {
+function SettleUp({ settlement, title, expenses, people, currency, final, payments, me, owner, busy, onPaid, onConfirm, onUndo }: SettleProps) {
     const name = (pid: string) => people.find((p) => p.id === pid)?.name ?? "someone";
     const s = settlement;
     const made = payments ?? [];
+    // settled is worked out, never stored: an expense added later simply opens it again
+    const state = closing(people.length, s, made, currency);
     return (
-        <section className="settle" aria-label="settle up">
-            <h2>{final ? "Settle up" : "Who owes whom so far"}</h2>
-            {s.transfers.length === 0 ? (
+        <section className="settle" id={SETTLE_ANCHOR} aria-label="settle up">
+            <h2>{state.state === "settled" ? "Settled" : final ? "Settle up" : "Who owes whom so far"}</h2>
+            {state.state === "settled" && made.length > 0 ? (
+                <p className="settle-closed" role="status">
+                    <span aria-hidden>✓</span> {closingText(state)}
+                </p>
+            ) : state.state === "waiting" ? (
+                <p className="settle-waiting" role="status">
+                    {closingText(state)}
+                </p>
+            ) : s.transfers.length === 0 ? (
                 <p className="muted">
                     {s.total > 0 ? (made.length ? "Everyone is settled up: the payments below even it all out." : "Everyone is even: nobody owes anyone.") : "Once someone pays for something, this shows who owes whom."}
                 </p>
@@ -796,6 +815,14 @@ function SettleUp({ settlement, people, currency, final, payments, me, owner, bu
                     </ul>
                 </>
             )}
+            {(s.total > 0 || made.length > 0) && (
+                <p className="settle-download">
+                    <button type="button" className="btn-small" onClick={() => download(splitCsv({ title, currency, people, expenses, payments: made, settlement: s }), splitFileName(title))}>
+                        Download the split (CSV)
+                    </button>
+                    <span className="muted"> every expense, each person&apos;s balance and the payments{state.state === "settled" ? "" : " so far"}</span>
+                </p>
+            )}
             {payments === null && s.transfers.length > 0 && <p className="muted expenses-foot">Recording payments needs the database update in supabase/migrations/0006_payments.sql.</p>}
             <table className="expenses-table">
                 <thead>
@@ -825,4 +852,17 @@ function SettleUp({ settlement, people, currency, final, payments, me, owner, bu
             )}
         </section>
     );
+}
+
+// hands the browser a file built here; nothing is sent to the server
+function download(text: string, fileName: string) {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // after the click has been handled
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

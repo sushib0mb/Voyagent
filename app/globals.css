@@ -5669,3 +5669,25 @@ button.link:not(:disabled):active,
     margin-top: 14px;
     font-size: 0.9em;
 }
+
+/* ---- closing the trip: settled, waiting for confirmations, and the split's download (components/Expenses.tsx,
+   lib/closeTrip.ts) ---- */
+.settle-closed {
+    padding: 10px 12px;
+    border-left: 3px solid var(--cat-3);
+    background: color-mix(in srgb, var(--cat-3) 10%, transparent);
+    font-weight: 600;
+}
+
+.settle-closed span {
+    color: var(--cat-3);
+}
+
+.settle-waiting {
+    padding: 10px 12px;
+    border-left: 3px solid var(--rule);
+}
+
+.settle-download {
+    margin: 12px 0;
+}

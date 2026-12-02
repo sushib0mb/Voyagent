@@ -4,13 +4,15 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import TripView from "@/components/TripView";
 import { checkPlan, failureText, readJson, statusText, type Plan } from "@/components/planClient";
-import { addExpense } from "@/components/moneyClient";
+import { addExpense, confirmPayment, listExpenses, listPayments, recordPayment } from "@/components/moneyClient";
 import { addPerson, listPeople } from "@/components/shareClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { moveEvaluation, withTravelerEdits } from "@/lib/devPastTrip";
 import { onPretendToday, pretendTime, pretendToday, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
+import { SETTLE_ANCHOR } from "@/lib/closeTrip";
 import { plannedTotal, withBudget } from "@/lib/money";
+import { settle } from "@/lib/settle";
 import { shiftWeeks, upcoming } from "@/lib/sampleDates";
 import { addDays } from "@/lib/time";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
@@ -74,6 +76,36 @@ export default function DevTools() {
             await addExpense(picked.id, { amount: 80, currency: plan.intake.currency, category: "activity", note: "dev: shared tickets", day: picked.startDate || null, placeId: null, split: folks.length, paidBy: me.id, sharedWith: null });
             addLog(`added an 80 ${plan.intake.currency} expense paid by ${me.name} for ${folks.length} people`);
             router.push(`/trips/${picked.id}/expenses`);
+        });
+
+    // a settled trip: Sam and a shared expense as above (unless the trip already has spending to settle), then every
+    // payment the settle-up asks for recorded and confirmed, and today after the trip. Wrap up and Money then show
+    // it settled, with the split's download; adding an expense on Money opens it again
+    const settledTrip = () =>
+        act(async () => {
+            if (!picked) throw new Error("pick a saved trip first");
+            const plan = await target();
+            const currency = plan.intake.currency;
+            let folks = await listPeople(picked.id);
+            if (folks.length < 2) folks = [...folks, await addPerson(picked.id, "Sam")];
+            let spent = await listExpenses(picked.id);
+            if (!spent.some((e) => e.paidBy)) {
+                spent = [...spent, await addExpense(picked.id, { amount: 80, currency, category: "activity", note: "dev: shared tickets", day: picked.startDate || null, placeId: null, split: folks.length, paidBy: folks[0].id, sharedWith: null })];
+                addLog(`added an 80 ${currency} expense paid by ${folks[0].name} for ${folks.length} people`);
+            }
+            const made = await listPayments(picked.id);
+            const name = (pid: string) => folks.find((p) => p.id === pid)?.name ?? "someone";
+            for (const t of settle(folks, spent, currency, made).transfers) {
+                made.push(await recordPayment(picked.id, { ...t, currency }));
+                addLog(`recorded: ${name(t.from)} paid ${name(t.to)} ${t.amount.toFixed(2)} ${currency}`);
+            }
+            for (const p of made.filter((x) => !x.confirmedAt))
+                await confirmPayment(picked.id, p.id).then(
+                    () => addLog(`confirmed as ${name(p.to)}`),
+                    // only the account tied to the person who received it can confirm
+                    () => addLog(`${name(p.to)} must confirm ${p.amount.toFixed(2)} ${p.currency} from their own account`),
+                );
+            pretend(addDays(picked.startDate, picked.nights + 1), "expenses", `#${SETTLE_ANCHOR}`);
         });
 
     function act(work: () => Promise<void>) {
@@ -392,6 +424,15 @@ export default function DevTools() {
                             A shared expense
                         </button>
                         <span>adds Sam and an expense you paid for everyone: the settle-up with Mark as paid on Money (and on Wrap up after the trip)</span>
+                    </li>
+                    <li>
+                        <button type="button" disabled={busy} onClick={settledTrip}>
+                            A settled trip
+                        </button>
+                        <span>
+                            after the trip, every settle-up payment recorded and confirmed: &quot;Settled&quot; on Money, Wrap up, the next step and My trips, and Download the split (CSV).
+                            Add an expense on Money to see it open again
+                        </span>
                     </li>
                 </ul>
             )}

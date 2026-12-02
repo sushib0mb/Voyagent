@@ -8,6 +8,7 @@ import { geocode, searchPlaces } from "../geo";
 import { hotelOptions } from "../hotelSearch";
 import { answerShape, elicitSchema, fromFields, fromForm, missingQuestions, QUESTIONS, questionLine, toIntake } from "../intakeQuestions";
 import { bookingLink, hotelChosen, hotelMinutes, withHotel } from "../hotels";
+import { closing, closingText } from "../closeTrip";
 import { checkLimiter } from "../limits";
 import { CATEGORIES, fitBudget, leaveOut, spending, type Category, type Expense } from "../money";
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
@@ -871,6 +872,8 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         const amount = (n: number) => `${n.toFixed(2)} ${currency}`;
         if (people.length < 2) return ["settling up needs at least two people on the trip; they are added on the website's People tab"];
         return [
+            // settled is worked out, never stored (lib/closeTrip.ts): a later expense opens it again
+            `status: ${closingText(closing(people.length, result, payments, currency))}`,
             `shared spending: ${amount(result.total)}`,
             "balances (id | name: paid, their share, sent, received → where they stand):",
             ...result.balances.map((b) => {
@@ -891,7 +894,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         {
             title: "Who owes whom",
             description:
-                "The settle-up on a trip shared by several people, as on the website's Money tab: what each person paid and their share, who owes whom, the fewest payments that settle everything (counting payments already recorded), and the payments recorded so far with their ids and whether the person who received each one confirmed it.",
+                "The settle-up on a trip shared by several people, as on the website's Money tab: whether the trip is settled (everyone even and every payment confirmed by whoever received it), what each person paid and their share, who owes whom, the fewest payments that settle everything (counting payments already recorded), and the payments recorded so far with their ids and whether the person who received each one confirmed it.",
             inputSchema: { trip_id: tripId },
             annotations: { readOnlyHint: true },
         },
