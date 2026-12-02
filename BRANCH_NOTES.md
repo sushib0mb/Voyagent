@@ -1,3 +1,38 @@
+# Before-trip help on Prepare (branch `claude/before-trip`, 2026-12-01)
+
+Cut from `main` (bc7d7c7). No database change, nothing calls Claude, no new network calls: all of it comes from tables
+kept by hand in `lib/beforeTrip.ts`.
+
+| Item (before the trip only) | What it says | Where it comes from |
+|---|---|---|
+| Book tickets ahead | Each sight in the plan that usually sells out or needs a timed ticket, with "book by" counted back from the day it is on (e.g. Gardner Museum: 7 days), and "book now" once that date has passed. Links to the day. When none match: "Nothing in the plan needs booking ahead" (information only). | `BOOK_AHEAD`: about 50 well-known sights (name patterns, accents ignored) with lead days and why |
+| Entry to <country> | What most visitors need (ESTA, UK ETA, Schengen and EES, TDAC, Visit Japan Web...), a reminder that it depends on the passport, and checkboxes: passport validity, the country's one task | `COUNTRIES` (about 45) |
+| Good to know in <city> | Money and how people pay, plugs and voltage, tipping, emergency number, the transit card | `COUNTRIES`, `CITIES` (about 60, with their transit card) |
+| Pack for <feel> weather | The month's usual highs and lows (°C and °F) and rain, from the city's averages, else roughly from the base's latitude and hemisphere; then a list shaped by the trip: days of clothes (laundry past a week), weather clothes, rain gear, temple or church cover-up (slip-on shoes where shoes come off), hiking, swimming, an evening outfit, room for shopping, kids, a driving license | `CITIES` (monthly averages), `packingList` |
+
+- The country is found from a known city in the destination (the earliest named), else a country's name, else the
+  plan's time zone. An unknown country gets no entry or good-to-know item, only the packing list.
+- **Ticks** (bookings made, entry done, items packed) are kept in the viewer's browser (`localStorage`,
+  `voyagent.ticks.<trip id>`): a packing list is per person. An item is done once every line is ticked (`withTicks`).
+  The head's Next step skips these items, since the server cannot see the ticks; good-to-know items are never counted.
+- Shown to members too (everyone travels). The Today and Wrap up views are unchanged.
+- `store.facts` now also reads `draft->days`, `draft->>hotel_place_id` and `registry` (never the whole draft or the
+  evaluation, whose legs carry route geometry) and sends only a short sight list to the browser: 1.8 KB for Boston.
+- `/dev`: "See a condition: before-trip help" loads each sample 26 weeks later ("Boston in summer": warm-weather
+  packing; Bangkok: the wet season). Under "dates and budget", "Booking deadlines ahead" (a month before) and
+  "Booking deadlines passed" (two days before, "book now"). `shiftWeeks` in `lib/sampleDates.ts`.
+
+**Checked:** `npm test` (211; `tests/prepare.test.ts` covers bookings, entry, good-to-know, packing by season and
+activity, latitude fallback, ticks, members, phases; `tests/store.test.ts` the facts query), `tsc`, `eslint`,
+`next build`. In the browser (dev server, guest): Boston showed the Gardner Museum "book by Sun, Jan 10", US entry with
+ESTA, Boston's facts and the CharlieCard, "Pack for freezing weather" (2°C highs); ticks survived a reload and turned
+items done ("2 of 8 still to do"); "Booking deadlines passed" showed "book now"; "Boston in summer" packed for 28°C.
+
+**Not checked / open:** the tables are general guidance written from knowledge in December 2026, not live data (entry
+rules change: ETIAS and K-ETA dates especially); a review by the owner before the presentation is worth it. Tokyo and
+Bangkok not looked at in the browser (covered by tests). Ticks do not follow the traveler to another device; syncing
+them would need a table.
+
 # claude/integration: trip phases, dev conditions, hotel help and MCP together, plus clearer Prepare and Mark as paid (2026-12-01)
 
 Merges `claude/trip-phases`, `claude/dev-conditions` and `claude/hotel-and-mcp-23a563`, then:

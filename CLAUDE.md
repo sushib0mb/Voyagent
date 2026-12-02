@@ -36,6 +36,9 @@ The planning pipeline, in order:
   Today during, Wrap up after), the checklist with each plan problem named in the traveler's words (`problemText`), and
   the one next step the trip's head shows on every tab; `store.facts` (`GET /api/trips/[id]?only=facts`) reads what it
   needs without the plan.
+- `lib/beforeTrip.ts`: the Prepare tab's before-trip help, from hand-kept tables (no Claude, no network): sights to book
+  ahead with a "book by" date, entry rules and practical facts per country, a packing list by season, length and the
+  plan's activities. Lines the traveler ticks off are kept in their browser (`components/Prepare.tsx`).
 - `lib/devClock.ts`: a pretend "today" for development (`clockNow`, `requestToday`), set on `/dev`; ignored in
   production. Every feature that only shows in some condition gets a shortcut under "See a condition" on `/dev`.
 - `components/FlightsCard.tsx`: add or change flights after planning (from Prepare, `#flights`); `/api/revise` with

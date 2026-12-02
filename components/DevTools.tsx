@@ -10,7 +10,7 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { onPretendToday, pretendToday, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
 import { plannedTotal, withBudget } from "@/lib/money";
-import { upcoming } from "@/lib/sampleDates";
+import { shiftWeeks, upcoming } from "@/lib/sampleDates";
 import { addDays } from "@/lib/time";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Registry } from "@/lib/types";
@@ -89,10 +89,11 @@ export default function DevTools() {
 
     // `noHotel` loads it as if the traveler had left the hotel empty and asked for help choosing: the sample's
     // hotel stays as the planner's base, and the Plan tab shows the "Choose your base" card
-    const loadSample = (sample: Sample, noHotel = false) =>
+    const loadSample = (sample: Sample, noHotel = false, weeks = 0) =>
         act(async () => {
-            // a sample whose dates have passed moves forward by whole weeks, so timetables and hours still apply
-            const moved = upcoming(sample, new Date().toISOString().slice(0, 10));
+            // a sample whose dates have passed moves forward by whole weeks, so timetables and hours still apply;
+            // weeks moves it further, e.g. into the other season
+            const moved = shiftWeeks(upcoming(sample, new Date().toISOString().slice(0, 10)), weeks);
             const { name, draft, registry } = moved;
             const intake = noHotel ? { ...moved.intake, hotel: "", hotelHelp: true } : moved.intake;
             setUnsaved(null);
@@ -202,6 +203,23 @@ export default function DevTools() {
                 elicitation form needs a real MCP client with a session (not the stateless /api/mcp).
             </p>
 
+            <h2>See a condition: before-trip help</h2>
+            <p>
+                The Prepare tab&apos;s bookings, entry rules, good-to-know and packing list come from tables in lib/beforeTrip.ts (no Claude). The samples are in
+                winter; these load one half a year later, for the warm-weather packing list (Bangkok: the wet season). The booking deadlines are under
+                &quot;dates and budget&quot; below, once a saved trip is picked.
+            </p>
+            <ul className="dev-conditions">
+                {SAMPLES.map((s) => (
+                    <li key={s.name}>
+                        <button type="button" disabled={busy} onClick={() => loadSample(s, false, 26)}>
+                            {s.intake.destination} in summer
+                        </button>
+                        <span>the sample 26 weeks later: Prepare packs for the heat (and rain), the weekdays and so the plan stay the same</span>
+                    </li>
+                ))}
+            </ul>
+
             <h2>Trip tools</h2>
             {saved.available && (
                 <label>
@@ -236,6 +254,18 @@ export default function DevTools() {
                             Before the trip
                         </button>
                         <span>a week ahead: the Prepare checklist, the next step, the countdown</span>
+                    </li>
+                    <li>
+                        <button type="button" onClick={() => pretend(addDays(picked.startDate, -30), "prepare")}>
+                            Booking deadlines ahead
+                        </button>
+                        <span>a month ahead: sights to book with their &quot;book by&quot; dates still to come (Boston: the Gardner Museum)</span>
+                    </li>
+                    <li>
+                        <button type="button" onClick={() => pretend(addDays(picked.startDate, -2), "prepare")}>
+                            Booking deadlines passed
+                        </button>
+                        <span>two days ahead: the same sights, now &quot;book now&quot;</span>
                     </li>
                     <li>
                         <button type="button" onClick={() => pretend(addDays(picked.startDate, Math.min(1, picked.nights)), "expenses")}>

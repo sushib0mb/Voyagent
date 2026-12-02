@@ -97,13 +97,29 @@ describe("trip store", () => {
         const ALEX = "p-alex";
         const { db, queries } = fakeDb([
             { data: { user_id: USER }, error: null },
-            { data: { intake: intake(), issues: [{ level: "error", code: "no_dinner", day: "2027-01-15", message: "no dinner stop" }, { level: "warning", code: "lunch_time", message: "late lunch" }], timezone: "America/New_York" }, error: null },
+            {
+                data: {
+                    intake: intake(),
+                    issues: [{ level: "error", code: "no_dinner", day: "2027-01-15", message: "no dinner stop" }, { level: "warning", code: "lunch_time", message: "late lunch" }],
+                    timezone: "America/New_York",
+                    days: draft([{ date: "2027-01-15", stops: [{ place_id: MFA.id, duration_min: 120, cost_per_person: 30 }, { place_id: "cafe", duration_min: 60, cost_per_person: 20, meal: "lunch" }] }]).days,
+                    base: "hotel",
+                    registry: registry(),
+                },
+                error: null,
+            },
             { data: [{ id: ALEX, name: "Alex", user_id: USER }, { id: SAM, name: "Sam", user_id: null }], error: null },
             { data: null, error: null, count: 1 } as Result,
             { data: [{ amount: "80", currency: "usd", day: "2027-01-15", paid_by: ALEX, shared_with: null }], error: null },
         ]);
         const f = await createStore(db).facts(USER, TRIP);
-        expect(queries[1].calls.find((c) => c[0] === "select")![1]).not.toMatch(/draft|registry|days/);
+        // never the whole plan or the evaluation (its legs carry route geometry): only the days' stops and the places,
+        // reduced on the server to the plan's sights
+        const columns = String(queries[1].calls.find((c) => c[0] === "select")![1]).split(",").map((c) => c.trim());
+        expect(columns).not.toContain("draft");
+        expect(columns).not.toContain("evaluation");
+        expect(f.sights).toEqual([{ id: MFA.id, name: "Museum of Fine Arts", day: "2027-01-15", kind: "tourism=museum" }]);
+        expect(f).toMatchObject({ destination: "Boston", timezone: "America/New_York", lat: 42.3503 });
         expect(queries[4].calls.find((c) => c[0] === "select")![1]).not.toMatch(/receipt/);
         expect(f).toMatchObject({ role: "owner", startDate: "2027-01-15", problems: [{ code: "no_dinner", day: "2027-01-15", message: "no dinner stop" }], people: 2, members: 1, expenses: 1 });
         expect(f.payments).toEqual([{ from: "Sam", to: "Alex", amount: 40 }]);
