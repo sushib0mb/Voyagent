@@ -69,8 +69,10 @@ against real transit, hours and budget). Everything after planning works without
 The Prepare / Today / Wrap up tab names and items on pretend dates; named plan problems linking to their day
 (`#day-N`); the flights card from `#flights`; Choose your base; the live view at 11:30 on day 2, Re-plan from now, and
 Play the trip with the late bus (Keep and Discard); before-trip help on Boston (book-by date, US entry, CharlieCard,
-winter packing, ticks surviving a reload); a shared expense's settle-up line; Save and Cancel on every inline edit.
-From the earlier round: live updates, the plan layout on desktop and phone, expenses, budget re-plan, invite page,
+winter packing, ticks surviving a reload); a shared expense's settle-up line; Save and Cancel on every inline edit;
+running late's "Moved or left out" menus and "Re-plan with my changes" (the `/dev` running-late demo); the traveler
+profile from `/dev` "Two past trips" (the Profile summary, `/account/learned`, phone width); the DEV pull tab and
+drawer on `/`, `/trips`, a trip's Plan and Prepare pages and at phone width. From the earlier round: live updates, the plan layout on desktop and phone, expenses, budget re-plan, invite page,
 History.
 
 ### Never tested end to end (do these first)
@@ -122,7 +124,8 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 
 **The team's standing priorities**
 
-4. **Map readability**: the route map is hard to read; clearer lines, labels and day colours.
+4. **Map readability** (next; started 2026-12-02 in its own session): the route map is hard to read; clearer lines,
+   labels and day colours.
 5. **The estimate-then-verify scheduler**: days are arranged with estimated travel times and only checked against real
    transit afterwards. Handle the case where the estimate turns out wrong more gracefully (no idle gaps, no stops
    dropped without saying why).
@@ -138,6 +141,8 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 10. **Leave-now reminders** during the trip (the live view already knows the leave-by time).
 11. **Bulk expenses by chat** ("taxi 24 split with Sam, museum 40 for all" becomes several expenses) and **exchange
     rates** for expenses in another currency.
+12. **Add and move on the website**: MCP has `add_stop` and `move_to_day`, the Plan page only removes. Both would also
+    feed the traveler profile (`by: "traveler"`), which on the website now learns choices only from running late.
 
 **Known rough edges**
 
@@ -149,6 +154,12 @@ The presentation needs a demoable story from planning to settling up. Roughly in
   "entry price not known" (they count 0 in the budget). Tested with mocks only, never against the real map search or
   in the browser. The other free edits (move, day settings, budget, hotel, running late) do not fill.
 - Before-trip ticks do not follow the traveler to another device (would need a table).
+- The traveler profile sorts words into kinds of thing with a fixed keyword list (`TOPICS` in `lib/profile.ts`): a
+  word it does not know ("jazz", "onsen") shows nowhere on the page, though the planner still reads the words. Lines
+  cannot be edited or forgotten one by one yet (deleting a trip forgets what it taught).
+- The dev drawer starts folded, and the Play the trip player only shows while it is open: open the drawer after
+  pressing Play.
+- A sight with no opening hours in the map data (e.g. the Fogg Museum) can be scheduled outside its real hours.
 - Smaller: hide "Continue with Google" while Google is off; undo from History (before/after is already stored); an
   editor role for members who should change the plan.
 
