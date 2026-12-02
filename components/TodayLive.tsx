@@ -4,11 +4,13 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Focus } from "@/components/TripMap";
 import { announceSaved } from "@/components/TripPageHead";
+import { LeaveBanner, LeaveReminders, useLeaveReminders } from "@/components/LeaveNow";
 import { failureText, revisePlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
 import { planChanges } from "@/lib/changes";
 import { devClockAvailable, devToolsHidden, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
 import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
+import { lateBy as lateFor, leaveAlert, leaveText, takenBy } from "@/lib/leaveNow";
 import { daySteps } from "@/lib/mapData";
 import { minToHhmm } from "@/lib/time";
 import type { TimedDay } from "@/lib/types";
@@ -124,6 +126,15 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     // Play the trip starts at the beginning of the day, not at the real time of day
     const minute = sim ? sim.minute : play && day ? dayWindow(day).from : now.minute;
 
+    // leave-now reminders (lib/leaveNow.ts): the rides the traveler said they are on stay quiet. Play the trip's
+    // traveler keeps to the plan, so there a ride counts as taken a minute after it leaves (no "late" for it)
+    const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+    const hotelId = shown?.draft.hotel_place_id ?? "";
+    const taken = day && (sim || play) ? new Set([...left, ...takenBy(day, minute)]) : left;
+    const alert = day && (during || play) ? leaveAlert(day, minute, hotelId, taken) : null;
+    const alertText = alert && day && shown ? leaveText(alert, day, hotelId, (pid) => shown.registry[pid]?.name ?? "the hotel", rideText) : null;
+    const reminders = useLeaveReminders(alert, alertText);
+
     // the map follows the step under way: the ride being taken, else the ride to the next stop. a row of the
     // timeline the traveler taps is shown instead, until the day moves on to another step; "Whole day" zooms out
     const following = day ? followStep(liveView(day, minute)) : -1;
@@ -211,13 +222,15 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
         return { left: `${p}%`, transform: `translateX(${p < 10 ? 0 : p > 90 ? -100 : -50}%)` };
     };
 
-    async function runningLate() {
+    // `at`: the moment the delay starts from. late for a ride, it is just before the ride left: the traveler is still
+    // where they were (the plan alone would put them on the ride by now), so the day goes on from there
+    async function runningLate(by = late, at = minute, why = `the rest of today delayed by ${by} minutes`) {
         if (!plan) return;
-        setBusy(`Delaying the rest of today by ${late} min: checking real transit, about a minute...`);
+        setBusy(`Delaying the rest of today by ${by} min: checking real transit, about a minute...`);
         setNote(null);
         if (sim) setSim({ ...sim, running: false });
         try {
-            setProposal(await rebuildRest(plan, dayIndex, minute, late, `the rest of today delayed by ${late} minutes`));
+            setProposal(await rebuildRest(plan, dayIndex, at, by, why));
         } catch (e) {
             setNote(failureText(e));
         } finally {
@@ -519,6 +532,16 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
 
             <div className="live-body">
                 <div className="live-main">
+                    {alert && alertText && (
+                        <LeaveBanner
+                            alert={alert}
+                            text={alertText}
+                            canReplan={!viewer}
+                            busy={!!busy}
+                            onLeft={() => setLeft(new Set([...left, alert.key]))}
+                            onReplan={() => runningLate(lateFor(alert), alert.leaveBy - 1, `you are ${alert.minutes} minutes late ${alertText.to}`)}
+                        />
+                    )}
                     <section className="live-now" aria-label="now">
                         <p className="live-label">Now</p>
                         <p className="live-now-text">{nowText}</p>
@@ -549,6 +572,7 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                 {rideText(nextStop.leg)}
                                 {nextStop.leg.mode === "transit" && `, ${Math.round(nextStop.leg.minutes)} min`}
                             </p>
+                            <LeaveReminders {...reminders} />
                         </section>
                     )}
                     {!viewer && view.status !== "over" && (
@@ -564,7 +588,7 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                         ))}
                                     </select>
                                 </label>
-                                <button type="button" className="btn-secondary btn-small" disabled={!!busy} onClick={runningLate}>
+                                <button type="button" className="btn-secondary btn-small" disabled={!!busy} onClick={() => runningLate()}>
                                     Re-plan the rest of today
                                 </button>
                             </div>

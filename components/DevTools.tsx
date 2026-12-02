@@ -10,9 +10,11 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { moveEvaluation, withTravelerEdits } from "@/lib/devPastTrip";
 import { onPretendToday, pretendTime, pretendToday, setPretendTime, setPretendToday } from "@/lib/devClock";
 import { QUESTIONS, questionLine } from "@/lib/intakeQuestions";
+import { TINY_MIN } from "@/lib/leaveNow";
+import { daySteps } from "@/lib/mapData";
 import { plannedTotal, withBudget } from "@/lib/money";
 import { shiftWeeks, upcoming } from "@/lib/sampleDates";
-import { addDays } from "@/lib/time";
+import { addDays, minToHhmm } from "@/lib/time";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Registry } from "@/lib/types";
 
@@ -131,6 +133,36 @@ export default function DevTools() {
             setPretendTime("11:30");
             setPretendToday(addDays(intake.startDate, 1));
             addLog("pretending it is day 2 at 11:30: on Today, press Re-plan the rest of today (30 min)");
+            router.push(`/trips/${result.id}/prepare`);
+        });
+
+    // the leave-now reminder in one click: the Boston sample saved as a new trip and the Today tab open on day 2, a
+    // few minutes before (or after, `offset` > 0) the leave-by time of the first ride from late morning on that
+    // still has a stop after it. the pretend time stands still, so the banner stays; moving the time in the dev
+    // drawer to the leave-by minute shows "Leave now" (and the notification, once turned on)
+    const leaveNowDemo = (offset: number) =>
+        act(async () => {
+            if (!saved.available) throw new Error("the demo opens a saved trip's Today tab, which needs Supabase");
+            const boston = SAMPLES.find((s) => s.name === "boston") ?? SAMPLES[0];
+            const { intake, draft, registry } = upcoming(boston, new Date().toISOString().slice(0, 10));
+            setLog([`checking the ${boston.name} sample plan for the leave-now demo, no claude call`]);
+            const plan = await checkPlan(intake, draft, registry);
+            const day = plan.evaluation.days[1] ?? plan.evaluation.days[0];
+            const rides = daySteps(day)
+                .filter((s, i, all) => day.legs[s.leg].minutes >= TINY_MIN && all.slice(i).some((x) => x.stop !== null))
+                .map((s) => day.legs[s.leg]);
+            const leg = rides.find((l) => l.mode === "transit" && l.departMin >= 11 * 60) ?? rides.find((l) => l.departMin >= 11 * 60) ?? rides[0];
+            if (!leg) throw new Error("no ride on that day to leave for");
+            saved.startNew();
+            const result = await saved.save(plan);
+            if (!result) return addLog("not saved; see the status above");
+            const at = Math.round(leg.departMin) + offset;
+            setPretendTime(minToHhmm(at));
+            setPretendToday(day.date);
+            addLog(
+                `pretending it is ${minToHhmm(at)} on ${day.date}: the ride to ${registry[leg.toId]?.name ?? leg.toId} leaves by ${minToHhmm(leg.departMin)}`,
+                `set the time to ${minToHhmm(leg.departMin)} in the dev drawer for "Leave now" (and the notification, once turned on), later for "late"`,
+            );
             router.push(`/trips/${result.id}/prepare`);
         });
 
@@ -268,6 +300,26 @@ export default function DevTools() {
                         and Skinny House move to day 4 and Massachusetts State House is left out of day 4. Change their menus (e.g. leave Skinny House out, keep
                         the State House on day 4) and &quot;Re-plan with my changes&quot;. Uses real timetables, so the exact moves can vary
                     </span>
+                </li>
+            </ul>
+
+            <h2>See a condition: leave-now reminders</h2>
+            <ul className="dev-conditions">
+                <li>
+                    <button type="button" disabled={busy || !saved.available} onClick={() => leaveNowDemo(-6)}>
+                        Leave in a few minutes
+                    </button>
+                    <span>
+                        a new Boston trip, day 2 on the Today tab six minutes before a ride&apos;s leave-by time: the yellow &quot;Leave in 6 min&quot; banner.
+                        Press &quot;Remind me when to leave&quot;, then set the dev drawer&apos;s time to the leave-by minute for &quot;Leave now&quot; and the
+                        browser notification (only while the page is open). Play the trip shows the banners on the fast clock
+                    </span>
+                </li>
+                <li>
+                    <button type="button" disabled={busy || !saved.available} onClick={() => leaveNowDemo(8)}>
+                        Late for a ride
+                    </button>
+                    <span>the same, eight minutes after the leave-by time: the red &quot;You are 8 min late: re-plan the rest of today&quot; banner (the re-plan takes about a minute); &quot;On my way&quot; hides it</span>
                 </li>
             </ul>
 

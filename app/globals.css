@@ -5669,3 +5669,135 @@ button.link:not(:disabled):active,
     margin-top: 14px;
     font-size: 0.9em;
 }
+
+/* ---- leave-now reminders (components/LeaveNow.tsx): a banner over Today's timeline as a ride's leave-by time
+   nears (outlined), arrives (black) and passes (red), and the notification opt-in under the next stop ---- */
+.leave-now {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 14px;
+    align-items: center;
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    border: 3px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.leave-now p {
+    grid-column: 1;
+    margin: 0;
+}
+
+.leave-now-head {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+}
+
+.leave-now-to {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.leave-now-detail {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.leave-now-actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.leave-now-left,
+.leave-now-replan {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 2px solid currentColor;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* the way out of being late comes first: filled, in the paper colour on the red */
+.leave-now-replan {
+    border-color: var(--paper);
+    background: var(--paper);
+    color: var(--red);
+}
+
+.leave-now-replan:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.leave-now-left:focus-visible,
+.leave-now-replan:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.leave-now.is-soon {
+    background: var(--mark);
+}
+
+.leave-now.is-now {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.leave-now.is-late {
+    border-color: var(--red);
+    background: var(--red);
+    color: #ffffff;
+}
+
+.leave-now.is-now .leave-now-head {
+    font-size: 32px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .leave-now.is-now {
+        animation: leave-now-pulse 1.2s var(--ease) 3;
+    }
+}
+
+@keyframes leave-now-pulse {
+    50% {
+        box-shadow: 0 0 0 6px var(--mark);
+    }
+}
+
+.leave-opt {
+    margin: 8px 0 0;
+    font-size: 14px;
+}
+
+@media (max-width: 560px) {
+    .leave-now {
+        grid-template-columns: 1fr;
+    }
+
+    .leave-now-actions {
+        grid-column: 1;
+        grid-row: auto;
+        flex-flow: row wrap;
+        margin-top: 8px;
+    }
+
+    .leave-now-head {
+        font-size: 22px;
+    }
+
+    .leave-now.is-now .leave-now-head {
+        font-size: 28px;
+    }
+}
