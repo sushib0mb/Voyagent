@@ -194,7 +194,7 @@ export const PHASE_TABS: Record<Phase, string> = { before: "Prepare", during: "T
 function duringItems(f: TripFacts): CheckItem[] {
     const day = dayNumber(f.startDate, f.today);
     const items: CheckItem[] = [
-        { id: "today", title: `Day ${day} of ${f.nights + 1}`, detail: "Today's stops, rides and times are on the Plan tab.", done: false, tab: "plan", anchor: dayAnchor(day) },
+        { id: "today", title: `Day ${day} of ${f.nights + 1}`, detail: "Followed live above: where you are, the next ride and what is left. The whole trip is on the Plan tab.", done: false, tab: "plan", anchor: dayAnchor(day) },
         f.spentToday > 0
             ? { id: "spent", title: `${money(f.spentToday, f.currency)} spent today`, detail: "Add more as you go; the Money tab shows it against the plan.", done: true, tab: "money" }
             : { id: "spent", title: "Add what you spend today", detail: "Tickets, rides, shopping: kept against the budget and split between the people on the trip.", done: false, tab: "money" },

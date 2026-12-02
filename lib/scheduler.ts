@@ -306,14 +306,20 @@ function frames(ctx: Ctx): Frame[] {
             end = hhmmToMin(setting!.end!);
             backFrom = 0;
         }
+        // part of the day already lived: the rest starts where the traveler is, and a day that is over takes nothing
+        const lived = setting?.done;
+        const startAt = (setting?.from && registry[setting.from]) || hotel;
+        if (lived && !setting?.from) start = end;
         let dinner = departing ? latestAtAirport >= DINNER_IF_AIRPORT_BY : (hotelAt ?? 0) <= DINNER_IF_HOTEL_BY;
+        if (lived?.some((s) => s.meal === "dinner") || start > dinnerAt) dinner = false;
         let dayDinnerAt = dinnerAt;
         if ((departing || early) && dinner) {
             dayDinnerAt = Math.min(dinnerAt, Math.floor((end - DINNER.length - travel(hotel, endAt) - 15) / 15) * 15);
             dinner = dayDinnerAt >= DINNER.from;
         }
-        const lunch = start <= 12 * 60 + 30 && end >= 14 * 60 + 30;
-        out.push({ date, start, end, backFrom, startAt: hotel, endAt, lunch, dinner, dinnerAt: dayDinnerAt });
+        // a day resumed mid-way (running late) can still have lunch while there is time to start it
+        const lunch = start <= (setting?.from ? LUNCH.to - 30 : 12 * 60 + 30) && end >= 14 * 60 + 30 && !lived?.some((s) => s.meal === "lunch");
+        out.push({ date, start, end, backFrom, startAt, endAt, lunch, dinner, dinnerAt: dayDinnerAt });
     }
     return out;
 }
@@ -1007,7 +1013,9 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
     const days: DraftDay[] = fr.map((f, d) => {
         const plan = plans[d];
         problems.push(...plan.problems);
-        const stops: DraftStop[] = plan.slots.map((s) => ({
+        // the stops already made today (or on a day that is over) stay in front, as they were
+        const lived = ctx.days.find((s) => s.date === f.date)?.done ?? [];
+        const stops: DraftStop[] = [...lived, ...plan.slots.map((s) => ({
             place_id: s.place.id,
             start_after: s.hold ? minToHhmm(s.holdAt ?? s.start) : undefined,
             start_kind: s.hold ? s.startKind : undefined,
@@ -1016,7 +1024,7 @@ export async function schedule(intake: Intake, list: Shortlist, registry: Regist
             meal: s.item.meal,
             name_en: s.item.name_en,
             note: s.item.note,
-        }));
+        }))];
         const areas = [...new Set(plan.slots.filter((s) => !s.item.meal).map((s) => s.place.area?.split(",")[0] ?? s.item.name_en ?? s.place.name))];
         return { date: f.date, stops, reason: areas.length ? areas.slice(0, 3).join(" + ") : "free day" };
     });

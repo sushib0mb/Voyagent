@@ -115,6 +115,11 @@ export interface DaySetting {
     start?: string;
     end?: string;
     pace?: Pace;
+    // during the trip, the part of the day already lived (lib/live.ts, replanFromNow): these stops stay in front
+    // of the day exactly as they were, and the rest of the day is arranged from `from` (a place id) at `start`.
+    // a day with `done` and no `from` is over: it keeps its stops and gets nothing new
+    done?: DraftStop[];
+    from?: string;
 }
 
 export interface Shortlist {

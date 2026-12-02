@@ -1,3 +1,40 @@
+# Live trip: Today as a live timeline, running late, and "Play the trip" (branch `claude/live-trip`)
+
+Cut from `main` at a5f2864. No database change. Nothing here calls Claude.
+
+| Area | Change | Where |
+|---|---|---|
+| Today, live | During the trip the Today tab opens with today's day as a timeline: **Now** (at a stop until when, or on a ride with the line and arrival, with a progress bar), **Next** (the stop and its time, "Leave by 12:23 (53 min)", the ride: line and direction, or the walk), and the whole day below with done stops ticked, the current row marked, and you on the map as a red dot. Driven by the trip's local time; it moves on by itself. | `components/TodayLive.tsx`, `components/Prepare.tsx`, `components/TripMap.tsx` (`traveler`) |
+| Pure logic | `liveView` (status at a minute: before, leaving, riding, visiting, over; next leg; stops done), `legPosition` (along each ride by its own times, waiting at transfers; evenly along walks), `travelerPosition`, `rideText`, `fromNow`, `replanState`, `keepDays`, `timeChanges`, `changeText`, and the simulation's `simMinute`, `dayWindow`, `lateTrainLeg`. | `lib/live.ts`, `tests/live.test.ts` (20 tests, two through the real scheduler and checker) |
+| Running late | "Running late by 15/30/45/60 min · Re-plan from now". On a ride it starts from where the ride arrives (late); at a stop it leaves it late; otherwise it leaves from where you are. The stops already made stay exactly as they happened, sights already visited never come back, earlier days are frozen, and later days' sights are held to their days for the rebuild (then released), so only what no longer fits today moves. It goes through `/api/revise` (`buildTrip`: real transit, nearby restaurants for open meals, no Claude). The result is a preview: what moved, in plain lines ("Pier 6 Restaurant 13:06 (was 12:34)", "moved Old North Church from day 2 to day 4"), the timeline and map showing it, **Keep this plan** (saves with the version check) or **Discard**. | `lib/live.ts`, `components/TodayLive.tsx` |
+| Scheduler and checker | `DaySetting.done` (the stops already made: kept in front of the day, as they were) and `DaySetting.from` (the place the rest of the day starts from, at `start`). A day with `done` and no `from` is over and takes nothing new. The checker replays the done stops from the day's usual start, then jumps to `from` at `start`. A resumed day can still have lunch if it resumes by 13:30. Old plans have neither field and are unchanged. | `lib/types.ts`, `lib/scheduler.ts` (`frames`, the days' stops), `lib/checker.ts` |
+| Play the trip | Development only (`#play` on the Today tab). Play/Pause, speed (5 to 40 trip minutes per second), a scrubber, the day, and a late train: the first transit ride from about 2.5 hours into the day runs 15 to 60 minutes late. When Play is pressed the re-plan for that late train is asked for in the background, so when the clock reaches it the new plan shows at once ("the bus 92 ran 30 minutes late" and what moved), the clock pauses, and Play carries on with the new afternoon. Nothing is saved unless Keep is pressed. | `components/TodayLive.tsx` |
+| Dev | `/dev` "See a condition: dates and budget" (pick the trip): **Today, live: day 2 at 11:30** and **Play the trip**. A pretend time of day ("at HH:MM", trip time) beside the pretend date; the strip at the top says it and "use the real date and time" clears both. | `components/DevTools.tsx`, `components/DevClockBanner.tsx`, `lib/devClock.ts` (`pretendTime`, `setPretendTime`, `tripNow`) |
+
+**How to demo:** `/dev`, Load Boston, pick it under Trip tools, then "Play the trip". Press "Play the day", set the
+speed to 40 to skip the morning, then 10 around 14:00: at 14:31 the 92 bus is 30 minutes late, the new plan appears
+(Cassin Young until 15:05, Old North Church and Skinny House to day 4, Fogg Museum 16:10). Play on, then Discard (or
+Keep). For the real view: "Today, live: day 2 at 11:30", then "Re-plan from now" (about a minute: real transit).
+
+**Checked in the browser** (dev server, guest, Boston sample): the live view at 11:30 (three stops ticked, at USS
+Constitution, next Pier 6 at 12:34, leave by 12:23); Re-plan from now 30 min late (lunch kept at 13:06, the afternoon
+later, two sights to day 4, Discard); Play the trip with the late 92 bus (the pre-asked re-plan shown at once, the dot
+on the 93/109 buses afterwards); Keep (saved, the Plan tab's day 2 shows the morning as it happened and the new
+afternoon). `npm test` (216), `tsc`, `eslint`, `next build`.
+
+**Open:**
+- **Production:** "Play the trip" is development only (`devClockAvailable`). For the live presentation it needs to be
+  turned on in production (e.g. an env flag): the owner's decision, not done.
+- A rebuild re-checks every leg of every day with real transit (about a minute on a 6-day trip). Play hides it by
+  asking early; "Re-plan from now" shows a wait.
+- The re-plan can still change later days a little: a sight moved off today takes a later day's room, which can push
+  out one of that day's nice-to-haves ("dropped Massachusetts State House"), and spare sights may be added.
+- Removing a stop already made (Plan tab, "remove") does nothing: it lives in the day's `done`, not the shortlist.
+- The day's area line on the Plan tab names only the rebuilt part ("Mid-Cambridge").
+- Not tested: a car trip, the arrival or departure day with flights, a trip whose plan has no state (it says to use Change plan).
+
+---
+
 # claude/integration: trip phases, dev conditions, hotel help and MCP together, plus clearer Prepare and Mark as paid (2026-12-01)
 
 Merges `claude/trip-phases`, `claude/dev-conditions` and `claude/hotel-and-mcp-23a563`, then:
