@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { GET_AROUND_CHOICES, HOTEL_HELP_CHOICES, PACE_CHOICES, question } from "@/lib/intakeQuestions";
 import { PACE_DAY } from "@/lib/rules";
 import { addDays, minToHhmm } from "@/lib/time";
-import type { GetAround, Intake, Pace } from "@/lib/types";
+import { cityProblems, firstCityNights } from "@/lib/cities";
+import type { CityStop, CityTravel, GetAround, Intake, Pace } from "@/lib/types";
 
 interface Props {
     intake: Intake;
@@ -37,7 +38,17 @@ const Q = {
     budget: question("budget"),
     lodgingNight: question("lodgingNight"),
     flightsCost: question("flightsCost"),
+    moreCities: question("moreCities"),
 };
+
+const TRAVEL: { value: CityTravel; label: string }[] = [
+    { value: "flight", label: "flight" },
+    { value: "train", label: "train" },
+    { value: "bus", label: "bus" },
+    { value: "drive", label: "drive" },
+];
+
+const newCity = (): CityStop => ({ destination: "", nights: 2, hotel: "", lodgingNight: null, travel: "flight", leaveFrom: "", leaveTime: "10:00", arriveAt: "", arriveTime: "12:00", travelCost: null });
 
 // a price that may not be known yet: an empty box is null
 const maybe = (s: string) => (s.trim() === "" ? null : Math.max(0, Number(s)));
@@ -88,6 +99,60 @@ function Segmented<T extends string>({ name, value, options, onChange }: { name:
     );
 }
 
+// a later city of the trip and the move there from the city before
+function CityFields({ city, index, before, onChange, onRemove }: { city: CityStop; index: number; before: string; onChange: (c: CityStop) => void; onRemove: () => void }) {
+    const set = <K extends keyof CityStop>(key: K, value: CityStop[K]) => onChange({ ...city, [key]: value });
+    const station = city.travel === "flight" ? "airport" : city.travel === "drive" ? "blank: from the hotel" : "station";
+    const from = before.trim() || "the city before";
+    return (
+        <fieldset className="city-stop">
+            <legend>City {index + 2}</legend>
+            <div className="form-row">
+                <Field label="city" className="field--wide">
+                    <input className="input" value={city.destination} onChange={(e) => set("destination", e.target.value)} placeholder="e.g. San Francisco" required />
+                </Field>
+                <Field label="nights there">
+                    <Stepper label={`nights in city ${index + 2}`} value={city.nights} min={0} max={14} onChange={(n) => set("nights", n)} />
+                </Field>
+                <Field label="staying near" className="field--wide">
+                    <input className="input" value={city.hotel} onChange={(e) => set("hotel", e.target.value)} placeholder="a hotel or area; empty: the centre" />
+                </Field>
+                <Field label="the stay, per night">
+                    <input className="input input--short" type="number" min={0} step={10} value={city.lodgingNight ?? ""} placeholder="estimate it" onChange={(e) => set("lodgingNight", maybe(e.target.value))} />
+                </Field>
+            </div>
+            <div className="form-row">
+                <Field label={`from ${from} by`} className="field--wide">
+                    <Segmented name={`travel-${index}`} value={city.travel} options={TRAVEL} onChange={(v) => set("travel", v)} />
+                </Field>
+            </div>
+            <div className="form-row">
+                <Field label="leave from">
+                    <input className="input" value={city.leaveFrom} onChange={(e) => set("leaveFrom", e.target.value)} placeholder={station} />
+                </Field>
+                <Field label="leaves at">
+                    <input className="input" type="time" value={city.leaveTime} onChange={(e) => set("leaveTime", e.target.value)} required />
+                </Field>
+                <Field label="arrive at">
+                    <input className="input" value={city.arriveAt} onChange={(e) => set("arriveAt", e.target.value)} placeholder={city.travel === "drive" ? "blank: to the hotel" : station} />
+                </Field>
+                <Field label="arrives at">
+                    <input className="input" type="time" value={city.arriveTime} onChange={(e) => set("arriveTime", e.target.value)} required />
+                </Field>
+                <Field label="costs, for everyone">
+                    <input className="input input--short" type="number" min={0} step={10} value={city.travelCost ?? ""} placeholder="not known" onChange={(e) => set("travelCost", maybe(e.target.value))} />
+                </Field>
+            </div>
+            <div className="form-fold-foot">
+                <span className="field-hint">Local times on the day you move: the morning is planned in {from}, the evening here.</span>
+                <button type="button" onClick={onRemove}>
+                    Remove this city
+                </button>
+            </div>
+        </fieldset>
+    );
+}
+
 export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
     const set = <K extends keyof Intake>(key: K, value: Intake[K]) => onChange({ ...intake, [key]: value });
     const end = intake.startDate ? addDays(intake.startDate, intake.nights) : "";
@@ -99,6 +164,10 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             ? [intake.arrivalAirport && `land ${intake.arrivalAirport} ${intake.arrivalTime}`, intake.departureAirport && `leave ${intake.departureAirport} ${intake.departureTime}`].filter(Boolean).join("  ·  ")
             : null;
     const hasFlights = !!(intake.arrivalAirport || intake.arrivalTime || intake.departureAirport || intake.departureTime);
+    const cities = intake.moreCities ?? [];
+    const setCities = (next: CityStop[]) => set("moreCities", next);
+    const cityIssues = cityProblems(intake);
+    const first = intake.destination.trim() || "the first city";
 
     return (
         <form
@@ -183,6 +252,48 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                 </div>
             </details>
 
+            {/* a trip of several cities: each later city, its nights and the move there */}
+            <details className="form-group form-fold" open={cities.length > 0 || undefined}>
+                <summary>
+                    <span className="form-fold-title">More cities</span>
+                    <span className="form-fold-note">
+                        {cities.length
+                            ? `${[first, ...cities.map((c) => c.destination || "?")].join(" → ")}; ${first} gets ${firstCityNights(intake)} of the ${intake.nights} nights`
+                            : "One city. Optional: add the next city, its nights and how you get there."}
+                    </span>
+                    <svg className="form-fold-chevron" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M2.5 4.5L6 8l3.5-3.5" />
+                    </svg>
+                </summary>
+                <div className="form-group-body">
+                    {cities.map((c, i) => (
+                        <CityFields
+                            key={i}
+                            city={c}
+                            index={i}
+                            before={i === 0 ? intake.destination : cities[i - 1].destination}
+                            onChange={(next) => setCities(cities.map((x, j) => (j === i ? next : x)))}
+                            onRemove={() => setCities(cities.filter((_, j) => j !== i))}
+                        />
+                    ))}
+                    {cityIssues.length > 0 && (
+                        <ul className="form-problems" role="alert">
+                            {cityIssues.map((x) => (
+                                <li key={x}>{x}</li>
+                            ))}
+                        </ul>
+                    )}
+                    <div className="form-fold-foot">
+                        <span className="field-hint">The nights above are for the whole trip. Your flights land in the first city and leave from the last.</span>
+                        {cities.length < 5 && (
+                            <button type="button" onClick={() => setCities([...cities, newCity()])}>
+                                Add a city
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </details>
+
             <fieldset className="form-group">
                 <legend>How the days feel</legend>
                 <div className="form-group-body">
@@ -236,7 +347,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             {/* stays at the bottom of the screen while the form scrolls, so the button is always in reach */}
             <div className="form-foot">
                 <span className="form-foot-note">{busy ? "Planning takes a few minutes." : "Takes a few minutes. Every leg is checked before you see it."}</span>
-                <button type="submit" className="btn-primary" disabled={busy || !intake.destination.trim()}>
+                <button type="submit" className="btn-primary" disabled={busy || !intake.destination.trim() || cityIssues.length > 0}>
                     {busy ? "Planning…" : "Plan trip"}
                 </button>
             </div>

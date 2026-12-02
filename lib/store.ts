@@ -7,6 +7,7 @@ import { planSights } from "./beforeTrip";
 import type { TripFacts } from "./prepare";
 import type { PastTrip } from "./profile";
 import { closing, type SettleState } from "./closeTrip";
+import { tripCities } from "./cities";
 import { settle, type Person, type Settled } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
@@ -37,6 +38,24 @@ const IntakeSchema = z.object({
     carDailyRate: z.number().min(0),
     pace: z.enum(["relaxed", "normal", "packed"]),
     interests: z.string().max(2000),
+    // a trip of several cities (lib/cities.ts)
+    moreCities: z
+        .array(
+            z.object({
+                destination: z.string().max(200),
+                nights: z.number().int().min(0).max(60),
+                hotel: z.string().max(300),
+                lodgingNight: z.number().min(0).nullable().optional(),
+                travel: z.enum(["flight", "train", "bus", "drive"]),
+                leaveFrom: z.string().max(200),
+                leaveTime: z.string().max(5),
+                arriveAt: z.string().max(200),
+                arriveTime: z.string().max(5),
+                travelCost: z.number().min(0).nullable().optional(),
+            }),
+        )
+        .max(5)
+        .optional(),
 });
 
 // the plan documents are checked at the top level only: their inner shape belongs to the planner and changes
@@ -149,7 +168,8 @@ interface TripRow {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // the dates are shown beside the name (lib/tripName.ts), so they are not part of it
-const defaultTitle = (intake: Intake) => intake.destination.trim() || "Trip";
+// "Las Vegas → San Francisco" for a trip of several cities
+const defaultTitle = (intake: Intake) => (intake.destination.trim() ? tripCities(intake) : "Trip");
 
 // a database failure as an ApiError; the details go to the server log, not to the visitor
 function dbError(error: PostgrestError): ApiError {

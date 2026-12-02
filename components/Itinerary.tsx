@@ -6,7 +6,7 @@ import { daySteps } from "@/lib/mapData";
 import { stopNames } from "@/lib/names";
 import type { Expense } from "@/lib/money";
 import { expenseHash, paidAt, paidText, payHash } from "@/lib/paid";
-import { minToHhmm } from "@/lib/time";
+import { minToHhmm, travelTime } from "@/lib/time";
 import type { Evaluation, Issue, Leg, Registry, Segment, TimedDay } from "@/lib/types";
 import type { Focus } from "./TripMap";
 
@@ -105,7 +105,7 @@ function Ride({ leg, currency }: { leg?: Leg; currency: string }) {
         <>
             <span className="tt-cost" title={estimate ? "estimated: no timetable or route data for this ride" : undefined}>
                 {leg!.mode} {estimate && "~"}
-                {Math.round(leg!.minutes)}
+                {leg!.minutes < 59.5 ? Math.round(leg!.minutes) : travelTime(leg!.minutes)}
             </span>
             {leg!.cost > 0 && (
                 <span className="muted">
@@ -209,6 +209,43 @@ function DayTable({
         const leg = step >= 0 ? d.legs[step] : undefined;
         return { s, si, step, leg, marks: stopMarks(s.placeId, s.hours) };
     });
+    // moves between stops that reach no stop, shown in their own row after the stop they leave: on the day a trip
+    // moves to its next city, the airport, the flight and the new hotel. the first (from the airport or hotel) and
+    // the last (back to the hotel or airport) have rows of their own already
+    const passing = new Map<number, number[]>();
+    // on a moving day the ride to the airport or station shows too, even as the day's first
+    const moving = d.legs.some((l) => l.move);
+    steps.forEach((st, k) => {
+        if (st.stop !== null || (k === 0 && !moving) || k === lastStep || !moves(d.legs[st.leg])) return;
+        // -1: before the day's first stop, under the "from" row
+        const before = steps.slice(0, k).reverse().find((x) => x.stop !== null)?.stop ?? -1;
+        passing.set(before, [...(passing.get(before) ?? []), st.leg]);
+    });
+    const passRow = (step: number) => {
+        const leg = d.legs[step];
+        const here = isCurrent(step);
+        return [
+            <tr key={`p${step}`} className={`tt-end tt-row${here ? " is-current" : ""}`}>
+                <td className="tt-time">{minToHhmm(leg.arriveMin)}</td>
+                <td>
+                    <button type="button" className="tt-stop" onClick={() => select(step)} aria-pressed={here}>
+                        {plainName(name(leg.toId))}
+                    </button>
+                </td>
+                <td className="tt-stay" />
+                <td className="tt-ride">
+                    <Ride leg={leg} currency={currency} />
+                </td>
+                <td className="tt-line">
+                    <Lines leg={leg} />
+                </td>
+                <td className="tt-time is-end">{d.legs[step + 1] ? minToHhmm(d.legs[step + 1].departMin) : ""}</td>
+                <td />
+            </tr>,
+            here ? <RideDetail key={`pd${step}`} leg={leg} cols={COLS} /> : null,
+        ];
+    };
+
     // problems on this day that belong to no stop, such as a long day or a missed flight
     const dayMarks = issues.filter((i) => !usedIssues.has(i) && i.level === "error").map((i) => notes.add(i.message, true));
 
@@ -252,7 +289,8 @@ function DayTable({
                             <td />
                         </tr>
                     )}
-                    {rows.map(({ s, step, leg, marks }) => {
+                    {(passing.get(-1) ?? []).flatMap(passRow)}
+                    {rows.map(({ s, si, step, leg, marks }) => {
                         const here = isCurrent(step);
                         return [
                             <tr key={`s${s.index}`} className={`tt-row${here ? " is-current" : ""}`}>
@@ -294,6 +332,7 @@ function DayTable({
                                 </td>
                             </tr>,
                             here && leg ? <RideDetail key={`d${s.index}`} leg={leg} cols={COLS} /> : null,
+                            ...(passing.get(si) ?? []).flatMap(passRow),
                         ];
                     })}
                     {end && (

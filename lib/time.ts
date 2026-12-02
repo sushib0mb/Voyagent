@@ -14,6 +14,13 @@ export function minToHhmm(min: number) {
     return day > 0 ? `${s}+${day}d` : s;
 }
 
+// a travel time with its unit: 45 min under an hour, then hours and minutes: 1h 15m, 2h
+export function travelTime(min: number) {
+    const m = Math.round(min);
+    if (m < 60) return `${m} min`;
+    return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`;
+}
+
 export function addDays(date: string, n: number) {
     const [y, m, d] = date.split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);

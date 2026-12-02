@@ -2,6 +2,8 @@ import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { fitOpen, hoursState } from "./hours";
 import { transitDurations, walkMatrix } from "./routing";
 import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
+import { isMultiCity } from "./cities";
+import { scheduleCities } from "./legs";
 import { fixedCosts } from "./money";
 import { addDays, hhmmToMin, minToHhmm, timetableDate } from "./time";
 import type { DaySetting, Draft, DraftDay, DraftStop, Intake, Meal, MealPick, Place, Registry, Shortlist, ShortlistItem, StartKind, TimeOfDay } from "./types";
@@ -763,7 +765,13 @@ function assign(units: string[][], fr: Frame[], items: Map<string, ShortlistItem
     return info.map((u, i) => ({ ids: u.ids, day: day[i] }));
 }
 
+// a trip of several cities is scheduled one city at a time and joined (lib/legs.ts)
 export async function schedule(intake: Intake, list: Shortlist, registry: Registry, opts: ScheduleOptions = {}): Promise<ScheduleResult> {
+    if (isMultiCity(intake)) return scheduleCities(intake, list, registry, opts, scheduleCity);
+    return scheduleCity(intake, list, registry, opts);
+}
+
+async function scheduleCity(intake: Intake, list: Shortlist, registry: Registry, opts: ScheduleOptions = {}): Promise<ScheduleResult> {
     const picks = opts.meals ?? [];
     const problems: string[] = [];
     const dropped: Dropped[] = [];

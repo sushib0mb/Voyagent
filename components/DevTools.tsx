@@ -18,6 +18,7 @@ import { paidPrefill } from "@/lib/paid";
 import { settle } from "@/lib/settle";
 import { shiftWeeks, upcoming } from "@/lib/sampleDates";
 import { addDays, minToHhmm } from "@/lib/time";
+import { isMultiCity, tripCities } from "@/lib/cities";
 import { SAMPLES, type Sample } from "@/lib/samplePlan";
 import type { Draft, Evaluation, Registry } from "@/lib/types";
 
@@ -301,7 +302,7 @@ export default function DevTools() {
                 {SAMPLES.map((s) => (
                     <li key={s.name}>
                         <button type="button" disabled={busy} onClick={() => loadSample(s)}>
-                            Load {s.intake.destination}
+                            Load {tripCities(s.intake)}
                         </button>
                         <span>
                             {s.intake.nights + 1} days, {s.intake.pace} pace: {s.intake.interests}
@@ -314,7 +315,8 @@ export default function DevTools() {
             <h2>See a condition: hotel help and agents</h2>
             <p>States that otherwise need a real plan or an agent connected over MCP. Nothing here calls Claude.</p>
             <ul className="dev-conditions">
-                {SAMPLES.map((s) => (
+                {/* hotel help is for one-city trips only */}
+                {SAMPLES.filter((s) => !isMultiCity(s.intake)).map((s) => (
                     <li key={s.name}>
                         <button type="button" disabled={busy} onClick={() => loadSample(s, true)}>
                             {s.intake.destination} without a hotel

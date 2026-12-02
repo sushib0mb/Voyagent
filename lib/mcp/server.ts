@@ -9,6 +9,7 @@ import { hotelOptions } from "../hotelSearch";
 import { answerShape, elicitSchema, fromFields, fromForm, missingQuestions, QUESTIONS, questionLine, toIntake } from "../intakeQuestions";
 import { bookingLink, hotelChosen, hotelMinutes, withHotel } from "../hotels";
 import { closing, closingText } from "../closeTrip";
+import { cityLegs, cityProblems, firstCityNights, isMultiCity, moreCities, tripCities } from "../cities";
 import { checkLimiter } from "../limits";
 import { CATEGORIES, fitBudget, leaveOut, spending, type Category, type Expense } from "../money";
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
@@ -37,6 +38,7 @@ To track spending: list_expenses, add_expense, edit_expense, delete_expense, the
 
 const WORKFLOW = `How to plan with Voyagent's tools:
 1. start_trip with every answer the traveler already gave. Voyagent needs the same answers as its website form: destination, first day and nights, flights (airports and times, or none), the hotel or whether they want help choosing one, adults and kids, the budget for the whole trip (flights, the stay, food, sights and getting around: say so when you ask) and currency, what the stay costs a night and what the flights cost (null for either when not known yet), how they get around and the longest walk (and the car's daily rate with a car), the pace and their interests. Missing answers are asked by a form when your client supports it; otherwise start_trip lists the questions with their choices and suggestions: ask the traveler all of them in one message, then call start_trip again with everything. Never fill in an answer the traveler did not give; a suggestion is only a suggestion. Once started it returns the trip id and the known places (hotel, airports).
+A trip may visit several cities (more_cities in start_trip): the first is the destination, each later one has its nights, hotel and the move from the city before (flight, train, bus or drive, with the airport or station and the local times). Ask for them when the traveler names more than one city.
 2. Find every sight yourself: start from the destination's essentials you know (its most famous museums, landmarks, parks, markets and neighbourhoods) plus the traveler's interests, and look each up with find_place; use search_places for a type of place near a known one. Every place must come from these results; refer to it by its id.
 3. schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. Voyagent groups nearby places into days, orders them, fits opening hours and the pace, and reports the days, what it dropped, problems, free time and the meal slots with nearby open restaurants. It then checks the days against real transit timetables (this can take a minute or two), re-arranges them once with real travel times if something fails, and lists what the real check still found. Improve the shortlist from the report and schedule again if needed.
 4. choose_meals for every meal slot, all in one call where you can. If you can search the web, look for well-reviewed places near the slots; a place you find by name must be looked up with find_place first. Picks too far from the slot or closed then are rejected; pick again for those.
@@ -92,6 +94,18 @@ function describeRequest(intake: Intake) {
     else lines.push(`hotel: none chosen yet${intake.hotelHelp ? "; the traveler wants help choosing (hotel_options, then choose_hotel)" : ""}`);
     if (intake.arrivalAirport) lines.push(`arrives ${intake.arrivalAirport} ${intake.arrivalTime}`);
     if (intake.departureAirport) lines.push(`departs ${intake.departureAirport} ${intake.departureTime}`);
+    for (const [i, c] of moreCities(intake).entries()) {
+        const k = i + 1;
+        lines.push(
+            `then ${c.destination} for ${c.nights} night${c.nights === 1 ? "" : "s"} from ${cityLegs(intake)[k].startDate}: ${c.travel} ${c.leaveFrom || "from the hotel"} ${c.leaveTime} → ${c.arriveAt || "to the hotel"} ${c.arriveTime}` +
+                `${typeof c.travelCost === "number" ? `, ${c.travelCost} ${intake.currency}` : ""}; hotel ${c.hotel || "none (the city centre)"}` +
+                `${typeof c.lodgingNight === "number" ? ` at ${c.lodgingNight} ${intake.currency} a night` : ""} (base HOTEL${k}, centre CITY${k})`,
+        );
+    }
+    if (isMultiCity(intake)) {
+        const n = firstCityNights(intake);
+        lines.push(`${intake.destination} has the first ${n} night${n === 1 ? "" : "s"}; the day of each move has the morning in one city and the evening in the next`);
+    }
     if (intake.interests) lines.push(`interests: ${intake.interests}`);
     return lines.join("\n");
 }
@@ -143,7 +157,8 @@ function valid(answers: Partial<Intake>): Partial<Intake> {
     const out: Record<string, unknown> = {};
     for (const q of QUESTIONS) {
         const v = answers[q.key];
-        if (v !== undefined && answerShape[q.field].safeParse(v).success) out[q.key] = v;
+        // the cities were already checked and turned into the app's own shape by fromFields
+        if (v !== undefined && (q.kind === "cities" ? Array.isArray(v) : answerShape[q.field].safeParse(v).success)) out[q.key] = v;
     }
     return out as Partial<Intake>;
 }
@@ -302,6 +317,8 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             }
             const open = missingQuestions(answers);
             const intake = toIntake(answers);
+            const cityIssues = intake ? cityProblems(intake) : [];
+            if (cityIssues.length) return `not started yet: the cities do not fit the trip. Ask the traveler, then call start_trip again with every answer:\n${cityIssues.map((x) => `- ${x}`).join("\n")}`;
             if (open.length || !intake) {
                 return [
                     `not started yet: ${open.length} question${open.length === 1 ? "" : "s"} still open. Ask the traveler all of these in one message (offer the suggestions, do not answer for them), then call start_trip again with every answer, including the ones given before:`,
@@ -321,14 +338,17 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             } catch (e) {
                 console.error("traveler profile:", e instanceof Error ? e.message : e);
             }
-            const saved = await store().create(userId, asInput({ title: args.title, intake, ...emptyPlan(intake), registry }));
+            const saved = await store().create(userId, asInput({ title: args.title ?? (isMultiCity(intake) ? tripCities(intake) : undefined), intake, ...emptyPlan(intake), registry }));
             const known = Object.values(registry);
             return [
                 `created trip ${saved.id}`,
                 describeRequest(intake),
                 profile,
                 `known places (id | name | kind | area | lat,lon | hours):\n${known.map((p) => placeLine(p)).join("\n")}`,
-                intake.hotel ? "" : "no hotel: pick a well-connected central place from your results as hotel_place_id for now" + (intake.hotelHelp ? "; after finalize_trip, offer hotel_options." : "."),
+                intake.hotel ? "" : `no hotel${isMultiCity(intake) ? ` in ${intake.destination}` : ""}: pick a well-connected central place from your results as hotel_place_id for now` + (intake.hotelHelp && !isMultiCity(intake) ? "; after finalize_trip, offer hotel_options." : "."),
+                isMultiCity(intake)
+                    ? "several cities: find each city's sights with find_place and its city argument, and put them all in one shortlist; the scheduler keeps each sight in its nearest city and plans every city on its own days. The later cities' hotels are fixed (HOTEL1, ...)."
+                    : "",
                 "next: find sights with find_place and search_places, then schedule_trip",
             ]
                 .filter(Boolean)
@@ -340,13 +360,19 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         "find_place",
         {
             title: "Find a place by name",
-            description: "Look up a named place (a sight, restaurant, hotel or address) near the trip's destination. Returns real places with ids for the other tools.",
-            inputSchema: { trip_id: tripId, query: z.string().min(1).max(200) },
+            description: "Look up a named place (a sight, restaurant, hotel or address) near the trip's destination, or near one of its cities on a trip of several. Returns real places with ids for the other tools.",
+            inputSchema: {
+                trip_id: tripId,
+                query: z.string().min(1).max(200),
+                city: z.string().max(200).optional().describe("on a trip of several cities, the city to search near (its name as start_trip gave it); default the first"),
+            },
             annotations: { readOnlyHint: false, openWorldHint: true },
         },
-        run(async ({ trip_id, query }: { trip_id: string; query: string }) => {
+        run(async ({ trip_id, query, city }: { trip_id: string; query: string; city?: string }) => {
             const { trip, work, registry } = await load(trip_id);
-            const hits = await slow(() => geocode(query, Object.values(trip.registry)[0]));
+            const k = city ? cityLegs(trip.intake).findIndex((l) => l.destination.trim().toLowerCase() === city.trim().toLowerCase()) : -1;
+            const near = (k > 0 && trip.registry[`CITY${k}`]) || Object.values(trip.registry)[0];
+            const hits = await slow(() => geocode(query, near));
             for (const h of hits) registry[h.id] = h;
             await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });
             return hits.length ? `id | name | kind | area | lat,lon | hours\n${hits.map((p) => placeLine(p)).join("\n")}` : "no results";
@@ -430,7 +456,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const latest = await store().get(userId, trip_id);
             const saved = await store().update(userId, trip_id, latest.version, asInput({ title: latest.title, intake: latest.intake, draft, evaluation: final.evaluation, registry }));
             await store().saveWork(userId, trip_id, null);
-            const stay = !hotelChosen(latest.intake) && latest.intake.hotelHelp ? "\n\nthe traveler wants help choosing where to stay: call hotel_options, show them the three options, then choose_hotel with their pick." : "";
+            const stay = !hotelChosen(latest.intake) && latest.intake.hotelHelp && !isMultiCity(latest.intake) ? "\n\nthe traveler wants help choosing where to stay: call hotel_options, show them the three options, then choose_hotel with their pick." : "";
             return `saved as version ${saved.version}; the traveler sees it on the website now.\n\n${out.text}\n\nstop indexes for editing:\n${describePlan(draft, final.evaluation, registry)}${stay}`;
         }),
     );
@@ -692,6 +718,8 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         run(async ({ trip_id }: { trip_id: string }, signal) => {
             const { trip, work, registry } = await load(trip_id);
             if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, the hotels are measured against its sights");
+            // the hotels are timed against every sight, which on a trip of several cities would mix the cities
+            if (isMultiCity(trip.intake)) throw new ApiError(400, "hotel_options works on one-city trips only; on a trip of several cities, find a hotel with find_place and use choose_hotel for the first city");
             const found = await slow(() => hotelOptions(trip.intake, trip.draft, registry, { signal }));
             for (const o of found.options) registry[o.place.id] = o.place;
             await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });

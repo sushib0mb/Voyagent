@@ -2377,6 +2377,29 @@ body > .page {
     gap: 10px 20px;
 }
 
+/* a later city of the trip, inside "More cities" */
+.city-stop {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0 0 22px;
+    padding: 0 0 22px;
+    border: 0;
+    border-bottom: 1px solid var(--rule, #ddd);
+}
+
+.city-stop > legend {
+    padding: 0;
+    margin-bottom: 10px;
+    font-weight: 600;
+}
+
+.form-problems {
+    margin: 0 0 14px;
+    padding-left: 18px;
+    color: var(--red);
+}
+
 /* the button bar sticks to the bottom of the screen while the form scrolls under it */
 .new-trip .form-foot {
     position: sticky;

@@ -1,5 +1,7 @@
 import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { hoursState } from "./hours";
+import { isMultiCity } from "./cities";
+import { evaluateCities } from "./legs";
 import { fixedCosts, overBudgetText } from "./money";
 import { osrmRoute, transitRoute } from "./routing";
 import {
@@ -222,7 +224,13 @@ async function routeLeg(ctx: Ctx, from: Place, to: Place, date: string, tMin: nu
     return leg;
 }
 
+// a trip of several cities is checked one city at a time and joined (lib/legs.ts)
 export async function evaluatePlan(intake: Intake, draft: Draft, registry: Registry, opts: EvaluateOptions = {}): Promise<Evaluation> {
+    if (isMultiCity(intake)) return evaluateCities(intake, draft, registry, opts, evaluateCity);
+    return evaluateCity(intake, draft, registry, opts);
+}
+
+async function evaluateCity(intake: Intake, draft: Draft, registry: Registry, opts: EvaluateOptions = {}): Promise<Evaluation> {
     const log = opts.log ?? (() => {});
     const issues: Issue[] = [];
     const hotel = registry[draft.hotel_place_id];
