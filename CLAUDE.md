@@ -95,6 +95,9 @@ The planning pipeline, in order:
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
 `TripView.tsx`, `TripMap.tsx`, `Itinerary.tsx`. Styling is deliberately minimal.
+The map: `lib/mapData.ts` (pure) turns a plan into lines and markers (numbered for one day, small unnumbered pins for
+all days) and `declutter` spreads numbered markers that touch on screen; `TripMap.tsx` draws them with MapLibre and
+re-spreads on every zoom.
 
 ## Commands
 

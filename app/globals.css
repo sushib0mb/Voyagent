@@ -990,12 +990,33 @@ code {
     font-size: 11px;
 }
 
+/* the all-days view: a small dot in the day's colour, no number (every day repeats 1, 2, 3) */
+.trip-marker--pin {
+    width: 13px;
+    height: 13px;
+    border-width: 2px;
+    font-size: 0;
+}
+
+.trip-marker--meal.trip-marker--pin {
+    border-width: 3px;
+}
+
+.trip-marker--pin:hover {
+    transform: scale(1.5);
+}
+
 .trip-marker--legend,
 .trip-marker--badge {
     width: 20px;
     height: 20px;
     font-size: 11px;
     cursor: default;
+}
+
+.trip-marker--legend.trip-marker--pin {
+    width: 13px;
+    height: 13px;
 }
 
 .trip-marker:hover {
@@ -3901,6 +3922,48 @@ a.btn-primary {
 .trip--plan .trip-map {
     position: static;
     min-height: 0;
+}
+
+/* the buttons over the map: the bar lets map drags through, only the panels take clicks */
+.trip-map-bar {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+}
+
+/* a phone: one row along the top that scrolls sideways, days first, so the map keeps its height; the zoom
+   buttons give way to pinching */
+@media (max-width: 640px) {
+    .trip-map-bar {
+        top: 6px;
+        left: 6px;
+        right: 6px;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        scrollbar-width: none;
+        pointer-events: auto;
+    }
+
+    .trip-map-panel {
+        flex: none;
+        flex-wrap: nowrap !important;
+    }
+
+    .trip-map-panel--days {
+        order: -1;
+    }
+
+    .trip-map-frame .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+        display: none;
+    }
 }
 
 .trip-map-frame {

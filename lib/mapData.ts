@@ -45,6 +45,9 @@ export interface MarkerSpec {
     title: string;
     // pixels, so markers on the same spot fan out instead of hiding each other
     offset: Pos;
+    // a small dot without its number: the all-days view, where every day repeats 1, 2, 3 and full markers
+    // would bury the routes
+    pin?: boolean;
 }
 
 const lngLat = (path: Pos[]) => path.map(([lat, lon]) => [lon, lat] as Pos);
@@ -145,6 +148,7 @@ export function buildMapData(evaluation: Evaluation, registry: Registry, hotelId
                 color,
                 title: `Day ${di + 1} · ${si + 1}. ${s.name} · ${minToHhmm(s.startMin)}–${minToHhmm(s.endMin)}${s.meal ? ` · ${s.meal}` : ""}`,
                 offset: [0, 0],
+                pin: !single,
             });
         });
     });
@@ -180,6 +184,37 @@ export function fanOut(markers: MarkerSpec[]) {
             m.offset = [Math.round(Math.cos(angle) * FAN_PX), Math.round(Math.sin(angle) * FAN_PX)];
         });
     }
+}
+
+// markers that touch on screen at the current zoom, e.g. stops a few streets apart, are spread on a circle
+// around their middle so each number can be read. `points` are screen positions (the marker's place plus its
+// own offset), `gap` the distance two marker centres need. returns the extra pixels to move each one by;
+// points that touch nothing get [0, 0], so zooming in puts every marker back on its place
+export function declutter(points: Pos[], gap: number): Pos[] {
+    const group = points.map((_, i) => i);
+    const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
+    for (let i = 0; i < points.length; i++)
+        for (let j = i + 1; j < points.length; j++)
+            if (Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]) < gap) group[root(i)] = root(j);
+    const groups = new Map<number, number[]>();
+    points.forEach((_, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), i]));
+    const moves: Pos[] = points.map(() => [0, 0]);
+    for (const members of groups.values()) {
+        if (members.length < 2) continue;
+        const cx = members.reduce((a, i) => a + points[i][0], 0) / members.length;
+        const cy = members.reduce((a, i) => a + points[i][1], 0) / members.length;
+        // neighbours on the circle are `gap` apart; keep each marker on its own side of the middle, so the
+        // spread still looks like the places it stands for
+        const radius = gap / (2 * Math.sin(Math.PI / members.length));
+        const side = (i: number) => Math.atan2(points[i][1] - cy, points[i][0] - cx);
+        const order = [...members].sort((a, b) => side(a) - side(b) || a - b);
+        const start = side(order[0]);
+        order.forEach((i, k) => {
+            const angle = start + (2 * Math.PI * k) / order.length;
+            moves[i] = [Math.round(cx + Math.cos(angle) * radius - points[i][0]), Math.round(cy + Math.sin(angle) * radius - points[i][1])];
+        });
+    }
+    return moves;
 }
 
 // the bounds of one step: the leg's path and the stop it reaches

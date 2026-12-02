@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMapData, daySteps, fanOut, stepOfStop, type MarkerSpec } from "@/lib/mapData";
+import { buildMapData, daySteps, declutter, fanOut, stepOfStop, type MarkerSpec } from "@/lib/mapData";
 import type { TimedDay, TimedStop } from "@/lib/types";
 import { AIRPORT, evaluation, HOTEL, leg, LIBRARY, MFA, registry } from "./fixtures";
 
@@ -37,6 +37,13 @@ describe("buildMapData", () => {
         expect(markers.filter((m) => m.kind === "hotel")).toHaveLength(1);
     });
 
+    it("shows stops as small unnumbered pins for all days and numbered for one day", () => {
+        const all = buildMapData(evaluation([day]), registry(), HOTEL.id, null).markers.filter((m) => m.day >= 0);
+        const one = buildMapData(evaluation([day]), registry(), HOTEL.id, 0).markers.filter((m) => m.day >= 0);
+        expect(all.every((m) => m.pin)).toBe(true);
+        expect(one.some((m) => m.pin)).toBe(false);
+    });
+
     it("draws only the selected day", () => {
         const other: TimedDay = { ...day, date: "2027-01-16" };
         const { lines, markers } = buildMapData(evaluation([day, other]), registry(), HOTEL.id, 1);
@@ -52,5 +59,28 @@ describe("fanOut", () => {
         fanOut(markers);
         expect(markers[0].offset).not.toEqual(markers[1].offset);
         expect(markers[2].offset).toEqual([0, 0]);
+    });
+});
+
+describe("declutter", () => {
+    const dist = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+    it("spreads markers that touch on screen until each is a full gap apart", () => {
+        const at: [number, number][] = [[100, 100], [105, 102], [110, 98], [300, 300]];
+        const moves = declutter(at, 26);
+        const after = at.map((p, i) => [p[0] + moves[i][0], p[1] + moves[i][1]] as [number, number]);
+        for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) expect(dist(after[i], after[j])).toBeGreaterThanOrEqual(25);
+        // the group stays around where it was, and a marker far away is not moved
+        expect(dist(after[0], [105, 100])).toBeLessThan(26);
+        expect(moves[3]).toEqual([0, 0]);
+    });
+
+    it("moves nothing when no markers touch", () => {
+        expect(declutter([[0, 0], [40, 0], [0, 40]], 26)).toEqual([[0, 0], [0, 0], [0, 0]]);
+    });
+
+    it("keeps a marker on its own side of the group", () => {
+        const moves = declutter([[100, 100], [110, 100]], 26);
+        expect(100 + moves[0][0]).toBeLessThan(110 + moves[1][0]);
     });
 });

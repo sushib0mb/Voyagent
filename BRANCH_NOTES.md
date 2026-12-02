@@ -1,3 +1,27 @@
+# Map readability (branch `claude/map-readability-462888`)
+
+Cut from local `main` at 7a797fc. No database change. Nothing here calls Claude.
+
+What made the map hard to read (Boston sample, 6 days): all days was a heap of ~70 full-size numbered markers (each
+day repeats 1, 2, 3, so the numbers meant nothing there) burying the routes; on a phone the two rows of buttons and the
+open credits covered over half of a ~280 px map and the day buttons ran under the zoom buttons; in one day, stops a few
+streets apart (North End) sat on top of each other; on satellite the grey walk dots vanished.
+
+| Area | Change | Where |
+|---|---|---|
+| All days | Stops are 13 px dots in the day's colour with no number (meals a ring); hover still names them and brings the day forward, a click still focuses the step. The legend adds "stop (pick a day to number them)". | `lib/mapData.ts` (`MarkerSpec.pin`), `components/TripMap.tsx`, `app/globals.css` (`.trip-marker--pin`) |
+| Touching markers | `declutter(points, gap)`: numbered markers closer than 26 px on screen are spread on a circle around their middle, each kept on its own side; re-run on every zoom, so zooming in puts them back on their places. Works with the same-spot `fanOut`. | `lib/mapData.ts`, `components/TripMap.tsx` (`spread`) |
+| Lines | A white dotted casing under walk dots (both layers share one spacing in pixels), rides 5 px with a 9 px casing. | `components/TripMap.tsx` |
+| Phone (≤ 640 px) | Buttons in one row that scrolls sideways, days first; zoom buttons hidden (pinch); the credits start folded behind (i) on any compact map; the trip is framed below the button bar. | `app/globals.css` (`.trip-map-bar`), `components/TripMap.tsx` (`fit`) |
+
+**Checked in the browser** (own dev server, guest, Boston sample): Plan at 1000, 800 and 375 px wide, all days and
+day 1, light and satellite (before/after screenshots kept with the session notes, not in the repo); Today with Play
+the trip: the dot moves along the BB ride to Back Bay, the step and dimming as before. `npm test` (264), `tsc`,
+`eslint`. Not run: `next build`.
+
+**Open:** days 1 and 6 are both blue (dark and sky), told apart by lightness only; a spread marker sits up to ~25 px
+from its place with no leader line; Tokyo and Bangkok not looked at.
+
 # Live trip: Today as a live timeline, running late, and "Play the trip" (branch `claude/live-trip`)
 
 Cut from `main` at a5f2864. No database change. Nothing here calls Claude.

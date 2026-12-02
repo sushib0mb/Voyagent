@@ -124,8 +124,10 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 
 **The team's standing priorities**
 
-4. **Map readability** (next; started 2026-12-02 in its own session): the route map is hard to read; clearer lines,
-   labels and day colours.
+4. **Map readability** (first pass done 2026-12-02, branch `claude/map-readability-462888`, see `BRANCH_NOTES.md`):
+   all days shows small unnumbered pins so the six routes read, numbered markers that touch on screen spread apart at
+   any zoom, walk dots have a white ring (readable on satellite), and on a phone the buttons are one row with the
+   credits folded. Still open: days 1 and 6 are both blue (told apart by lightness only).
 5. **The estimate-then-verify scheduler**: days are arranged with estimated travel times and only checked against real
    transit afterwards. Handle the case where the estimate turns out wrong more gracefully (no idle gaps, no stops
    dropped without saying why).

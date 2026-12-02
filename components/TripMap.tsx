@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, Popup, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapLayerMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dayColor } from "@/lib/colors";
-import { ARROW_SIZE, buildMapData, daySteps, LABEL_SIZE, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
+import { ARROW_SIZE, buildMapData, daySteps, declutter, LABEL_SIZE, stepCoords, WALK_GRAY, type Collection, type MarkerSpec } from "@/lib/mapData";
 import type { Evaluation, Place, Registry } from "@/lib/types";
 
 // the bundler breaks maplibre's own worker path, postinstall copies the worker into public
@@ -85,6 +85,15 @@ const OPACITY: ExpressionSpecification = [
 const IS_STEP: ExpressionSpecification = ["all", [">=", gs("step"), 0], ["==", ["get", "day"], gs("focusDay")], ["==", ["get", "leg"], gs("step")]];
 const width = (base: number): ExpressionSpecification => ["case", IS_STEP, base + 2.5, base];
 
+// walks are dots: a white dot under each coloured one, so they read on the satellite photo as well as on the
+// light map. dash lengths count in line widths, so both layers keep one width and share one spacing in pixels
+const WALK_WIDTH = 4;
+const WALK_CASING = 7;
+const WALK_SPACING_PX = 7.5;
+
+// two numbered markers closer than this on screen are spread apart (a marker is 24px wide)
+const MARKER_GAP = 26;
+
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // a white chevron with a dark edge, drawn once, so direction reads on any route color
@@ -137,7 +146,15 @@ function drawOverlay(map: MapLibre, data: Collection) {
         source: "trip",
         filter: ["all", isLine, ["!=", ["get", "kind"], "walk"]],
         layout: round,
-        paint: { "line-color": "#ffffff", "line-width": width(8), "line-opacity": OPACITY, "line-offset": ["get", "offset"] },
+        paint: { "line-color": "#ffffff", "line-width": width(9), "line-opacity": OPACITY, "line-offset": ["get", "offset"] },
+    });
+    map.addLayer({
+        id: "walk-casing",
+        type: "line",
+        source: "trip",
+        filter: ["all", isLine, ["==", ["get", "kind"], "walk"]],
+        layout: round,
+        paint: { "line-color": "#ffffff", "line-width": WALK_CASING, "line-opacity": OPACITY, "line-offset": ["get", "offset"], "line-dasharray": [0, WALK_SPACING_PX / WALK_CASING] },
     });
     map.addLayer({
         id: "leg-car",
@@ -153,7 +170,7 @@ function drawOverlay(map: MapLibre, data: Collection) {
         source: "trip",
         filter: ["all", isLine, ["==", ["get", "kind"], "ride"]],
         layout: round,
-        paint: { "line-color": ["get", "color"], "line-width": width(4.5), "line-opacity": OPACITY, "line-offset": ["get", "offset"] },
+        paint: { "line-color": ["get", "color"], "line-width": width(5), "line-opacity": OPACITY, "line-offset": ["get", "offset"] },
     });
     // zero length dashes with round caps draw as dots
     map.addLayer({
@@ -162,7 +179,7 @@ function drawOverlay(map: MapLibre, data: Collection) {
         source: "trip",
         filter: ["all", isLine, ["==", ["get", "kind"], "walk"]],
         layout: round,
-        paint: { "line-color": ["get", "color"], "line-width": width(4), "line-opacity": OPACITY, "line-offset": ["get", "offset"], "line-dasharray": [0, 1.8] },
+        paint: { "line-color": ["get", "color"], "line-width": WALK_WIDTH, "line-opacity": OPACITY, "line-offset": ["get", "offset"], "line-dasharray": [0, WALK_SPACING_PX / WALK_WIDTH] },
     });
     map.addLayer({
         id: "leg-arrows",
@@ -205,7 +222,10 @@ function fit(map: MapLibre, coords: [number, number][], maxZoom = 15) {
     // a short map (a phone, a small window) gets less padding, or the trip would shrink to a dot
     const { clientWidth: w, clientHeight: h } = map.getContainer();
     const pad = (n: number, side: number) => Math.round(Math.min(n, side * 0.15));
-    map.fitBounds(bounds, { padding: { top: pad(70, h), bottom: pad(90, h), left: pad(50, w), right: pad(50, w) }, maxZoom, duration: reducedMotion() ? 0 : 600 });
+    // the buttons over the map's top edge: frame the trip below them, not under them
+    const bar = map.getContainer().parentElement?.querySelector<HTMLElement>(".trip-map-bar");
+    const top = Math.round(Math.min(Math.max(pad(70, h), (bar?.offsetHeight ?? 0) + 24), h * 0.35));
+    map.fitBounds(bounds, { padding: { top, bottom: pad(90, h), left: pad(50, w), right: pad(50, w) }, maxZoom, duration: reducedMotion() ? 0 : 600 });
 }
 
 export default function TripMap({ evaluation, registry, hotelId, candidates, traveler, day, onDay, focus, onFocus, pickDay = true, fitWhenClear = false }: Props) {
@@ -255,6 +275,23 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
     useEffect(() => {
         paintRef.current = paint;
     });
+    // numbered markers that touch at this zoom are spread so every number can be read; zooming in brings them
+    // back to their places. the all-days pins are left as they are: they are small and carry no number
+    const spread = () => {
+        const map = mapRef.current;
+        if (!map) return;
+        const shown = markersRef.current.filter((m) => !m.spec.pin);
+        const at = shown.map(({ spec }) => {
+            const p = map.project([spec.lon, spec.lat]);
+            return [p.x + spec.offset[0], p.y + spec.offset[1]] as [number, number];
+        });
+        const moves = declutter(at, MARKER_GAP);
+        shown.forEach(({ spec, marker }, i) => marker.setOffset([spec.offset[0] + moves[i][0], spec.offset[1] + moves[i][1]]));
+    };
+    const spreadRef = useRef(spread);
+    useEffect(() => {
+        spreadRef.current = spread;
+    });
     const hover = (d: number) => {
         if (live.current.hoverDay === d) return;
         live.current.hoverDay = d;
@@ -276,6 +313,13 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
             attributionControl: { compact: true, customAttribution: 'transit by <a href="https://transitous.org/sources/">Transitous</a>' },
         });
         map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
+        // the credits start folded behind their (i) button; open, they cover a phone-sized map's bottom third
+        map.once("idle", () => map.getContainer().querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"));
+        let frame = 0;
+        map.on("zoom", () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => spreadRef.current());
+        });
         // a new background wipes custom layers and global state, so redraw them each time
         map.on("style.load", () => {
             flattenBuildings(map);
@@ -332,8 +376,8 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
             const el = document.createElement("div");
             const dot = document.createElement("button");
             dot.type = "button";
-            dot.className = `trip-marker trip-marker--${spec.kind}`;
-            dot.textContent = spec.label;
+            dot.className = `trip-marker trip-marker--${spec.kind}${spec.pin ? " trip-marker--pin" : ""}`;
+            if (!spec.pin) dot.textContent = spec.label;
             dot.title = spec.title;
             dot.setAttribute("aria-label", spec.title);
             dot.style.setProperty("--c", spec.color);
@@ -353,6 +397,7 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
             return { spec, marker, el: dot };
         });
         paintRef.current();
+        spreadRef.current();
         fit(map, data.coords);
     }, [data]);
 
@@ -474,8 +519,8 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
             <div className="trip-map-stage" style={{ position: "relative" }}>
                 <div ref={container} className="map-canvas" />
                 {/* one bar so the two groups wrap instead of overlapping on narrow screens */}
-                <div style={bar}>
-                    <div style={panel} role="group" aria-label="map style">
+                <div className="trip-map-bar">
+                    <div className="trip-map-panel trip-map-panel--style" style={panel} role="group" aria-label="map style">
                         {(["light", "streets", "satellite"] as const).map((b, bi) => (
                             <button key={b} type="button" style={pill(base === b, bi === 0)} aria-pressed={base === b} onClick={() => setBase(b)}>
                                 {b}
@@ -483,7 +528,7 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                         ))}
                     </div>
                     {pickDay && (
-                    <div style={panel} role="group" aria-label="days">
+                    <div className="trip-map-panel trip-map-panel--days" style={panel} role="group" aria-label="days">
                         <button type="button" style={pill(selected === null, true)} aria-pressed={selected === null} onClick={() => onDay(null)}>
                             all days
                         </button>
@@ -540,6 +585,12 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                     </span>
                     meal
                 </span>
+                {selected === null && pickDay && (
+                    <span style={legendItem}>
+                        <span className="trip-marker trip-marker--stop trip-marker--pin trip-marker--legend" style={{ ["--c" as string]: dayColor(0) }} />
+                        stop (pick a day to number them)
+                    </span>
+                )}
                 <span style={legendItem}>
                     <span className="trip-marker trip-marker--hotel trip-marker--legend">H</span>
                     hotel
@@ -549,19 +600,6 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
     );
 }
 
-// the bar lets map drags through, only the panels take clicks
-const bar: CSSProperties = {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    right: 10,
-    display: "flex",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 6,
-    pointerEvents: "none",
-};
 
 // boxed like the timetable's day index: ruled cells, the chosen one inked
 const panel: CSSProperties = {
