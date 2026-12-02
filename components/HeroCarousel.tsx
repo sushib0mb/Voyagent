@@ -98,7 +98,17 @@ export default function HeroCarousel() {
                         <Link href="/trips/new" className="hero-btn hero-btn--solid">
                             Start a trip
                         </Link>
-                        <a href="#how" className="hero-btn">
+                        {/* glides down to the steps (a jump with reduced motion); the plain link still works without script */}
+                        <a
+                            href="#how"
+                            className="hero-btn"
+                            onClick={(e) => {
+                                const how = document.getElementById("how");
+                                if (!how) return;
+                                e.preventDefault();
+                                how.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+                            }}
+                        >
                             How it works
                         </a>
                     </div>

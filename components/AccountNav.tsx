@@ -38,8 +38,15 @@ export default function AccountNav() {
                 </>
             ) : (
                 <>
-                    {account.kind !== "none" && <span>Guest</span>}
-                    <Link href="/account">{account.kind === "none" ? "Sign in" : "Save account / sign in"}</Link>
+                    {/* a guest's trips are kept until they sign in or create an account on /account */}
+                    {account.kind !== "none" && (
+                        <span className="account-nav-tag" title="Sign in or create an account to keep your trips">
+                            Guest
+                        </span>
+                    )}
+                    <Link href="/account" className="account-nav-cta">
+                        Sign in
+                    </Link>
                 </>
             )}
         </span>

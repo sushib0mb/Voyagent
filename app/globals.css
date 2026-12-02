@@ -181,15 +181,29 @@ code {
     color: #e6e6e2;
 }
 
-.account-nav button {
-    padding: 2px 10px;
+/* sign in and sign out: small outlined buttons on the ink */
+.account-nav button,
+.site-nav a.account-nav-cta {
+    padding: 3px 12px;
     color: var(--paper);
     background: transparent;
-    border-color: #8c8c88;
+    border: 1px solid #8c8c88;
+    text-decoration: none;
 }
 
-.account-nav button:hover:not(:disabled) {
+.account-nav button:hover:not(:disabled),
+.site-nav a.account-nav-cta:hover {
     background: #2e2e2c;
+    text-decoration: none;
+}
+
+/* a quiet tag that says the visitor is a guest */
+.account-nav-tag {
+    color: #a9a9a4;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }
 
 .page {
@@ -2577,7 +2591,7 @@ a.btn-primary {
 }
 
 .my-trips-group {
-    margin: 40px 0 0;
+    margin: 36px 0 0;
     font-size: 26px;
 }
 
@@ -2715,6 +2729,228 @@ a.btn-primary {
     padding-bottom: 20px;
 }
 
+/* the trip's status over its photo, the trip under way in the highlighter yellow */
+.trip-card-status {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 2px 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.trip-card-status.is-on {
+    background: var(--mark);
+}
+
+/* the List and Cards switch beside New trip, as two icons */
+.my-trips-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.my-trips-view label {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 42px;
+    height: 40px;
+}
+
+.my-trips-view svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* the trips as a departures board: departs, destination, length, status, under a heavy rule of column heads */
+.board {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.board-head,
+.board-row {
+    display: grid;
+    grid-template-areas: "dep dest len status act";
+    grid-template-columns: 130px minmax(0, 1fr) 80px 140px 70px;
+    gap: 0 20px;
+    align-items: center;
+}
+
+.board-head {
+    padding: 6px 10px;
+    border-bottom: 3px solid var(--ink);
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.board-row {
+    position: relative;
+    padding: 14px 10px;
+    border-bottom: 1px solid var(--rule);
+}
+
+.board-row:hover {
+    background: var(--band);
+}
+
+/* the trip under way is the row in hand */
+.board-row.is-on {
+    background: var(--mark);
+}
+
+.board-row:has(.board-link:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+}
+
+.board-row p {
+    margin: 0;
+}
+
+.board-departs {
+    grid-area: dep;
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+    white-space: nowrap;
+}
+
+.board-departs span {
+    margin-right: 2px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-stretch: 100%;
+    font-variation-settings: "wdth" 100;
+}
+
+.board-dest {
+    grid-area: dest;
+    min-width: 0;
+}
+
+.board-dest h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin: 0;
+    font-size: 26px;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+}
+
+.board-dest p {
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: 13px;
+}
+
+/* the destination's link covers the whole row, so anywhere on it opens the trip */
+.board-link {
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.board-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.board-link:focus-visible {
+    outline: none;
+}
+
+.board-length {
+    grid-area: len;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.board-status {
+    grid-area: status;
+    font-weight: 700;
+}
+
+.board-actions {
+    grid-area: act;
+    justify-self: end;
+}
+
+/* above the row-wide link, quiet until pointed at */
+.board-delete {
+    position: relative;
+    z-index: 1;
+    padding: 3px 10px;
+    border-color: var(--rule);
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 13px;
+}
+
+.board-delete:hover:not(:disabled) {
+    border-color: var(--red);
+    background: var(--paper);
+    color: var(--red);
+}
+
+/* loading: grey bars in the departs and destination columns */
+.board-row--loading {
+    padding: 22px 10px;
+}
+
+.board-row--loading:hover {
+    background: none;
+}
+
+.board-row--loading .skeleton--short {
+    grid-area: dep;
+    width: 80%;
+}
+
+.board-row--loading .skeleton--title {
+    grid-area: dest;
+}
+
+/* on a phone a row stacks: departs and status on top, the destination under them, length and delete last */
+@media (max-width: 640px) {
+    .board-head {
+        display: none;
+    }
+
+    .board {
+        border-top: 3px solid var(--ink);
+    }
+
+    .board-row {
+        grid-template-areas: "dep status" "dest dest" "len act";
+        grid-template-columns: 1fr auto;
+        gap: 6px 12px;
+    }
+
+    .board-departs {
+        font-size: 18px;
+    }
+
+    .board-status {
+        justify-self: end;
+    }
+}
+
 .skeleton {
     display: block;
     height: 14px;
@@ -2785,7 +3021,9 @@ a.btn-primary {
         min-height: 42px;
         padding: 0 18px;
     }
+}
 
+@media (max-width: 640px) {
     .trip-cards {
         gap: 20px;
     }
