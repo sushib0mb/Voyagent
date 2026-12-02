@@ -1,3 +1,76 @@
+# Model cost: what each plan costs in Claude tokens, and cuts to it (branch `claude/model-cost-db03c8`)
+
+Cut from `main` at e13af5a. No database change. **No Claude call was made**: the numbers below come from the real
+planning tools on the bench trips plus a model of Claude's own side of a run (`npm run bench:tokens`).
+
+**Where the money goes, before.** One new plan (3 nights, Opus 5.5 at low effort) is about 9 turns. Everything sent
+once stays in the conversation: it is written to the prompt cache once (1.25x the input price) and read back on every
+later turn (0.1x). Per plan, about 40k tokens written, 140-150k read from the cache, 5-6k output and 6 web searches:
+
+| Part | Tokens | Share of the cost |
+|---|---|---|
+| Web search results (6 searches, ~3k each, assumed) and their fee ($0.01 each) | 18k written | ~40% |
+| Tools and system prompt (written each run) | 4.4k | ~6% |
+| Search results, schedule reports, meal candidates | 12-14k written | ~20% |
+| Output: thinking, searches, the shortlist resent in full each round | 5-6k | ~25% |
+| Cache reads across turns | 140-150k | ~8% |
+
+**Cuts**, cheapest first. Default settings (no setting changed):
+
+| Cut | Where |
+|---|---|
+| The system prompt has its own cache breakpoint, so tools and system (4.5k tokens, the same for every trip) are read from the cache by a run that starts within 5 minutes of another, instead of written again. The top-level breakpoint still caches the conversation turn by turn. | `lib/agent.ts` (`callModel`) |
+| After the first `schedule_trip`, the planner improves the shortlist with `edit_trip`, sending only what changes, instead of resending the whole shortlist (output tokens are 5x input). | `lib/planner.ts` (step 3, tool text), `lib/planSession.ts` (`THIN`) |
+| Restaurants near each meal slot are looked up and listed only once meals can be chosen; before, every round of a too-short shortlist listed them again. | `lib/planSession.ts` (`reschedule`) |
+| Meal candidates and sights near free time are listed without coordinates (they show the distance), 5 candidates per slot instead of 6. `search_places` shows the planner 12 results, not 20. The trip request is compact JSON. | `lib/agent.ts` (`placeLine`, `SEARCH_LIMIT`), `lib/planSession.ts`, `lib/planner.ts` (`firstMessage`) |
+| At most 4 web searches per plan instead of 6 (one per area). | `lib/planner.ts` (`WEB_SEARCHES`) |
+| `MAX_TURNS` 40 to 24: a plan takes 8-10 turns and the tool limits stop it well before; this only ends a run that keeps searching. | `lib/planner.ts` |
+| The run's cost line includes the web search fee. | `lib/agent.ts` (`UsageTotals.cost`) |
+
+Behind a setting, off by default:
+
+| Setting | What it does | Where |
+|---|---|---|
+| `PLANNER_MEALS_MODEL` (e.g. `claude-haiku-5-5`) | Restaurant picks move to a helper on that model. The planner gets a `choose_restaurants` tool instead of `web_search` and `choose_meals`; the helper gets a short brief (the traveler's food wishes and the meal slots), searches the web, and picks through the same session, so its picks are checked exactly like the planner's. Web search results never enter the planner's conversation. Slots it leaves open are filled by the app at `finalize_trip`. No refusal fallback is sent to models that have none (Haiku). | `lib/mealAgent.ts`, `lib/planner.ts` (`promptFor`, `toolsFor`) |
+| `PLANNER_MODEL` | Already existed: the planner's main model, default `claude-opus-5-5`. Not changed. | `lib/agent.ts`, `.env.local.example` |
+
+**Before and after, per new plan** (`npm run bench:tokens`; before = `main` at e13af5a measured the same way):
+
+| Trip | Before | After (defaults) | After, `PLANNER_MEALS_MODEL=claude-haiku-5-5` |
+|---|---|---|---|
+| Bangkok | 179k in (40k written), 4.9k out, $0.39 | 141k in (30k written), 4.3k out, $0.30 | 87k in, 3.6k out, $0.17 + helper $0.04 = $0.21 |
+| Boston | 191k in (41k written), 6.2k out, $0.42 | 142k in (29k written), 4.7k out, $0.30 | 90k in, 4.0k out, $0.18 + helper $0.04 = $0.22 |
+| Tokyo | 186k in (40k written), 5.0k out, $0.39 | 138k in (28k written), 4.2k out, $0.29 | 86k in, 3.5k out, $0.16 + helper $0.04 = $0.20 |
+
+About **25% less** with the defaults, about **half** with the Haiku helper. A second run within 5 minutes of another
+saves about $0.02 more (the shared prefix is read, not written).
+
+**Method.** `bench/tokens.ts` runs the planning tools for real on `bench/trips` (map and transit lookups, cached in
+`.cache`, free), so every schedule report, meal list and final check is the real text. Claude's side is modelled from
+the system prompt: one geocode per shortlisted sight plus a third, 3 `search_places`, two search turns, shortlist
+rounds that add sights near the free time until the days are full, the first candidate picked for every meal, 300
+thinking tokens per turn at low effort, every allowed web search used, each adding 3k tokens (the real size is not
+known; dynamic filtering keeps it down). Tokens are characters / 3.3. Prices: Opus 5.5 $4 in, $20 out, $5 cache write,
+$0.20 cache read per million; Haiku 5.5 $0.10 / $0.50; $0.01 per web search. Before = `--resend-shortlist` on the old
+code (6 web searches, 20 search results, coordinates, candidates while thin). The absolute numbers are an estimate;
+the comparison is the point. A real run's log ends with `run total (...)` and, with the helper, `restaurant helper (...)`.
+
+**Tests:** `tests/modelCost.test.ts` (9): restaurants listed only once meals can be chosen, without coordinates, and a
+new plan grown with `edit_trip`; coordinates kept in search results; the `search_places` cap; the cache breakpoints and
+fallbacks in the request; web search fees in the cost; the helper off by default, refusing while the trip is thin
+without calling the model, and its picks checked through the session (stand-in client, no request to Anthropic).
+`npm test` (269), `tsc`, `eslint`.
+
+**Open:**
+- **The evidence run** decides whether the quality holds: fewer web searches, 12 search results, `edit_trip` rounds,
+  and above all `PLANNER_MEALS_MODEL=claude-haiku-5-5` and a cheaper `PLANNER_MODEL`. It calls Claude: the owner's OK
+  first. Estimated at $0.20-0.42 per plan depending on the setting, so 10 plans for each of 3 settings is about $10.
+- Revisions were not measured; they use the same loop and the same cuts, and start with the current trip instead of
+  the searches.
+- The MCP server's replies are unchanged except that `placeLine` is shared (same text as before).
+
+---
+
 # Live trip: Today as a live timeline, running late, and "Play the trip" (branch `claude/live-trip`)
 
 Cut from `main` at a5f2864. No database change. Nothing here calls Claude.

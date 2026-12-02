@@ -321,7 +321,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 `created trip ${saved.id}`,
                 describeRequest(intake),
                 profile,
-                `known places (id | name | kind | area | lat,lon | hours):\n${known.map(placeLine).join("\n")}`,
+                `known places (id | name | kind | area | lat,lon | hours):\n${known.map((p) => placeLine(p)).join("\n")}`,
                 intake.hotel ? "" : "no hotel: pick a well-connected central place from your results as hotel_place_id for now" + (intake.hotelHelp ? "; after finalize_trip, offer hotel_options." : "."),
                 "next: find sights with find_place and search_places, then schedule_trip",
             ]
@@ -343,7 +343,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const hits = await slow(() => geocode(query, Object.values(trip.registry)[0]));
             for (const h of hits) registry[h.id] = h;
             await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });
-            return hits.length ? `id | name | kind | area | lat,lon | hours\n${hits.map(placeLine).join("\n")}` : "no results";
+            return hits.length ? `id | name | kind | area | lat,lon | hours\n${hits.map((p) => placeLine(p)).join("\n")}` : "no results";
         }),
     );
 
@@ -367,7 +367,7 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const hits = await slow(() => searchPlaces(near, keyword, radius_m));
             for (const h of hits) registry[h.id] = h;
             await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });
-            return hits.length ? `id | name | kind | area | lat,lon | hours\n${hits.map(placeLine).join("\n")}` : "no results; try another word, or find_place by name";
+            return hits.length ? `id | name | kind | area | lat,lon | hours\n${hits.map((p) => placeLine(p)).join("\n")}` : "no results; try another word, or find_place by name";
         }),
     );
 

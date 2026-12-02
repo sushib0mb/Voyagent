@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { callModel, knownPlaces, modelClient, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
+import { callModel, knownPlaces, MEALS_MODEL, modelClient, prepareRegistry, runSearch, SEARCH_TOOLS, UsageTotals } from "./agent";
+import { chooseRestaurants } from "./mealAgent";
 import { DEFAULT_LIMITS, describeState, PlanSession, type ToolOut } from "./planSession";
 import { withAsk } from "./profile";
 import { addDays } from "./time";
@@ -11,17 +12,20 @@ import type { Draft, Intake, Prior, Registry, StreamEvent } from "./types";
 // the planning tools themselves are in lib/planSession.ts, shared with agents connected over MCP
 
 const MAX_SCHEDULES = DEFAULT_LIMITS.schedules;
-const MAX_TURNS = 40;
+// a plan takes about 8-10 turns: two or three of searches, the schedule rounds, meals, the final check and the
+// reply. the tool limits stop it well before this; it only ends a run that keeps searching
+const MAX_TURNS = 24;
 // web searches per run. a fixed number keeps the tool list identical across trips, so the prompt cache that
-// starts with it can be shared; search results are the largest thing the conversation carries
-const WEB_SEARCHES = 6;
+// starts with it can be shared; search results are the largest thing the conversation carries (each one is
+// written to the cache and read again on every later turn, plus a fee per search), so a few areas' worth
+export const WEB_SEARCHES = 4;
 
-const SYSTEM = `You are the planning agent inside a trip planner. You decide what is worth doing and where to eat; the app's scheduler decides days, order and times.
+const PROMPT = `You are the planning agent inside a trip planner. You decide what is worth doing and where to eat; the app's scheduler decides days, order and times.
 
 How to work:
 1. Find every sight yourself; the app gives you only the hotel and the airports. Start from the destination's essentials you know (its most famous museums, landmarks, parks, markets and neighbourhoods) plus the traveler's interests, and look each one up by name with geocode; use search_places for a type of place near a known one. Every place you use must come from these tools' results or the known places in the request; refer to it by its id. Never invent places or ids. Searches do not depend on each other, so make several geocode and search_places calls in the same turn rather than one per turn.
 2. Call schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. The scheduler groups nearby places into days, orders them, fits opening hours and the traveler's pace, fills idle time with your spare sights nearest the day's other stops, and reports the days, what it dropped, problems, free time still left with sights nearby that are open then, and the meal slots: when and where each lunch and dinner falls, with restaurants near that spot that are open then. Once the shortlist is big enough for the trip, it also checks the days against real transit timetables and opening hours, re-arranges them once with the real travel times if something fails, and lists what the real check still found; the meal slots it reports are then where real transit puts them. Call it up to ${MAX_SCHEDULES} times.
-3. Improve the shortlist from the report (add sights near the free time, replace dropped places, fix impossible pins and what the real check found) and schedule again if needed. While the report says the shortlist is too short and free time is left, choose_meals and finalize_trip are refused; leave time free only when the traveler asked for it.
+3. Improve the shortlist from the report (add sights near the free time, replace dropped places, fix impossible pins and what the real check found). Make those changes with edit_trip, sending only what changes (add, remove, update); call schedule_trip again only to start the shortlist over. While the report says the shortlist is too short and free time is left, choose_meals and finalize_trip are refused; leave time free only when the traveler asked for it.
 4. Choose a restaurant for every meal slot with choose_meals, all slots in one call where you can. Quality matters: use web_search to find well-reviewed places near the slots, one search per area rather than per meal (at most ${WEB_SEARCHES} searches), for example "best lunch near Museum of Fine Arts Boston". The pick must be near its slot: take one of the listed candidates, or geocode a well-reviewed place you found by name and use its id. choose_meals rejects places too far from the slot or closed at that time; pick again for those. Vary cuisines across the trip, keep prices reasonable for the traveler (meals are outside the budget, which covers sights and transport), and say in the note why the place is worth it.
 5. Call finalize_trip, which checks the plan again with the restaurants in it, re-arranges it with the real travel times if needed and makes small automatic fixes. Then reply with 2-3 plain sentences for the traveler describing the final plan, including anything dropped or that the data could not confirm.
 
@@ -43,6 +47,17 @@ Revisions (the request shows the current trip):
 - Requests about a day itself are day_settings: a late start (start), an early end (end, back at the hotel by then, with no dinner out if that is before dinner time) or a slower or busier pace.
 - Chosen restaurants follow their sights to their new day. Use drop_meals only when the traveler wants a meal changed; then choose_meals for the open slots and finalize_trip.`;
 
+// step 4 when restaurants are handed to the cheaper helper (PLANNER_MEALS_MODEL, lib/mealAgent.ts)
+const DELEGATED_STEP_4 =
+    "4. When the report lists the meal slots, call choose_restaurants: a helper finds well-reviewed restaurants near every open slot with web search, and each pick is checked against its slot like any other. Put in wishes anything the traveler said about food. It returns the updated schedule; slots it could not fill are filled by the app with a nearby restaurant.\n";
+
+// the system prompt, with restaurants picked by the planner itself or by the helper
+export function promptFor(delegate: boolean) {
+    if (!delegate) return PROMPT;
+    const step4 = PROMPT.slice(PROMPT.indexOf("4. Choose a restaurant"), PROMPT.indexOf("5. Call finalize_trip"));
+    return PROMPT.replace(step4, DELEGATED_STEP_4).replaceAll("choose_meals", "choose_restaurants");
+}
+
 const groups = { type: "array", items: { type: "array", items: { type: "string" } } };
 const dates = { type: "array", items: { type: "string" } };
 
@@ -61,14 +76,14 @@ const ITEM_PROPS = {
 };
 
 // built once: the same bytes on every request and every trip, so the cached prefix is reused
-const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
+const ALL_TOOLS: Anthropic.Beta.BetaToolUnion[] = [
     ...SEARCH_TOOLS,
     // reviews and best-of lists for restaurant quality, which the map data does not have
     { type: "web_search_20260209", name: "web_search", max_uses: WEB_SEARCHES },
     {
         name: "schedule_trip",
         description:
-            "Arrange a shortlist of sights into days. Once the shortlist is big enough it is also checked against real transit and re-arranged with real times if needed. Returns each day, what was dropped and why, problems, the real check, free time, and the meal slots with nearby open restaurants. Call again with an improved shortlist.",
+            "Arrange a shortlist of sights into days. Once the shortlist is big enough it is also checked against real transit and re-arranged with real times if needed. Returns each day, what was dropped and why, problems, the real check, free time, and the meal slots with nearby open restaurants. Improve it with edit_trip; call schedule_trip again only to start the shortlist over.",
         input_schema: {
             type: "object",
             properties: {
@@ -168,6 +183,25 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
     },
 ];
 
+const CHOOSE_RESTAURANTS: Anthropic.Beta.BetaTool = {
+    name: "choose_restaurants",
+    description: "Hand the latest schedule's open meal slots to a helper that picks well-reviewed restaurants near them with web search. Returns the updated schedule.",
+    input_schema: { type: "object", properties: { wishes: { type: "string", description: "what the traveler said about food, if anything" } } },
+};
+
+// the planner's tools: with the helper, web search and choose_meals are its job instead
+export function toolsFor(delegate: boolean): Anthropic.Beta.BetaToolUnion[] {
+    if (!delegate) return ALL_TOOLS;
+    const name = (t: Anthropic.Beta.BetaToolUnion) => ("name" in t ? t.name : "");
+    const own = ALL_TOOLS.filter((t) => name(t) !== "web_search" && name(t) !== "choose_meals");
+    const at = own.findIndex((t) => name(t) === "finalize_trip");
+    return [...own.slice(0, at), CHOOSE_RESTAURANTS, ...own.slice(at)];
+}
+
+// fixed for the server's lifetime, so every run shares one cached prefix
+export const SYSTEM = promptFor(!!MEALS_MODEL);
+export const TOOLS = toolsFor(!!MEALS_MODEL);
+
 // the previous plan in a form the agent can rebuild a shortlist from
 function describePrior(draft: Draft, registry: Registry) {
     return draft.days
@@ -175,18 +209,24 @@ function describePrior(draft: Draft, registry: Registry) {
         .join("\n");
 }
 
+// the request and the places known so far, the start of the first message
+export function firstMessage(intake: Intake, registry: Registry, plan?: Draft) {
+    const lastDate = addDays(intake.startDate, intake.nights);
+    return `Trip request (dates ${intake.startDate} to ${lastDate}, ${intake.nights} nights):\n${JSON.stringify(intake)}\n\nKnown places (id | name | kind | area | lat,lon | hours):\n${knownPlaces(registry, plan)}`;
+}
+
 // `profile`: what the traveler's earlier trips show (lib/profile.ts profileText), background for a new trip
 export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void, prior?: Prior, signal?: AbortSignal, userKey?: string, profile = "") {
     const log = (msg: string) => emit({ type: "log", msg });
     const client = modelClient(userKey);
     const registry: Registry = prior ? { ...prior.registry } : await prepareRegistry(intake, log);
-    const lastDate = addDays(intake.startDate, intake.nights);
     const usage = new UsageTotals();
+    const mealUsage = new UsageTotals();
     // a revision starts from the plan's own state, saved with it; plans from before that are rebuilt from their days
     const state = prior?.state ?? prior?.draft.state;
     const session = new PlanSession(intake, registry, { log, signal, previous: prior?.draft, state, requireFull: true });
 
-    let userText = `Trip request (dates ${intake.startDate} to ${lastDate}, ${intake.nights} nights):\n${JSON.stringify(intake, null, 2)}\n\nKnown places (id | name | kind | area | lat,lon | hours):\n${knownPlaces(registry, prior?.draft)}`;
+    let userText = firstMessage(intake, registry, prior?.draft);
     if (prior && state) {
         userText += `\n\nCurrent trip:\n${describeState(state, registry)}\n\nCurrent days:\n${describePrior(prior.draft, registry)}\n\nThe traveler asks for this change: ${prior.instruction}\nChange the trip with edit_trip, filling any time the change frees with new sights, then choose_meals for any open meal slot and finalize_trip.`;
     } else if (prior) {
@@ -198,6 +238,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
         }
         userText += "\n\nPlan the trip.";
     }
+    if (MEALS_MODEL) userText = userText.replaceAll("choose_meals", "choose_restaurants");
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: userText }];
 
     let reply = "";
@@ -232,6 +273,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
                     else if (call.name === "schedule_trip") out = await session.scheduleTrip(call.input);
                     else if (call.name === "edit_trip") out = await session.editTrip(call.input);
                     else if (call.name === "choose_meals") out = await session.chooseMeals(call.input);
+                    else if (call.name === "choose_restaurants" && MEALS_MODEL) out = await chooseRestaurants(client, session, call.input, MEALS_MODEL, mealUsage, log, signal);
                     else if (call.name === "finalize_trip") {
                         out = await session.finalizeTrip();
                         if (!out.error) out = { text: `${out.text}\n\nNow reply with 2-3 sentences for the traveler about this final plan.`, error: false };
@@ -249,6 +291,7 @@ export async function runPlanner(intake: Intake, emit: (e: StreamEvent) => void,
         }
     } finally {
         log(usage.summary());
+        if (mealUsage.turns) log(mealUsage.summary(MEALS_MODEL, "restaurant helper"));
     }
 
     // the agent may stop without finalizing, the last schedule is still checked before it is shown

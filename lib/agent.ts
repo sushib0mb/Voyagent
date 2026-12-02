@@ -11,6 +11,12 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 type Effort = (typeof EFFORTS)[number];
 export const MODEL = process.env.PLANNER_MODEL?.trim() || "claude-opus-5-5";
 export const EFFORT: Effort = EFFORTS.find((e) => e === process.env.PLANNER_EFFORT?.trim()) ?? "low";
+// a second, cheaper model for restaurant picks (web search and choose_meals), e.g. claude-haiku-5-5. unset: the
+// planner's own model picks them in the same conversation, as before
+export const MEALS_MODEL = process.env.PLANNER_MEALS_MODEL?.trim() || undefined;
+
+// models that accept the server-side refusal fallback (Haiku has none)
+const FALLBACK_MODELS = /^claude-(opus-5|fable-5|mythos-5|sonnet-5-5)/;
 
 // the server's own client, created on first use so the app still loads without a key
 let serverClient: Anthropic | undefined;
@@ -29,7 +35,10 @@ export function modelClient(userKey?: string): Anthropic {
 const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
     "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
     "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
+    "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
+// web search is billed per search on top of tokens
+const PER_SEARCH = 0.01;
 
 // token use over a whole run, so runs can be compared when the model, effort or prompts change
 export class UsageTotals {
@@ -47,13 +56,17 @@ export class UsageTotals {
         this.cacheWrite += u.cache_creation_input_tokens ?? 0;
         this.searches += u.server_tool_use?.web_search_requests ?? 0;
     }
-    summary(model = MODEL) {
+    // approximate $ for the run, tokens and web searches; undefined for a model without a listed price
+    cost(model = MODEL) {
         const p = PRICES[model];
-        const cost = p && (this.input * p.input + this.cacheWrite * p.input * 1.25 + this.cacheRead * p.cacheRead + this.output * p.output) / 1e6;
+        return p && (this.input * p.input + this.cacheWrite * p.input * 1.25 + this.cacheRead * p.cacheRead + this.output * p.output) / 1e6 + this.searches * PER_SEARCH;
+    }
+    summary(model = MODEL, label = "run total") {
+        const cost = this.cost(model);
         const k = (n: number) => `${(n / 1000).toFixed(1)}k`;
         return (
-            `run total (${model}, effort ${EFFORT}): ${this.turns} turns, ${k(this.input)} in, ${k(this.cacheRead)} cached, ${k(this.cacheWrite)} cache write, ` +
-            `${k(this.output)} out${this.searches ? `, ${this.searches} web searches` : ""}${cost !== undefined ? `, about $${cost.toFixed(2)} in tokens` : ""}`
+            `${label} (${model}, effort ${EFFORT}): ${this.turns} turns, ${k(this.input)} in, ${k(this.cacheRead)} cached, ${k(this.cacheWrite)} cache write, ` +
+            `${k(this.output)} out${this.searches ? `, ${this.searches} web searches` : ""}${cost !== undefined ? `, about $${cost.toFixed(2)}` : ""}`
         );
     }
 }
@@ -87,9 +100,15 @@ export const SEARCH_TOOLS: Anthropic.Beta.BetaTool[] = [
     },
 ];
 
-export function placeLine(p: Place) {
+// search_places results shown to the planner, nearest first. every line stays in the conversation for the rest of
+// the run, and a dozen is plenty to choose a few sights from; another keyword finds more
+export const SEARCH_LIMIT = 12;
+
+// one place for the model. `coords: false` for lists that give the distance instead (meal candidates, sights near
+// free time), where the coordinates add tokens and nothing the model uses
+export function placeLine(p: Place, coords = true) {
     const hints = [p.cuisine && `cuisine: ${p.cuisine}`, p.website && "website", p.notable && "notable"].filter(Boolean).join(", ");
-    return `${p.id} | ${p.name} | ${p.kind}${hints ? ` (${hints})` : ""}${p.area ? ` | area: ${p.area}` : ""} | ${p.lat.toFixed(4)},${p.lon.toFixed(4)}${p.openingHours ? ` | hours: ${p.openingHours}` : ""}`;
+    return `${p.id} | ${p.name} | ${p.kind}${hints ? ` (${hints})` : ""}${p.area ? ` | area: ${p.area}` : ""}${coords ? ` | ${p.lat.toFixed(4)},${p.lon.toFixed(4)}` : ""}${p.openingHours ? ` | hours: ${p.openingHours}` : ""}`;
 }
 
 // the places listed in the first message. a replan lists only the destination, the airports and the plan's own
@@ -97,11 +116,11 @@ export function placeLine(p: Place) {
 // re-sent on every turn. the rest stay usable by id
 export function knownPlaces(registry: Registry, plan?: Draft) {
     const all = Object.values(registry);
-    if (!plan) return all.map(placeLine).join("\n");
+    if (!plan) return all.map((p) => placeLine(p)).join("\n");
     const keep = new Set(["ARR", "DEP", plan.hotel_place_id, ...plan.days.flatMap((d) => d.stops.map((s) => s.place_id))]);
     // the destination itself was found first, search_places and geocode bias toward it
     if (all[0]) keep.add(all[0].id);
-    return all.filter((p) => keep.has(p.id)).map(placeLine).join("\n");
+    return all.filter((p) => keep.has(p.id)).map((p) => placeLine(p)).join("\n");
 }
 
 export async function prepareRegistry(intake: Intake, log: (m: string) => void): Promise<Registry> {
@@ -144,17 +163,26 @@ export async function refreshAirports(intake: Intake, registry: Registry, near: 
     return { registry: next, notes };
 }
 
-export async function callModel(client: Anthropic, system: string, tools: Anthropic.Beta.BetaToolUnion[], messages: Anthropic.Beta.BetaMessageParam[], signal?: AbortSignal) {
+// one model turn. the system prompt carries its own cache breakpoint: tools and system are the same bytes for every
+// trip, so a run that starts within a few minutes of another reads them from the cache instead of writing them
+// again. the top-level breakpoint then caches the growing conversation turn by turn
+export async function callModel(
+    client: Anthropic,
+    system: string,
+    tools: Anthropic.Beta.BetaToolUnion[],
+    messages: Anthropic.Beta.BetaMessageParam[],
+    signal?: AbortSignal,
+    model = MODEL,
+) {
     signal?.throwIfAborted();
     const stream = client.beta.messages.stream(
         {
-            model: MODEL,
+            model,
             max_tokens: 64000,
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
+            ...(FALLBACK_MODELS.test(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
             output_config: { effort: EFFORT },
             cache_control: { type: "ephemeral" },
-            system,
+            system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
             tools,
             messages,
         },
@@ -190,16 +218,16 @@ export async function runSearch(
         const center = Object.values(registry)[0];
         const hits = await geocode(input.query, center);
         for (const h of hits) registry[h.id] = h;
-        return { text: hits.length ? hits.map(placeLine).join("\n") : "no results", error: false };
+        return { text: hits.length ? hits.map((p) => placeLine(p)).join("\n") : "no results", error: false };
     }
     if (call.name === "search_places") {
         const input = SearchInput.parse(call.input);
         const near = registry[input.near_place_id];
         if (!near) return { text: `unknown place id ${input.near_place_id}`, error: true };
         log(`search "${input.keyword}" near ${near.name}`);
-        const hits = await searchPlaces(near, input.keyword, input.radius_m);
+        const hits = (await searchPlaces(near, input.keyword, input.radius_m)).slice(0, SEARCH_LIMIT);
         for (const h of hits) registry[h.id] = h;
-        return { text: hits.length ? hits.map(placeLine).join("\n") : "no results", error: false };
+        return { text: hits.length ? hits.map((p) => placeLine(p)).join("\n") : "no results", error: false };
     }
     return null;
 }

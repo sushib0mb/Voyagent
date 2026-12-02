@@ -137,8 +137,10 @@ The presentation needs a demoable story from planning to settling up. Roughly in
 5. **The estimate-then-verify scheduler**: days are arranged with estimated travel times and only checked against real
    transit afterwards. Handle the case where the estimate turns out wrong more gracefully (no idle gaps, no stops
    dropped without saying why).
-6. **Model cost**: cut Claude usage per plan, and test whether a cheaper model than Opus is good enough for the
-   planner's choices.
+6. **Model cost**: the free cuts are on branch `claude/model-cost-db03c8` (about $0.40 to $0.30 per plan, estimated
+   with `npm run bench:tokens`; see `BRANCH_NOTES.md`), with `PLANNER_MEALS_MODEL` to move restaurant picks to Haiku
+   (about $0.21). Left: the evidence run with `PLANNER_MEALS_MODEL=claude-haiku-5-5` and a cheaper `PLANNER_MODEL`, to
+   see whether quality holds (it calls Claude: the owner's OK first), then choose the defaults.
 7. **A live map while planning**: show places appearing on the map as the planner finds them.
 
 **Finishing the trip flow**

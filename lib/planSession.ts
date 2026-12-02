@@ -13,8 +13,8 @@ import type { DaySetting, Draft, Evaluation, Intake, MealPick, Place, Registry, 
 // MCP. one session holds the work in progress for one trip: the trip state (shortlist, chosen restaurants, day
 // settings), the latest schedule and the final checked plan. the agent decides; this code arranges and checks
 
-// nearby open restaurants listed per meal slot
-const CANDIDATES_PER_SLOT = 6;
+// nearby open restaurants listed per meal slot; the agent can also geocode a place it found with web search
+const CANDIDATES_PER_SLOT = 5;
 // sights suggested for the free time a schedule leaves: the longest gaps, a few places each, within a walk
 const MAX_GAPS_LOOKED_UP = 3;
 const GAP_SUGGESTIONS = 4;
@@ -133,7 +133,7 @@ async function mealCandidates(result: ScheduleResult, registry: Registry, log: (
         const near = (await nearbyRestaurants(slot)).slice(0, CANDIDATES_PER_SLOT);
         for (const p of near) registry[p.id] ??= p;
         lines.push(`[${slot.key}] ~${minToHhmm(slot.at)}, ${mealLength(slot)} min, near ${where}; nearby and open:`);
-        lines.push(...(near.length ? near.map((p) => `    ${placeLine(p)} | ${Math.round(haversineKm(slot.center, p) * 1000)} m`) : ["    none listed; find one with web_search and geocode"]));
+        lines.push(...(near.length ? near.map((p) => `    ${placeLine(p, false)} | ${Math.round(haversineKm(slot.center, p) * 1000)} m`) : ["    none listed; find one with web_search and geocode"]));
     }
     return `meal slots, choose with choose_meals:\n${lines.join("\n")}`;
 }
@@ -170,7 +170,7 @@ function describeGaps(ideas: GapIdeas[]) {
     const lines = ["free time still open, with sights nearby that are open then (add by id, extras as nice):"];
     for (const { gap, places } of ideas) {
         lines.push(`[${gap.date} from ${minToHhmm(gap.at)}] about ${Math.round(gap.minutes / 30) / 2} h after ${gap.afterName}:`);
-        lines.push(...(places.length ? places.map((p) => `    ${placeLine(p)} | ${Math.round(haversineKm(gap.after, p) * 1000)} m`) : ["    none found nearby; search around it or move a sight here"]));
+        lines.push(...(places.length ? places.map((p) => `    ${placeLine(p, false)} | ${Math.round(haversineKm(gap.after, p) * 1000)} m`) : ["    none found nearby; search around it or move a sight here"]));
     }
     return `${lines.join("\n")}\n\n`;
 }
@@ -258,7 +258,7 @@ function describeCheck(ev: Evaluation, rearranged: boolean) {
 }
 
 const THIN =
-    "The shortlist is too short for the trip and leaves free time (see the first problem and the free time list in the last schedule report). Add sights near the free time, extras as nice, and call schedule_trip again.";
+    "The shortlist is too short for the trip and leaves free time (see the first problem and the free time list in the last schedule report). Add sights near the free time, extras as nice, with edit_trip (or schedule_trip with the whole shortlist).";
 
 const THIN_REVISION =
     "This change leaves free time the trip has too few sights to fill (see the first problem and the free time list in the last report). Add sights near the free time with edit_trip, extras as nice, as you would when planning. Only if the traveler asked for that time to stay free, call edit_trip with keep_free_time.";
@@ -335,6 +335,17 @@ export class PlanSession {
         return session;
     }
 
+    // the latest schedule report, as the agent read it
+    report = "";
+
+    // why meals cannot be chosen now, or null when they can
+    mealsBlocked(): string | null {
+        if (!this.scheduled || !this.list) return "Call schedule_trip first.";
+        if (this.tooThin()) return this.thin();
+        if (this.mealRounds >= this.limits.mealRounds) return "No more choose_meals calls are allowed. Call finalize_trip now.";
+        return null;
+    }
+
     // a short shortlist that leaves free time must grow before meals and the final check, until the calls run
     // out. revisions too: shortening or removing stops frees time that new sights should fill, unless the
     // traveler asked for it to stay free (edit_trip's keep_free_time)
@@ -368,7 +379,11 @@ export class PlanSession {
             checked = describeCheck(c.evaluation, c.rearranged);
         }
         const ideas = await gapSuggestions(this.scheduled, this.list!, this.registry, this.log);
-        return `${this.scheduled.report}\n\n${checked}${describeGaps(ideas)}${await mealCandidates(this.scheduled, this.registry, this.log)}`;
+        // restaurants are listed only once meals can be chosen: while the trip is too thin they would be looked up
+        // and sent for nothing, then listed again after the next round
+        const meals = this.tooThin() ? "meal slots: listed once the sights fill the days" : await mealCandidates(this.scheduled, this.registry, this.log);
+        this.report = `${this.scheduled.report}\n\n${checked}${describeGaps(ideas)}${meals}`;
+        return this.report;
     }
 
     // arrange a shortlist into days, then check it with real transit once it is big enough; invalid input throws a ZodError

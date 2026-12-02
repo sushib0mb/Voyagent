@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "bench": "tsx bench/score.ts",
     "bench:revisions": "tsx bench/revisions.ts",
+        "bench:tokens": "tsx bench/tokens.ts",
     "samples": "tsx bench/samples.ts",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
   },
