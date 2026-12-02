@@ -66,15 +66,16 @@ const Marks = ({ marks }: { marks: string[] }) => (marks.length ? <sup className
 
 const moves = (leg?: Leg) => !!leg && leg.fromId !== leg.toId;
 
-// the ride into a stop: mode, minutes and cost
-function Ride({ leg, currency, marks }: { leg?: Leg; currency: string; marks: string[] }) {
+// the ride into a stop: mode, minutes and cost. "~" marks a time estimated without timetable or route data
+function Ride({ leg, currency }: { leg?: Leg; currency: string }) {
     if (!moves(leg)) return <span className="muted">—</span>;
+    const estimate = leg!.timeSource === "estimate";
     return (
         <>
-            <span className="tt-cost">
-                {leg!.mode} {Math.round(leg!.minutes)}
+            <span className="tt-cost" title={estimate ? "estimated: no timetable or route data for this ride" : undefined}>
+                {leg!.mode} {estimate && "~"}
+                {Math.round(leg!.minutes)}
             </span>
-            <Marks marks={marks} />
             {leg!.cost > 0 && (
                 <span className="muted">
                     {Math.round(leg!.cost)} {currency}
@@ -152,24 +153,17 @@ function DayTable({
     const isCurrent = (step: number) => step >= 0 && focus !== null && focus.day === di && focus.step === step;
     const select = (step: number) => step >= 0 && onFocus(isCurrent(step) ? null : { day: di, step, from: "list" });
 
-    // what the check says about a ride: an estimate, or its own note such as a walk instead of transit
-    const legMarks = (leg?: Leg) => {
-        if (!leg || leg.fromId === leg.toId) return [];
-        const marks: string[] = [];
-        if (leg.note) marks.push(notes.add(leg.note));
-        else if (leg.timeSource === "estimate") marks.push(notes.add("estimated time: no timetable or route data for this ride"));
-        return marks;
-    };
+    // only real problems get a mark: softer notes (a walk instead of transit, unknown hours, grouping advice)
+    // cluttered the timetable. an estimated ride time shows as "~" on the ride itself (Ride)
     const usedIssues = new Set<Issue>();
     const stopMarks = (placeId: string, hours: string) => {
         const marks: string[] = [];
         for (const i of issues) {
-            if (i.placeId !== placeId || usedIssues.has(i)) continue;
+            if (i.placeId !== placeId || usedIssues.has(i) || i.level !== "error") continue;
             usedIssues.add(i);
-            marks.push(notes.add(i.message, i.level === "error"));
+            marks.push(notes.add(i.message, true));
         }
         if (hours === "closed" && !marks.length) marks.push(notes.add("closed at this time", true));
-        if (hours === "unknown") marks.push(notes.add("opening hours unknown"));
         return marks;
     };
 
@@ -177,15 +171,13 @@ function DayTable({
     const last = d.legs.at(-1);
     const end = last && steps.at(-1)?.stop === null ? last : undefined;
     const lastStep = d.legs.length - 1;
-    const startMarks = first && steps[0]?.stop === null ? legMarks(first) : [];
     const rows = d.stops.map((s, si) => {
         const step = inbound.get(si) ?? -1;
         const leg = step >= 0 ? d.legs[step] : undefined;
-        return { s, si, step, leg, rideMarks: legMarks(leg), marks: stopMarks(s.placeId, s.hours) };
+        return { s, si, step, leg, marks: stopMarks(s.placeId, s.hours) };
     });
-    const endMarks = end ? legMarks(end) : [];
     // problems on this day that belong to no stop, such as a long day or a missed flight
-    const dayMarks = issues.filter((i) => !usedIssues.has(i)).map((i) => notes.add(i.message, i.level === "error"));
+    const dayMarks = issues.filter((i) => !usedIssues.has(i) && i.level === "error").map((i) => notes.add(i.message, true));
 
     return (
         <section id={`day-${di + 1}`} className="tt-day" style={{ ["--c" as string]: dayColor(di) }} aria-labelledby={`day-${di + 1}-h`}>
@@ -219,7 +211,6 @@ function DayTable({
                             <td className="tt-time is-end" />
                             <td>
                                 from {plainName(name(first.fromId))}
-                                <Marks marks={startMarks} />
                             </td>
                             <td className="tt-stay" />
                             <td className="tt-ride" />
@@ -228,7 +219,7 @@ function DayTable({
                             <td />
                         </tr>
                     )}
-                    {rows.map(({ s, step, leg, rideMarks, marks }) => {
+                    {rows.map(({ s, step, leg, marks }) => {
                         const here = isCurrent(step);
                         return [
                             <tr key={`s${s.index}`} className={`tt-row${here ? " is-current" : ""}`}>
@@ -250,7 +241,7 @@ function DayTable({
                                 </td>
                                 <td className="tt-stay">{stay(s.endMin - s.startMin)}</td>
                                 <td className="tt-ride">
-                                    <Ride leg={leg} currency={currency} marks={rideMarks} />
+                                    <Ride leg={leg} currency={currency} />
                                 </td>
                                 <td className="tt-line">
                                     <Lines leg={leg} />
@@ -278,7 +269,7 @@ function DayTable({
                                 </td>
                                 <td className="tt-stay" />
                                 <td className="tt-ride">
-                                    <Ride leg={end} currency={currency} marks={endMarks} />
+                                    <Ride leg={end} currency={currency} />
                                 </td>
                                 <td className="tt-line">
                                     <Lines leg={end} />

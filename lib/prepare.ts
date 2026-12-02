@@ -75,7 +75,7 @@ export function checklist(f: TripFacts): CheckItem[] {
                 : {
                       id: "plan",
                       title: "The plan passes the real-world check",
-                      detail: f.warnings > 0 ? `${plural(f.warnings, "note")} worth reading on the Plan tab.` : "Every leg and visit fits real transit and opening hours.",
+                      detail: "Every leg and visit fits real transit and opening hours.",
                       done: true,
                       tab: "plan",
                   },

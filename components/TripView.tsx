@@ -194,7 +194,7 @@ export default function TripView({ id, initial }: Props) {
     const over = total > t.budget;
     // the budget note is worded again from the days, so an older saved note that still counted meals never shows
     const tripNotes = withBudget(plan, t.budget).evaluation.issues
-        .filter((i) => !i.day && i.code !== "timetable_borrowed")
+        .filter((i) => !i.day && (i.level === "error" || i.code === "over_budget"))
         .map((i, n) => ({ mark: SIGNS[n % SIGNS.length], text: i.message, error: i.level === "error", budget: i.code === "over_budget" }));
     const budgetMarks = tripNotes.filter((n) => n.budget).map((n) => n.mark);
     const quiet = saved.status.kind === "saved" || saved.status.kind === "idle";
