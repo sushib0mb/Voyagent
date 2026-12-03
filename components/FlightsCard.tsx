@@ -17,7 +17,7 @@ interface Props {
 }
 
 export default function FlightsCard({ intake, busy, onSave }: Props) {
-    const none = !intake.arrivalTime && !intake.departureTime;
+    const none = !intake.arrivalAirport.trim() && !intake.departureAirport.trim();
     const [open, setOpen] = useState(false);
     const [f, setF] = useState<Flights>({
         arrivalAirport: intake.arrivalAirport,
@@ -41,8 +41,8 @@ export default function FlightsCard({ intake, busy, onSave }: Props) {
     if (!open) return null;
 
     const set = (k: keyof Flights) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-    // a time without its airport (or the other way round) cannot be planned around
-    const half = (!!f.arrivalAirport.trim() !== !!f.arrivalTime) || (!!f.departureAirport.trim() !== !!f.departureTime);
+    // an airport cannot be planned around without its time; a time alone is when the traveler arrives or leaves
+    const half = (!!f.arrivalAirport.trim() && !f.arrivalTime) || (!!f.departureAirport.trim() && !f.departureTime);
     const same = f.arrivalAirport === intake.arrivalAirport && f.arrivalTime === intake.arrivalTime && f.departureAirport === intake.departureAirport && f.departureTime === intake.departureTime;
 
     function submit(e: FormEvent) {
@@ -79,7 +79,7 @@ export default function FlightsCard({ intake, busy, onSave }: Props) {
                         Cancel
                     </button>
                     {half ? (
-                        <span className="muted">Give each flight both its airport and its time.</span>
+                        <span className="muted">An airport needs its time too.</span>
                     ) : (
                         same && <span className="muted">Change a time or an airport to rearrange the days.</span>
                     )}

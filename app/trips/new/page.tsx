@@ -8,6 +8,8 @@ import TripHeader from "@/components/TripHeader";
 import TripView from "@/components/TripView";
 import { DEFAULT_INTAKE, failureText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
+import { DEMO_INTAKE, matchesDemo } from "@/lib/demo";
+import { devToolsOn } from "@/lib/devClock";
 import type { Intake } from "@/lib/types";
 
 // the trip form. planning streams its log here; the plan is saved as a new trip and the browser moves to it.
@@ -59,7 +61,10 @@ export default function NewTripPage() {
         setStartedAt(Date.now());
         // every plan made from the form is a new trip
         saved.startNew();
-        streamPlan({ intake }, controller.signal, addLog, (p) => void arrived(p))
+        // the class demo's trip plays back a plan recorded for DEMO_INTAKE, so it is saved with that request, and the
+        // recorded hotel picks still match whatever budget or interests were typed (lib/demo.ts)
+        const asked = devToolsOn() && matchesDemo(intake) ? DEMO_INTAKE : intake;
+        streamPlan({ intake: asked }, controller.signal, addLog, (p) => void arrived(p))
             .catch((e: unknown) => addLog(failureText(e)))
             .finally(() => setRunning(null));
     }

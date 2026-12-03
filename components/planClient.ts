@@ -10,20 +10,21 @@ import type { Draft, Evaluation, Intake, Registry, StreamEvent, TripState } from
 // the browser side of planning, shared by the pages: calling /api/plan and /api/check, and the plan shape they pass around
 
 export const DEFAULT_INTAKE: Intake = {
-    destination: "Tokyo",
-    startDate: "2026-12-02",
-    nights: 3,
+    // blank where the form shows an example instead; counts and choices start at the usual answer
+    destination: "",
+    startDate: "",
+    nights: 0,
     // no flights by default: they are optional, and the form says so
     arrivalAirport: "",
     arrivalTime: "",
     departureAirport: "",
     departureTime: "",
-    hotel: "Shinjuku Station",
+    hotel: "",
     // asked only when the hotel is left empty
     hotelHelp: true,
     adults: 2,
     kids: 0,
-    budget: 1500,
+    budget: 0,
     currency: "USD",
     // not known yet: the planner estimates a night; flights count once recorded
     lodgingNight: null,
@@ -32,7 +33,7 @@ export const DEFAULT_INTAKE: Intake = {
     maxWalkMin: 15,
     carDailyRate: 60,
     pace: "normal",
-    interests: "temples, museums, ramen",
+    interests: "",
     // one city unless the traveler adds more
     moreCities: [],
 };

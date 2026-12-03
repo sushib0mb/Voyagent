@@ -7,6 +7,7 @@ import { osrmRoute, transitRoute } from "./routing";
 import {
     AIRPORT_BEFORE_DEP_MIN,
     AIRPORT_EXIT_MIN,
+    dayEnd,
     DINNER,
     DINNER_IF_AIRPORT_BY,
     DINNER_IF_HOTEL_BY,
@@ -270,10 +271,15 @@ async function evaluateCity(intake: Intake, draft: Draft, registry: Registry, op
         const lived = setting?.done?.length ?? 0;
         let t: number = Math.max(pace.start, setting?.start && !lived ? hhmmToMin(setting.start) : 0);
         // an early end the traveler asked for: back by then, nothing missing after it
-        const endBy = setting?.end ? hhmmToMin(setting.end) : null;
+        const endBy = dayEnd(intake, i, setting?.end, !!dep);
         // on the arrival day, when the traveler first reaches the hotel
         let hotelAt: number | null = null;
 
+        // with no airport, the arrive time is when the traveler reaches the hotel
+        if (i === 0 && !arr && intake.arrivalTime) {
+            hotelAt = hhmmToMin(intake.arrivalTime);
+            t = Math.max(t, hotelAt + 15);
+        }
         if (i === 0 && arr && intake.arrivalTime) {
             t = hhmmToMin(intake.arrivalTime) + AIRPORT_EXIT_MIN;
             log(`${date}: ${arr.name} → ${hotel.name}`);
@@ -350,7 +356,7 @@ async function evaluateCity(intake: Intake, draft: Draft, registry: Registry, op
             }
             const latest = endBy !== null ? Math.min(pace.backBy, endBy + MISSED_START_SLACK_MIN) : pace.backBy;
             if (back > latest) {
-                const why = endBy !== null ? `the traveler asked to be back by ${setting!.end}` : `at a ${setting?.pace ?? intake.pace} pace be back by ${minToHhmm(pace.backBy)}`;
+                const why = endBy !== null ? `the traveler asked to be back by ${minToHhmm(endBy)}` : `at a ${setting?.pace ?? intake.pace} pace be back by ${minToHhmm(pace.backBy)}`;
                 issues.push({ level: "error", code: "day_too_long", day: date, message: `back at the hotel at ${minToHhmm(back)}; ${why}` });
             }
         }

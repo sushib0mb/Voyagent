@@ -1,7 +1,7 @@
 import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { fitOpen, hoursState } from "./hours";
 import { transitDurations, walkMatrix } from "./routing";
-import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
+import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, dayEnd, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
 import { isMultiCity } from "./cities";
 import { scheduleCities } from "./legs";
 import { fixedCosts } from "./money";
@@ -289,8 +289,9 @@ function frames(ctx: Ctx): Frame[] {
         let backFrom = pace.backFrom;
         let endAt = hotel;
         let hotelAt: number | null = null;
-        if (i === 0 && registry.ARR && intake.arrivalTime) {
-            hotelAt = hhmmToMin(intake.arrivalTime) + AIRPORT_EXIT_MIN + travel(registry.ARR, hotel);
+        // landing and the ride in; with no airport, the arrive time is when the traveler reaches the hotel
+        if (i === 0 && intake.arrivalTime) {
+            hotelAt = hhmmToMin(intake.arrivalTime) + (registry.ARR ? AIRPORT_EXIT_MIN + travel(registry.ARR, hotel) : 0);
             start = Math.max(start, hotelAt + 15);
             if (hotelAt > pace.backFrom - 180) backFrom = 0;
         }
@@ -302,11 +303,13 @@ function frames(ctx: Ctx): Frame[] {
             endAt = registry.DEP;
             backFrom = 0;
         }
-        // the traveler's late start or early end; back at the hotel by the end, so it may come before dinner
+        // the traveler's late start or early end; back at the hotel by the end, so it may come before dinner. a leave
+        // time with no flight out ends the last day the same way
         if (setting?.start) start = Math.max(start, hhmmToMin(setting.start));
-        const early = !!setting?.end && hhmmToMin(setting.end) < end;
+        const endBy = dayEnd(intake, i, setting?.end, !!registry.DEP);
+        const early = endBy !== null && endBy < end;
         if (early) {
-            end = hhmmToMin(setting!.end!);
+            end = endBy;
             backFrom = 0;
         }
         // part of the day already lived: the rest starts where the traveler is, and a day that is over takes nothing

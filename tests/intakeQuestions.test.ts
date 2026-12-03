@@ -17,7 +17,8 @@ describe("the trip questions", () => {
 
     it("are where the form takes its labels from", () => {
         const form = readFileSync("components/TripForm.tsx", "utf8");
-        for (const q of QUESTIONS) if (q.key !== "currency") expect(form).toContain(`question("${q.key}")`);
+        // the first day is picked on the calendar (components/DateRange.tsx), the currency typed beside the budget
+        for (const q of QUESTIONS) if (q.key !== "currency" && q.key !== "startDate") expect(form).toContain(`question("${q.key}")`);
     });
 
     it("lists what is still open, and only what applies", () => {

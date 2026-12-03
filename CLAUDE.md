@@ -27,7 +27,12 @@ The planning pipeline, in order:
   `claude-opus-5-5`), `PLANNER_EFFORT` (default `low`), `PLANNER_MEALS_MODEL` (off: restaurant picks on a second model,
   `lib/mealAgent.ts`, through a `choose_restaurants` tool). What a plan costs and why: `npm run bench:tokens`, notes in
   `BRANCH_NOTES.md` (Model cost). Keep tool results short: everything sent stays in the conversation for every later turn.
-- `lib/rules.ts`: pace, meal windows and travel estimates shared by the scheduler and checker.
+- `lib/rules.ts`: pace, meal windows and travel estimates shared by the scheduler and checker. `dayEnd`: the arrive
+  and leave times picked with the dates (`Intake.arrivalTime`/`departureTime`) are the flights' times when an airport
+  is given, otherwise when the traveler reaches the hotel on the first day and leaves it on the last.
+- `components/DateRange.tsx`: the new trip form's dates, a two-month calendar (first click arrives, second leaves)
+  with optional arrive and leave times. `components/announceHash.ts`: Next's links fire no `hashchange`, so links
+  to a card on the page already shown (`#flights`, `#choose-base`, `#day-2`) announce it.
 - `lib/geo.ts`, `lib/routing.ts`, `lib/hours.ts`, `lib/http.ts`: free map APIs, opening hours, response cache.
 - `lib/store.ts` + `app/api/trips`: saved trips. Every save carries a `version`; a stale save gets **409**.
 - `lib/auth.ts`: `requireUser` (bearer token checked with Supabase), per-user limits (`admit`, `withUser`), error responses.
@@ -58,7 +63,7 @@ The planning pipeline, in order:
   pull tab on the right edge, showing the faked date and time, opens a panel with the pretend date (the trip's days on a
   trip page) and time, a reset to the real ones, a link to `/dev` and, on Prepare/Today, Play the trip; open or folded is
   remembered; it folds on Play the trip or a click elsewhere so it never covers the map, and the player stays); ignored in production unless the browser is in demo mode (`/demo`, the
-  `voyagent-demo` cookie; DEMO.md: resets the demo account's trips, signs in, replays a recorded Tokyo plan). Every feature that only shows in some condition
+  `voyagent-demo` cookie; DEMO.md: resets the demo account's trips, signs in, replays a recorded Tokyo plan and its Change plan). Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
   (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made

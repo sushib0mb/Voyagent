@@ -30,6 +30,25 @@ export const DEMO_INTAKE: Intake = {
 // how long the replay takes, start to finish
 export const REPLAY_MS = 20_000;
 
+// the demo's Change plan (npm run demo:change): asked once for real on top of the first hotel "Choose your base"
+// offers, then played back by Replan for the demo trip at that hotel, whatever was typed
+export const DEMO_CHANGE = "Day 3 has too many museums. Swap a couple of them for a park or a garden.";
+export const DEMO_CHANGE_HOTEL = "w231540982";
+export const CHANGE_REPLAY_MS = 12_000;
+
+// a Replan on the demo trip after the recorded hotel was picked: the same place and dates, and that hotel
+export function matchesDemoChange(intake: Intake | undefined, prior: { draft?: { state?: TripState; hotel_place_id?: string } } | undefined): boolean {
+    const hotel = prior?.draft?.state?.list?.hotel_place_id ?? prior?.draft?.hotel_place_id;
+    return (
+        typeof intake?.destination === "string" &&
+        intake.destination.trim().toLowerCase() === DEMO_INTAKE.destination.toLowerCase() &&
+        intake.startDate === DEMO_INTAKE.startDate &&
+        intake.nights === DEMO_INTAKE.nights &&
+        !intake.moreCities?.length &&
+        hotel === DEMO_CHANGE_HOTEL
+    );
+}
+
 // the form's answers that change the plan: the place, the dates and no hotel. the rest (budget, interests) can be
 // typed differently without leaving the recording
 export function matchesDemo(intake: Intake | undefined): boolean {

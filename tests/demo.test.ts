@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_INTAKE, demoKey, matchesDemo, replayTimes } from "@/lib/demo";
+import { DEMO_CHANGE_HOTEL, DEMO_INTAKE, demoKey, matchesDemo, matchesDemoChange, replayTimes } from "@/lib/demo";
 import { sampleSpending } from "@/lib/demoSpending";
 import type { Evaluation, TripState } from "@/lib/types";
 
@@ -10,6 +10,15 @@ describe("the class demo", () => {
         expect(matchesDemo({ ...DEMO_INTAKE, hotel: "Shinjuku Station" })).toBe(false);
         expect(matchesDemo({ ...DEMO_INTAKE, startDate: "2027-01-21" })).toBe(false);
         expect(matchesDemo(undefined)).toBe(false);
+    });
+
+    it("plays back the change only for the demo trip at the recorded hotel, whatever was typed", () => {
+        const at = (hotel: string) => ({ draft: { hotel_place_id: hotel, state: { list: { hotel_place_id: hotel } } as unknown as TripState } });
+        const picked = { ...DEMO_INTAKE, hotel: "Hotel Villa Fontaine", hotelHelp: false, interests: "anything" };
+        expect(matchesDemoChange(picked, at(DEMO_CHANGE_HOTEL))).toBe(true);
+        expect(matchesDemoChange(picked, at("w1"))).toBe(false);
+        expect(matchesDemoChange({ ...picked, startDate: "2027-01-21" }, at(DEMO_CHANGE_HOTEL))).toBe(false);
+        expect(matchesDemoChange(picked, undefined)).toBe(false);
     });
 
     it("knows the demo trip again after a save, by everything but its hotel", () => {

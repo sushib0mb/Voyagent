@@ -12,6 +12,7 @@ import type { TripHead } from "@/lib/store";
 import { onPretendToday, pretendToday } from "@/lib/devClock";
 import { savingAvailable } from "@/lib/supabase/browser";
 import { tripDates, tripName } from "@/lib/tripName";
+import { announceHash } from "@/components/announceHash";
 
 // the head every tab of a trip shares: its dates over its name (the owner renames it with the pencil), a place
 // on the right for the open page's own actions, and the pages as tabs underlined on the head's rule
@@ -102,6 +103,7 @@ export default function TripPageHead({ id }: { id: string }) {
         };
     }, [id, path, saves, pretend]);
     const tab = tabs.find((t) => t.href === path)?.label ?? "";
+    const nextHref = next ? `${hrefs[next.tab]}${next.anchor ? `#${next.anchor}` : ""}` : "";
 
     useEffect(() => {
         if (!savingAvailable) return;
@@ -204,7 +206,7 @@ export default function TripPageHead({ id }: { id: string }) {
                     </Link>
                 ))}
                 {next && (
-                    <Link href={`${hrefs[next.tab]}${next.anchor ? `#${next.anchor}` : ""}`} className="trip-next">
+                    <Link href={nextHref} className="trip-next" onClick={() => announceHash(nextHref)}>
                         <span className="trip-next-label">Next</span>
                         <span className="trip-next-text">{next.text}</span>
                     </Link>

@@ -1056,8 +1056,270 @@ code {
 }
 
 .form-row--lead {
-    grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr) minmax(130px, auto);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     padding-top: 18px;
+}
+
+@media (max-width: 640px) {
+    .form-row--lead {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* where the trip is based: the three choices, and the place box beside them when the traveler knows it */
+.stay-pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: stretch;
+}
+
+.stay-pick .segmented label {
+    display: flex;
+    align-items: center;
+}
+
+.stay-pick .input {
+    flex: 1 1 240px;
+    width: auto;
+}
+
+/* the trip's dates, picked like a booking site: arrive and leave boxes over a two-month calendar */
+.date-range {
+    position: relative;
+}
+
+.date-range-trigger {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    min-height: 52px;
+    padding: 0;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.date-range-trigger:hover {
+    background: #fafaf8;
+}
+
+.date-range-trigger:focus-visible,
+.date-range-trigger[aria-expanded="true"] {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+}
+
+.date-range-half {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    padding: 6px 12px;
+    min-width: 0;
+}
+
+.date-range-half + .date-range-half {
+    border-left: 1px solid var(--ink);
+}
+
+.date-range-half .field-label {
+    font-size: 11px;
+    color: var(--ink-2);
+}
+
+.date-range-day {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.date-range-time,
+.date-range-empty {
+    font-size: 13px;
+    color: var(--ink-2);
+}
+
+.date-range-empty {
+    font-size: 16px;
+}
+
+/* keeps the browser's own "fill this in" check for the dates without showing a box */
+.date-range-required {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.date-range-pop {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    right: 0;
+    display: grid;
+    gap: 14px;
+    width: min(620px, calc(100vw - 2 * var(--gutter)));
+    padding: 16px;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    box-shadow: 6px 6px 0 rgba(17, 17, 17, 0.12);
+}
+
+.cal-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.cal-nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.cal-nav button:hover:not(:disabled) {
+    background: var(--band);
+}
+
+.cal-nav button:disabled {
+    color: #a9a9a5;
+    border-color: var(--rule);
+    cursor: default;
+}
+
+.cal-nav svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+}
+
+.cal-status {
+    font-weight: 700;
+}
+
+.cal-months {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+}
+
+.cal-month-name {
+    margin: 0 0 8px;
+    font-weight: 800;
+    font-stretch: 75%;
+    font-variation-settings: "wdth" 75;
+    font-size: 18px;
+}
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+}
+
+.cal-week {
+    padding: 4px 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-2);
+    text-align: center;
+}
+
+.cal-day {
+    aspect-ratio: 1;
+    min-height: 34px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.cal-day:hover:not(:disabled) {
+    outline: 1px solid var(--ink);
+    outline-offset: -1px;
+}
+
+.cal-day:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+}
+
+.cal-day:disabled {
+    color: #b5b5b1;
+    cursor: default;
+}
+
+.cal-day.is-today {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.cal-day.is-inside {
+    background: var(--band);
+}
+
+.cal-day.is-edge {
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 700;
+}
+
+.cal-times {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+}
+
+.cal-times label {
+    display: grid;
+    gap: 6px;
+}
+
+.cal-times .field-hint {
+    grid-column: 1 / -1;
+}
+
+.cal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+@media (max-width: 640px) {
+    .date-range-pop {
+        left: 0;
+        right: auto;
+    }
+
+    .cal-months {
+        grid-template-columns: 1fr;
+    }
+
+    .cal-months .cal-month + .cal-month {
+        display: none;
+    }
 }
 
 .field {

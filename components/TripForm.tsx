@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { GET_AROUND_CHOICES, HOTEL_HELP_CHOICES, PACE_CHOICES, question } from "@/lib/intakeQuestions";
+import { useRef, useState, type ReactNode } from "react";
+import DateRange from "@/components/DateRange";
+import { GET_AROUND_CHOICES, PACE_CHOICES, question } from "@/lib/intakeQuestions";
 import { PACE_DAY } from "@/lib/rules";
-import { addDays, minToHhmm } from "@/lib/time";
+import { minToHhmm } from "@/lib/time";
 import { cityProblems, firstCityNights } from "@/lib/cities";
 import type { CityStop, CityTravel, GetAround, Intake, Pace } from "@/lib/types";
 
@@ -20,7 +21,6 @@ const PACES = PACE_CHOICES as { value: Pace; label: string }[];
 const MODES = GET_AROUND_CHOICES as { value: GetAround; label: string; hint: string }[];
 const Q = {
     destination: question("destination"),
-    startDate: question("startDate"),
     nights: question("nights"),
     adults: question("adults"),
     kids: question("kids"),
@@ -48,12 +48,19 @@ const TRAVEL: { value: CityTravel; label: string }[] = [
     { value: "drive", label: "drive" },
 ];
 
+// where the trip is based: a place the traveler names, three hotels suggested after planning, or a central spot the
+// planner picks (hotel empty, hotelHelp true or false)
+type Stay = "known" | "suggest" | "later";
+const STAYS: { value: Stay; label: string; hint: string }[] = [
+    { value: "known", label: "I know where", hint: "a hotel, station or area" },
+    { value: "suggest", label: "suggest hotels", hint: Q.hotelHelp.hint!.replace(/^yes: /, "") },
+    { value: "later", label: "decide later", hint: "the plan starts from a central, well-connected spot" },
+];
+
 const newCity = (): CityStop => ({ destination: "", nights: 2, hotel: "", lodgingNight: null, travel: "flight", leaveFrom: "", leaveTime: "10:00", arriveAt: "", arriveTime: "12:00", travelCost: null });
 
 // a price that may not be known yet: an empty box is null
 const maybe = (s: string) => (s.trim() === "" ? null : Math.max(0, Number(s)));
-
-const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
 function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
     return (
@@ -155,7 +162,15 @@ function CityFields({ city, index, before, onChange, onRemove }: { city: CitySto
 
 export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
     const set = <K extends keyof Intake>(key: K, value: Intake[K]) => onChange({ ...intake, [key]: value });
-    const end = intake.startDate ? addDays(intake.startDate, intake.nights) : "";
+    const [stay, setStay] = useState<Stay>(() => (intake.hotel.trim() ? "known" : intake.hotelHelp === false ? "later" : "known"));
+    // the place typed, kept while another choice is tried
+    const typed = useRef(intake.hotel);
+    const chooseStay = (v: Stay) => {
+        if (stay === "known") typed.current = intake.hotel;
+        setStay(v);
+        onChange({ ...intake, hotel: v === "known" ? typed.current : "", hotelHelp: v !== "later" });
+    };
+    const stayHint = STAYS.find((x) => x.value === stay)!.hint;
     const pace = PACE_DAY[intake.pace];
     const mode = MODES.find((m) => m.value === intake.getAround)!;
     // what the folded flights section says while closed
@@ -163,7 +178,9 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
         intake.arrivalAirport || intake.departureAirport
             ? [intake.arrivalAirport && `land ${intake.arrivalAirport} ${intake.arrivalTime}`, intake.departureAirport && `leave ${intake.departureAirport} ${intake.departureTime}`].filter(Boolean).join("  ·  ")
             : null;
-    const hasFlights = !!(intake.arrivalAirport || intake.arrivalTime || intake.departureAirport || intake.departureTime);
+    const hasFlights = !!(intake.arrivalAirport || intake.departureAirport);
+    // an airport is planned around its landing or takeoff, which is the arrive or leave time picked with the dates
+    const untimed = [intake.arrivalAirport.trim() && !intake.arrivalTime && "arrive", intake.departureAirport.trim() && !intake.departureTime && "leave"].filter(Boolean);
     const cities = intake.moreCities ?? [];
     const setCities = (next: CityStop[]) => set("moreCities", next);
     const cityIssues = cityProblems(intake);
@@ -184,12 +201,15 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                         <Field label={Q.destination.label} className="field--wide">
                             <input className="input input--large" value={intake.destination} onChange={(e) => set("destination", e.target.value)} placeholder="a city, e.g. Lisbon" required />
                         </Field>
-                        <Field label={Q.startDate.label} hint={intake.startDate ? `${day(intake.startDate)} → ${day(end)}` : undefined}>
-                            <input className="input" type="date" value={intake.startDate} onChange={(e) => set("startDate", e.target.value)} required />
-                        </Field>
-                        <Field label={Q.nights.label}>
-                            <Stepper label="nights" value={intake.nights} min={Q.nights.min!} max={Q.nights.max!} onChange={(n) => set("nights", n)} />
-                        </Field>
+                        {/* not a label: the calendar inside has buttons of its own */}
+                        <div className="field">
+                            <span className="field-label">dates</span>
+                            <DateRange
+                                value={{ startDate: intake.startDate, nights: intake.nights, arrivalTime: intake.arrivalTime, departureTime: intake.departureTime }}
+                                maxNights={Q.nights.max!}
+                                onChange={(d) => onChange({ ...intake, ...d })}
+                            />
+                        </div>
                     </div>
                     <div className="form-row">
                         <Field label={Q.adults.label}>
@@ -198,22 +218,17 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                         <Field label={Q.kids.label}>
                             <Stepper label="kids" value={intake.kids} min={Q.kids.min!} max={Q.kids.max!} onChange={(n) => set("kids", n)} />
                         </Field>
-                        <Field label={Q.hotel.label} hint={Q.hotel.hint} className="field--wide">
-                            <input className="input" value={intake.hotel} onChange={(e) => set("hotel", e.target.value)} placeholder="e.g. Shinjuku Station" />
-                        </Field>
                     </div>
-                    {!intake.hotel.trim() && (
-                        <div className="form-row">
-                            <Field label={Q.hotelHelp.label} hint={Q.hotelHelp.hint} className="field--wide">
-                                <Segmented
-                                    name="hotelHelp"
-                                    value={intake.hotelHelp === false ? "no" : "yes"}
-                                    options={HOTEL_HELP_CHOICES as { value: "yes" | "no"; label: string }[]}
-                                    onChange={(v) => set("hotelHelp", v === "yes")}
-                                />
-                            </Field>
+                    <div className="field stay">
+                        <span className="field-label">where are you staying?</span>
+                        <div className="stay-pick">
+                            <Segmented name="stay" value={stay} options={STAYS} onChange={chooseStay} />
+                            {stay === "known" && (
+                                <input className="input" value={intake.hotel} onChange={(e) => set("hotel", e.target.value)} placeholder="e.g. Shinjuku Station" aria-label={Q.hotel.label} required />
+                            )}
                         </div>
-                    )}
+                        <span className="field-hint">{stayHint}</span>
+                    </div>
                 </div>
             </fieldset>
 
@@ -228,23 +243,22 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                 </summary>
                 <div className="form-group-body">
                     <div className="form-row">
-                        <Field label={Q.arrivalAirport.label}>
-                            <input className="input" value={intake.arrivalAirport} onChange={(e) => set("arrivalAirport", e.target.value)} placeholder="airport" />
+                        <Field label={`${Q.arrivalAirport.label}${intake.arrivalTime ? `, ${Q.arrivalTime.label} ${intake.arrivalTime}` : ""}`}>
+                            <input className="input" value={intake.arrivalAirport} onChange={(e) => set("arrivalAirport", e.target.value)} placeholder="airport or code, e.g. HND" />
                         </Field>
-                        <Field label={Q.arrivalTime.label}>
-                            <input className="input" type="time" value={intake.arrivalTime} onChange={(e) => set("arrivalTime", e.target.value)} />
-                        </Field>
-                        <Field label={Q.departureAirport.label}>
-                            <input className="input" value={intake.departureAirport} onChange={(e) => set("departureAirport", e.target.value)} placeholder="airport" />
-                        </Field>
-                        <Field label={Q.departureTime.label}>
-                            <input className="input" type="time" value={intake.departureTime} onChange={(e) => set("departureTime", e.target.value)} />
+                        <Field label={`${Q.departureAirport.label}${intake.departureTime ? `, ${Q.departureTime.label} ${intake.departureTime}` : ""}`}>
+                            <input className="input" value={intake.departureAirport} onChange={(e) => set("departureAirport", e.target.value)} placeholder="airport or code" />
                         </Field>
                     </div>
+                    {untimed.length > 0 && (
+                        <ul className="form-problems" role="alert">
+                            <li>Pick the {untimed.join(" and ")} time with your dates: the flight is planned around it.</li>
+                        </ul>
+                    )}
                     <div className="form-fold-foot">
-                        <span className="field-hint">Leave these empty if you are not flying, or fill in just one way. An airport needs its time to be planned around.</span>
+                        <span className="field-hint">Leave these empty if you are not flying, or fill in just one way. The landing and takeoff times are the arrive and leave times you pick with the dates.</span>
                         {hasFlights && (
-                            <button type="button" onClick={() => onChange({ ...intake, arrivalAirport: "", arrivalTime: "", departureAirport: "", departureTime: "" })}>
+                            <button type="button" onClick={() => onChange({ ...intake, arrivalAirport: "", departureAirport: "" })}>
                                 Remove flights
                             </button>
                         )}
@@ -284,7 +298,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                         </ul>
                     )}
                     <div className="form-fold-foot">
-                        <span className="field-hint">The nights above are for the whole trip. Your flights land in the first city and leave from the last.</span>
+                        <span className="field-hint">The dates above are for the whole trip. Your flights land in the first city and leave from the last.</span>
                         {cities.length < 5 && (
                             <button type="button" onClick={() => setCities([...cities, newCity()])}>
                                 Add a city
@@ -326,7 +340,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
                 <div className="form-group-body">
                     <Field label={Q.budget.label} hint={Q.budget.hint}>
                         <div className="money">
-                            <input className="input input--short" type="number" min={0} step={10} value={intake.budget} onChange={(e) => set("budget", Number(e.target.value))} aria-label="budget" />
+                            <input className="input input--short" type="number" min={10} step={10} value={intake.budget || ""} placeholder="e.g. 1500" onChange={(e) => set("budget", Math.max(0, Number(e.target.value)))} aria-label="budget" required />
                             <input className="input input--code" value={intake.currency} maxLength={3} onChange={(e) => set("currency", e.target.value.toUpperCase())} aria-label="currency" />
                         </div>
                     </Field>
@@ -347,7 +361,7 @@ export default function TripForm({ intake, busy, onChange, onSubmit }: Props) {
             {/* stays at the bottom of the screen while the form scrolls, so the button is always in reach */}
             <div className="form-foot">
                 <span className="form-foot-note">{busy ? "Planning takes a few minutes." : "Takes a few minutes. Every leg is checked before you see it."}</span>
-                <button type="submit" className="btn-primary" disabled={busy || !intake.destination.trim() || cityIssues.length > 0}>
+                <button type="submit" className="btn-primary" disabled={busy || !intake.destination.trim() || cityIssues.length > 0 || untimed.length > 0}>
                     {busy ? "Planning…" : "Plan trip"}
                 </button>
             </div>

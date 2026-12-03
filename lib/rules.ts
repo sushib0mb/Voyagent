@@ -1,3 +1,6 @@
+import { hhmmToMin } from "./time";
+import type { Intake } from "./types";
+
 // planning rules shared by the scheduler, the checker and the agent prompt, all in minutes after midnight.
 // anything both the scheduler and the checker reason about lives here, so the two can never disagree
 
@@ -19,6 +22,13 @@ export const LUNCH_LATEST = LUNCH.to + LUNCH_SLACK_MIN;
 // leaving the airport after landing, and getting there before a flight
 export const AIRPORT_EXIT_MIN = 45;
 export const AIRPORT_BEFORE_DEP_MIN = 120;
+
+// when day i must be back at the hotel: an early end the traveler asked for, or on the last day the leave time when
+// there is no flight out (with one, the airport sets the end). null for a day with neither
+export function dayEnd(intake: Pick<Intake, "nights" | "departureTime">, i: number, askedEnd: string | undefined, flyingOut: boolean): number | null {
+    const ends = [askedEnd, i === intake.nights && !flyingOut ? intake.departureTime : ""].filter((x): x is string => !!x).map(hhmmToMin);
+    return ends.length ? Math.min(...ends) : null;
+}
 
 // a day gets dinner unless the traveler leaves for the airport before this time or lands after the other
 export const DINNER_IF_AIRPORT_BY = 21 * 60;

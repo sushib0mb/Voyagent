@@ -546,7 +546,7 @@ export function createStore(db: SupabaseClient) {
                 startDate: intake?.startDate ?? "",
                 nights: intake?.nights ?? 0,
                 hotel: intake?.hotel ?? "",
-                flights: Boolean(intake?.arrivalTime || intake?.departureTime),
+                flights: Boolean(intake?.arrivalAirport?.trim() || intake?.departureAirport?.trim()),
                 budget: intake?.budget ?? 0,
                 currency,
                 problems: (trip.issues ?? []).filter((i) => i.level === "error").map((i) => ({ code: i.code, day: i.day ?? null, message: i.message })),

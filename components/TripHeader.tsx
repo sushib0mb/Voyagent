@@ -19,7 +19,7 @@ export default function TripHeader({ intake }: { intake: Intake }) {
     const place = intake.destination.trim() && tripCities(intake);
     const travelers = intake.adults + intake.kids;
     const facts = [
-        intake.nights === 0 ? "a day trip" : `${intake.nights} night${intake.nights === 1 ? "" : "s"}`,
+        !intake.startDate ? null : intake.nights === 0 ? "a day trip" : `${intake.nights} night${intake.nights === 1 ? "" : "s"}`,
         intake.startDate ? `${day(intake.startDate)} → ${day(addDays(intake.startDate, intake.nights))}` : null,
         `${travelers} traveler${travelers === 1 ? "" : "s"}`,
     ].filter(Boolean);

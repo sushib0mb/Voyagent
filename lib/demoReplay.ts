@@ -1,12 +1,18 @@
-import recording from "./demoTokyo.json";
+import change from "./demoChange.json";
+import plan from "./demoTokyo.json";
 import { replayTimes } from "./demo";
 import type { StreamEvent } from "./types";
 
-// the recorded demo plan (npm run demo:record) played back as the planner's own stream, in REPLAY_MS instead of
-// minutes, with no claude call. /api/plan uses it in development and the demo build only
-export function replayStream(signal: AbortSignal): ReadableStream<Uint8Array> {
-    const events = (recording as unknown as { events: { at: number; e: StreamEvent }[] }).events;
-    const times = replayTimes(events.map((x) => x.at));
+type Recording = { events: { at: number; e: StreamEvent }[] };
+
+// the demo trip's plan (npm run demo:record) and its Change plan (npm run demo:change)
+export const recordings = { plan: plan as unknown as Recording, change: change as unknown as Recording };
+
+// a recorded run played back as the planner's own stream, in `total` ms instead of minutes, with no claude call.
+// /api/plan uses it in development and demo mode only
+export function replayStream(signal: AbortSignal, recording: Recording, total: number): ReadableStream<Uint8Array> {
+    const events = recording.events;
+    const times = replayTimes(events.map((x) => x.at), total);
     const encoder = new TextEncoder();
     const timers: ReturnType<typeof setTimeout>[] = [];
     const stop = () => timers.forEach(clearTimeout);

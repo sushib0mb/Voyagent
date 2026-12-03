@@ -10,6 +10,7 @@ import { savingAvailable } from "@/lib/supabase/browser";
 import TodayLive from "./TodayLive";
 import { remember, remembered } from "./tabCache";
 import TripMissing, { isMissing, MISSING } from "./TripMissing";
+import { announceHash } from "./announceHash";
 
 // the tab that follows the trip: getting ready before it, the day at hand during it, wrapping up after it
 // (lib/prepare.ts, phaseView). each item links to where it is done; the before-trip help's lines (bookings,
@@ -166,7 +167,7 @@ export default function Prepare({ id }: { id: string }) {
                     )}
                 </div>
                 {link(item) && (
-                    <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go">
+                    <Link href={`${hrefs[item.tab]}${item.anchor ? `#${item.anchor}` : ""}`} className="prepare-go" onClick={(e) => announceHash(e.currentTarget.href)}>
                         {item.done ? "Change" : `${TAB_NAMES[item.tab]} →`}
                     </Link>
                 )}
