@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { readJson } from "@/components/planClient";
 import { demoOn, onDemo, setDemo, setPretendTime, setPretendToday } from "@/lib/devClock";
@@ -22,7 +21,6 @@ function realClock() {
 }
 
 export default function DemoSwitch() {
-    const router = useRouter();
     const on = useSyncExternalStore(onDemo, demoOn, () => false);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -37,7 +35,10 @@ export default function DemoSwitch() {
             setDemo(true);
             realClock();
             await enterServerSession(tokens);
-            router.push("/");
+            // a full load, not router.push: Next keeps pages already visited alive in the background (cacheComponents),
+            // and a rehearsal's new trip form, trip pages and lists would come back as they were before the reset
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the full load is the point
+            window.location.href = "/";
         } catch (e) {
             setProblem(e instanceof Error ? e.message : String(e));
             setBusy(false);
@@ -49,7 +50,8 @@ export default function DemoSwitch() {
         realClock();
         setDemo(false);
         await signOut().catch(() => undefined);
-        setBusy(false);
+        // the demo traveler's pages kept in the background go too
+        window.location.reload();
     }
 
     return (

@@ -57,14 +57,15 @@ The planning pipeline, in order:
   trip's local date and minute), set on `/dev` or from the dev drawer on every page (`components/DevBar.tsx`: a small yellow
   pull tab on the right edge, showing the faked date and time, opens a panel with the pretend date (the trip's days on a
   trip page) and time, a reset to the real ones, a link to `/dev` and, on Prepare/Today, Play the trip; open or folded is
-  remembered, folded hides the player); ignored in production unless the browser is in demo mode (`/demo`, the
+  remembered; it folds on Play the trip or a click elsewhere so it never covers the map, and the player stays); ignored in production unless the browser is in demo mode (`/demo`, the
   `voyagent-demo` cookie; DEMO.md: resets the demo account's trips, signs in, replays a recorded Tokyo plan). Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
   (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made
   stay as they happened (`DaySetting.done`), the rest of today is rebuilt from where the traveler is (`DaySetting.from`
   + `start`) with the free rebuild (`/api/revise`, no Claude), later days held in place; shown as a preview, saved only
-  on "Keep". In development `#play` ("Play the trip") runs a day on a fast clock with a late train.
+  on "Keep". In development and demo mode `#play` ("Play the trip") runs a day on a fast clock with a late train, or a
+  traveler who leaves late for a ride ("What goes wrong").
 - `lib/leaveNow.ts` (pure) + `components/LeaveNow.tsx`: leave-now reminders on Today: when a ride's warning starts,
   "Leave now", and "late" (until the traveler says "On my way", or `LATE_FOR`), and a browser notification at leave-by
   after an opt-in button (kept per browser), only while the page is open: no push server (see `FUTURE_PLANS.md`).

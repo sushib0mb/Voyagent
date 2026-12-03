@@ -1,4 +1,4 @@
-import type { Intake } from "./types";
+import type { Intake, TripState } from "./types";
 
 // the class demo (DEMO.md): one Tokyo trip with no hotel, planned once for real and recorded (npm run demo:record).
 // in a demo build the new trip form plays that recording back instead of calling claude when what was typed matches
@@ -42,6 +42,33 @@ export function matchesDemo(intake: Intake | undefined): boolean {
         !intake.hotel.trim() &&
         !intake.moreCities?.length
     );
+}
+
+// a fingerprint of the demo trip as it stands before a hotel is picked: the recorded hotel search and the rebuild
+// for each pick (lib/demoHotels.json, npx tsx demo/hotels.ts) are served only for a request whose trip has this
+// fingerprint, so any other trip, or the demo trip after an edit, is looked up for real. the hotel is left out (it
+// is what is being picked); keys are sorted and numbers rounded, since the database hands json back with its keys
+// reordered and the last digit of a long fraction changed (7.2283333333333335 comes back as 7.228333333333333)
+export function demoKey(intake: Intake, state: TripState | undefined): string | null {
+    if (!state) return null;
+    const asked = Object.fromEntries(
+        (Object.keys(DEMO_INTAKE) as (keyof Intake)[])
+            .filter((k) => k !== "hotel" && k !== "hotelHelp")
+            .map((k) => [k, k === "destination" ? String(intake[k] ?? "").trim().toLowerCase() : (intake[k] ?? null)]),
+    );
+    return sorted({ asked, state: { ...state, list: { ...state.list, hotel_place_id: "" } } });
+}
+
+function sorted(value: unknown): string {
+    const order = (v: unknown): unknown =>
+        Array.isArray(v)
+            ? v.map(order)
+            : v && typeof v === "object"
+              ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, order((v as Record<string, unknown>)[k])]))
+              : typeof v === "number"
+                ? Math.round(v * 1e6) / 1e6
+                : v;
+    return JSON.stringify(order(JSON.parse(JSON.stringify(value))));
 }
 
 // the recorded events spread over REPLAY_MS in their real order and proportion, each at least a little apart so

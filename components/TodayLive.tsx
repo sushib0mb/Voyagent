@@ -10,9 +10,9 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { PayLink } from "@/components/Itinerary";
 import { listExpenses } from "@/components/moneyClient";
 import { planChanges } from "@/lib/changes";
-import { devToolsHidden, devToolsOn, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, tripNow } from "@/lib/devClock";
+import { devToolsOn, onPretendToday, PLAY_HASH, pretendTime, pretendToday, stopPlaying, tripNow } from "@/lib/devClock";
 import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
-import { lateBy as lateFor, leaveAlert, leaveText, takenBy } from "@/lib/leaveNow";
+import { lateBy as lateFor, leaveAlert, leaveText, legKey, takenBy } from "@/lib/leaveNow";
 import { daySteps } from "@/lib/mapData";
 import type { Expense } from "@/lib/money";
 import { paidAt } from "@/lib/paid";
@@ -67,14 +67,27 @@ interface Sim {
     minute: number;
     // trip minutes per real second
     speed: number;
-    // the late train: the leg it delays (-1 none), by how much, and whether it has happened
+    // what goes wrong: the train is late, or the traveler leaves late for it. the leg (-1 none), by how much, and
+    // whether it has happened
+    lateKind: LateKind;
     lateLeg: number;
     lateBy: number;
     fired: boolean;
 }
 
+type LateKind = "train" | "you";
+
 const SPEEDS = [5, 10, 20, 40];
 const LATE = [15, 30, 45, 60];
+// the traveler leaving late: under LATE_FOR, so "You are 20 min late" is still showing when the clock stops there
+const YOU_LATE = [10, 20];
+// a new simulation of `day`, from its first ride, with the late train it starts with
+const newSim = (day: TimedDay, over: Partial<Sim> = {}): Sim => {
+    const w = dayWindow(day);
+    return { running: false, minute: w.from, speed: 10, lateKind: "train", lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false, ...over };
+};
+// the minute a scenario happens at: a late train is found out just before it leaves; a late traveler at leave-by
+const trouble = (leg: TimedDay["legs"][number], kind: LateKind) => (kind === "train" ? leg.departMin - 1 : Math.round(leg.departMin));
 
 export default function TodayLive({ id, during }: { id: string; during: boolean }) {
     const saved = useSavedTrips({ list: false });
@@ -89,8 +102,6 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const [late, setLate] = useState(30);
     const [note, setNote] = useState<string | null>(null);
     const play = useSyncExternalStore(onHash, playing, () => false);
-    // the dev box folded away hides the player too; the day keeps playing
-    const toolsHidden = useSyncExternalStore(onDevTools, devToolsHidden, () => true);
     const today = useSyncExternalStore(onPretendToday, pretendToday, () => null);
     const time = useSyncExternalStore(onPretendToday, pretendTime, () => null);
     const tick = useMinuteTick();
@@ -133,14 +144,23 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     const dayIndex = pickedDay ?? (index >= 0 && index < days.length ? index : 0);
     const day: TimedDay | undefined = days[dayIndex];
     // Play the trip starts at the beginning of the day, not at the real time of day
-    const minute = sim ? sim.minute : play && day ? dayWindow(day).from : now.minute;
+    const clock = sim ? sim.minute : play && day ? dayWindow(day).from : now.minute;
+
+    // the played traveler who leaves late for a ride stays where they are past its leave-by time, until they are as
+    // late as the scenario says; the clock goes on (the reminders run on it), the timeline and the map wait with them
+    const youLeg = sim && sim.lateKind === "you" && sim.lateLeg >= 0 && !proposal && day ? day.legs[sim.lateLeg] : undefined;
+    const youBy = youLeg ? Math.round(youLeg.departMin) : 0;
+    const waiting = !!youLeg && !!sim && clock >= youBy - 1 && clock <= youBy + sim.lateBy;
+    const minute = waiting ? youBy - 1 : clock;
 
     // leave-now reminders (lib/leaveNow.ts): the rides the traveler said they are on stay quiet. Play the trip's
-    // traveler keeps to the plan, so there a ride counts as taken a minute after it leaves (no "late" for it)
+    // traveler keeps to the plan, so there a ride counts as taken a minute after it leaves (no "late" for it), except
+    // the ride they leave late for
     const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
     const hotelId = shown?.draft.hotel_place_id ?? "";
-    const taken = day && (sim || play) ? new Set([...left, ...takenBy(day, minute)]) : left;
-    const alert = day && (during || play) ? leaveAlert(day, minute, hotelId, taken) : null;
+    const youKey = youLeg && day ? legKey(day.date, youLeg) : null;
+    const taken = day && (sim || play) ? new Set([...left, ...takenBy(day, clock)].filter((k) => k !== youKey)) : left;
+    const alert = day && (during || play) ? leaveAlert(day, clock, hotelId, taken) : null;
     const alertText = alert && day && shown ? leaveText(alert, day, hotelId, (pid) => shown.registry[pid]?.name ?? "the hotel", rideText) : null;
     const reminders = useLeaveReminders(alert, alertText);
 
@@ -181,10 +201,15 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
             if (!s?.running) return;
             const next = Math.min(end, s.minute + (s.speed * step) / 1000);
             const leg = s.lateLeg >= 0 ? day.legs[s.lateLeg] : undefined;
-            if (leg && !s.fired && next >= leg.departMin - 1) {
-                const at = leg.departMin - 1;
+            if (leg && !s.fired && s.lateKind === "train" && next >= trouble(leg, "train")) {
+                const at = trouble(leg, "train");
                 setSim({ ...s, minute: at, running: false, fired: true });
                 lateTrain.current(at, s.lateBy, leg.lines.join(", ") || "ride");
+                return;
+            }
+            // the traveler who left late: the clock stops as "You are N min late" shows, for the banner's re-plan
+            if (leg && !s.fired && s.lateKind === "you" && next >= trouble(leg, "you") + s.lateBy) {
+                setSim({ ...s, minute: trouble(leg, "you") + s.lateBy, running: false, fired: true });
                 return;
             }
             setSim({ ...s, minute: next, running: next < end });
@@ -235,11 +260,13 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     // where they were (the plan alone would put them on the ride by now), so the day goes on from there
     async function runningLate(by = late, at = minute, why = `the rest of today delayed by ${by} minutes`) {
         if (!plan) return;
-        setBusy(`Delaying the rest of today by ${by} min: checking real transit, about a minute...`);
+        // Play the trip's late traveler: the re-plan was asked for when the day started playing
+        const ready = pending.current?.key === `${dayIndex}|${at}|${by}` ? pending.current.result : null;
+        setBusy(ready ? `Delaying the rest of today by ${by} min...` : `Delaying the rest of today by ${by} min: checking real transit, about a minute...`);
         setNote(null);
         if (sim) setSim({ ...sim, running: false });
         try {
-            setProposal(await rebuildRest(plan, dayIndex, at, by, why));
+            setProposal({ ...(await (ready ?? rebuildRest(plan, dayIndex, at, by, why))), why });
         } catch (e) {
             setNote(failureText(e));
         } finally {
@@ -250,42 +277,52 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     function startSim() {
         if (!day || !plan) return;
         const w = dayWindow(day);
-        const lateLeg = sim?.lateLeg ?? lateTrainLeg(day, w.from + 150);
-        const s: Sim = sim && sim.minute < w.to ? { ...sim, running: true } : { running: true, minute: w.from, speed: sim?.speed ?? 10, lateLeg, lateBy: sim?.lateBy ?? 30, fired: false };
+        const s: Sim = sim && sim.minute < w.to ? { ...sim, running: true } : newSim(day, { running: true, speed: sim?.speed ?? 10, ...(sim && { lateKind: sim.lateKind, lateLeg: sim.lateLeg, lateBy: sim.lateBy }) });
         setSim(s);
         prefetch(s);
     }
 
-    // the late train's re-plan starts as soon as the simulation does, in the background, so the audience does not
-    // wait for it, whether the day is played or stepped through
+    // the scenario's re-plan starts as soon as the simulation does, in the background, so the audience does not
+    // wait for it, whether the day is played or stepped through. the late traveler's is the one the banner's
+    // "Re-plan the rest of today" asks for (lib/leaveNow.ts lateBy, from just before leave-by)
     function prefetch(s: Sim) {
         if (!day || !plan) return;
         const leg = s.lateLeg >= 0 && !s.fired && !proposal ? day.legs[s.lateLeg] : undefined;
         if (!leg) return;
-        const at = leg.departMin - 1;
-        const key = `${dayIndex}|${at}|${s.lateBy}`;
+        const at = s.lateKind === "train" ? trouble(leg, "train") : trouble(leg, "you") - 1;
+        const by = s.lateKind === "train" ? s.lateBy : Math.max(5, Math.ceil(s.lateBy / 5) * 5);
+        const key = `${dayIndex}|${at}|${by}`;
         if (pending.current?.key === key) return;
-        const result = rebuildRest(plan, dayIndex, at, s.lateBy, `the ${leg.lines.join(", ") || "ride"} ran ${s.lateBy} minutes late`);
+        const ride = leg.lines.join(", ") || "ride";
+        const result = rebuildRest(plan, dayIndex, at, by, s.lateKind === "train" ? `the ${ride} ran ${by} minutes late` : `you left ${by} minutes late`);
         result.catch(() => {});
         pending.current = { key, result };
     }
 
     // one step back or on: to the previous or next departure or arrival. stepping past the late train's
     // departure sets it off, the same as playing through it
-    const moments = stepMoments(day).filter((m) => m >= w.from && m <= w.to);
-    const prevMoment = [...moments].reverse().find((m) => m < minute - 0.5);
-    const nextMoment = moments.find((m) => m > minute + 0.5);
+    // the late traveler's two moments: leave-by ("Leave now", and they stay) and as late as the scenario says
+    const youMoments = sim && sim.lateKind === "you" && sim.lateLeg >= 0 && !sim.fired && !proposal ? [trouble(day.legs[sim.lateLeg], "you"), trouble(day.legs[sim.lateLeg], "you") + sim.lateBy] : [];
+    const moments = [...new Set([...stepMoments(day), ...youMoments])].filter((m) => m >= w.from && m <= w.to).sort((a, b) => a - b);
+    const prevMoment = [...moments].reverse().find((m) => m < clock - 0.5);
+    const nextMoment = moments.find((m) => m > clock + 0.5);
     function stepTo(m: number | undefined) {
         if (m === undefined || !day) return;
         setLook(null);
         setOverview(false);
-        const base: Sim = sim ?? { running: false, minute: w.from, speed: 10, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false };
+        const base: Sim = sim ?? newSim(day);
         prefetch(base);
-        const leg = base.lateLeg >= 0 ? day.legs[base.lateLeg] : undefined;
-        if (leg && !base.fired && !proposal && m >= leg.departMin - 1 && minute < leg.departMin - 1) {
-            const at = leg.departMin - 1;
+        const leg = base.lateLeg >= 0 && !base.fired && !proposal ? day.legs[base.lateLeg] : undefined;
+        if (leg && base.lateKind === "train" && m >= trouble(leg, "train") && clock < trouble(leg, "train")) {
+            const at = trouble(leg, "train");
             setSim({ ...base, minute: at, running: false, fired: true });
             lateTrain.current(at, base.lateBy, leg.lines.join(", ") || "ride");
+            return;
+        }
+        // stepping past leave-by while the traveler is late stops where "You are N min late" shows
+        const late = leg && base.lateKind === "you" ? trouble(leg, "you") + base.lateBy : null;
+        if (late !== null && m >= late && clock < late) {
+            setSim({ ...base, minute: late, running: false, fired: true });
             return;
         }
         setSim({ ...base, running: false, minute: m });
@@ -355,14 +392,20 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                 <p className="live-date">{dayDate(day.date)}</p>
                 <h2>
                     Day {dayIndex + 1} of {days.length}
-                    {(!(sim || play) || toolsHidden) && <span className="live-clock"> {minToHhmm(minute)}</span>}
+                    {!(sim || play) && <span className="live-clock"> {minToHhmm(minute)}</span>}
                 </h2>
             </div>
 
-            {/* Play the trip, development only (turned on from the dev box, hidden with it): the player, in the dev yellow */}
-            {(sim || play) && !toolsHidden && (
+            {/* Play the trip, development and demo only (turned on from the dev box, which folds away so the map
+                stays clear; the player stays): the player, in the dev yellow, with its own way out */}
+            {(sim || play) && (
                 <section className="dev-panel" aria-label="Play the trip">
-                    <p className="dev-panel-title">Play the trip</p>
+                    <div className="dev-panel-head">
+                        <p className="dev-panel-title">Play the trip</p>
+                        <button type="button" className="dev-bar-hide" onClick={stopPlaying} aria-label="stop playing the trip" title="Stop playing">
+                            ×
+                        </button>
+                    </div>
                     <div
                         className="live-sim"
                         role="group"
@@ -398,11 +441,11 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                     <span aria-hidden>▶</span>
                                 </button>
                             </div>
-                            <span className="live-sim-clock">{minToHhmm(minute)}</span>
+                            <span className="live-sim-clock">{minToHhmm(clock)}</span>
                             <div className="live-sim-options">
                             <label>
                                 Speed{" "}
-                                <select value={sim?.speed ?? 10} onChange={(e) => setSim({ ...(sim ?? { running: false, minute: w.from, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false }), speed: Number(e.target.value) })}>
+                                <select value={sim?.speed ?? 10} onChange={(e) => setSim({ ...(sim ?? newSim(day)), speed: Number(e.target.value) })}>
                                     {SPEEDS.map((s) => (
                                         <option key={s} value={s}>
                                             {s} min a second
@@ -411,22 +454,38 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                 </select>
                             </label>
                             <label>
-                                Late ride{" "}
+                                What goes wrong{" "}
                                 <select
-                                    value={sim?.lateLeg === -1 ? 0 : (sim?.lateBy ?? 30)}
+                                    value={sim?.lateLeg === -1 ? "none" : `${sim?.lateKind ?? "train"}:${sim?.lateBy ?? 30}`}
                                     disabled={!!sim?.fired}
                                     onChange={(e) => {
-                                        const by = Number(e.target.value);
-                                        const base = sim ?? { running: false, minute: w.from, speed: 10, fired: false, lateLeg: -1, lateBy: 30 };
-                                        setSim({ ...base, lateBy: by || 30, lateLeg: by ? lateTrainLeg(day, w.from + 150) : -1 });
+                                        const [kind, by] = e.target.value.split(":");
+                                        const base = sim ?? newSim(day);
+                                        // a new scenario's re-plan is asked for again from the start
+                                        pending.current = null;
+                                        const next: Sim =
+                                            kind === "none"
+                                                ? { ...base, lateLeg: -1 }
+                                                : { ...base, lateKind: kind as LateKind, lateBy: Number(by), lateLeg: lateTrainLeg(day, w.from + 150) };
+                                        setSim(next);
+                                        if (next.running) prefetch(next);
                                     }}
                                 >
-                                    <option value={0}>none</option>
-                                    {LATE.map((m) => (
-                                        <option key={m} value={m}>
-                                            {m} min late
-                                        </option>
-                                    ))}
+                                    <option value="none">nothing</option>
+                                    <optgroup label="Your train is late">
+                                        {LATE.map((m) => (
+                                            <option key={m} value={`train:${m}`}>
+                                                train {m} min late
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                    <optgroup label="You leave late">
+                                        {YOU_LATE.map((m) => (
+                                            <option key={m} value={`you:${m}`}>
+                                                you leave {m} min late
+                                            </option>
+                                        ))}
+                                    </optgroup>
                                 </select>
                             </label>
                             {days.length > 1 && (
@@ -463,7 +522,8 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                         <>
                                             <span className={`live-scrub-tick is-late${sim?.fired ? " is-fired" : ""}`} style={{ left: `${pct(lateLeg.departMin)}%` }} />
                                             <span className={`live-scrub-label${sim?.fired ? " is-fired" : ""}`} style={at(lateLeg.departMin)}>
-                                                {minToHhmm(lateLeg.departMin)} {lateLeg.lines[0] ?? "ride"} {sim?.fired ? "ran" : "runs"} {lateBy} min late
+                                                {minToHhmm(lateLeg.departMin)}{" "}
+                                                {sim?.lateKind === "you" ? `you ${sim.fired ? "left" : "leave"} ${lateBy} min late` : `${lateLeg.lines[0] ?? "ride"} ${sim?.fired ? "ran" : "runs"} ${lateBy} min late`}
                                             </span>
                                         </>
                                     )}
@@ -475,8 +535,8 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                         min={w.from}
                                         max={w.to}
                                         step={1}
-                                        value={Math.round(Math.min(Math.max(minute, w.from), w.to))}
-                                        onChange={(e) => setSim({ ...(sim ?? { speed: 10, lateLeg: lateTrainLeg(day, w.from + 150), lateBy: 30, fired: false }), running: false, minute: Number(e.target.value) })}
+                                        value={Math.round(Math.min(Math.max(clock, w.from), w.to))}
+                                        onChange={(e) => setSim({ ...(sim ?? newSim(day)), running: false, minute: Number(e.target.value) })}
                                     />
                                 </label>
                             </div>
@@ -570,7 +630,8 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                             <p className="live-ride">
                                 {leaving !== null && nextStop.leg === view.next?.leg ? (
                                     <>
-                                        Leave by <b className="live-time">{minToHhmm(leaving)}</b> ({Math.max(0, Math.round(leaving - minute))} min){" · "}
+                                        {/* on the clock, not where the traveler is: a traveler leaving late is past it */}
+                                        Leave by <b className="live-time">{minToHhmm(leaving)}</b> ({leaving >= clock ? `${Math.round(leaving - clock)} min` : `${Math.round(clock - leaving)} min ago`}){" · "}
                                     </>
                                 ) : (
                                     <>
@@ -610,8 +671,12 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                             const stop = s.stop !== null ? day.stops[s.stop] : null;
                             const legState = minute >= leg.arriveMin ? "is-done" : view.status === "riding" && view.step === i ? "is-now" : "";
                             const stopState = stop ? (minute >= stop.endMin ? "is-done" : view.status === "visiting" && view.stop === s.stop ? "is-now" : "") : "";
+                            // paying happens on the spot: offered once the stop is under way or made, where there is
+                            // something to pay (a price, or a meal), or shown as paid
+                            const paid = stop && expenses ? paidAt(expenses, day.date, stop.placeId) : null;
+                            const pay = !!stop && !!expenses && (!!paid || (!!stopState && (stop.cost > 0 || !!stop.meal)));
                             return (
-                                <li key={i} className={stop && later.includes(s.stop!) ? "is-later" : undefined}>
+                                <li key={i} className={[stop && later.includes(s.stop!) ? "is-later" : "", pay ? "has-pay" : ""].filter(Boolean).join(" ") || undefined}>
                                     {/* a row shows its ride and stop on the map */}
                                     <button
                                         type="button"
@@ -641,10 +706,10 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
                                             </span>
                                         )}
                                     </button>
-                                    {/* paying happens on the spot: offered once the stop is under way or made, or shown as paid */}
-                                    {stop && expenses && (stopState || paidAt(expenses, day.date, stop.placeId)) && (
+                                    {/* on the stop's own line, at its right end (a link cannot sit inside the row's button) */}
+                                    {pay && stop && expenses && (
                                         <span className="live-pay">
-                                            <PayLink pay={{ tripId: id, expenses }} date={day.date} index={stop.index} placeId={stop.placeId} name={stop.name} cost={stop.cost} picked />
+                                            <PayLink pay={{ tripId: id, expenses }} date={day.date} index={stop.index} placeId={stop.placeId} name={stop.name} cost={stop.cost} picked={!!stop.meal} />
                                         </span>
                                     )}
                                 </li>
@@ -768,7 +833,8 @@ async function rebuildRest(base: Plan, dayIndex: number, at: number, lateBy: num
     const start = base.intake.startDate;
     const asked = Object.entries(choices).map(([id, d]) => `${p.registry[id]?.name ?? id} ${d ? `on day ${dayOf(start, d) + 1}` : "left out"}`);
     const lines = [
-        `the rest of the day starts from ${base.registry[next.from.from]?.name ?? "where you are"} at ${minToHhmm(next.from.start)}`,
+        // named as the timeline names it (the English name where the map has one), not the map's local name
+        `the rest of the day starts from ${before.stops.find((s) => s.placeId === next.from.from)?.name ?? base.registry[next.from.from]?.name ?? "where you are"} at ${minToHhmm(next.from.start)}`,
         ...(asked.length ? [`your changes: ${asked.join(", ")}`] : []),
         ...timeChanges(before, p.evaluation.days[dayIndex], at),
         ...changeText(planChanges(base.draft, p.draft, p.registry).filter((l) => !cutLine(l)), base.intake.startDate),

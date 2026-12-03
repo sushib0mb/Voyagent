@@ -9,7 +9,7 @@ import { addPerson, listPeople, tripHead } from "@/components/shareClient";
 import { sampleSpending } from "@/lib/demoSpending";
 import type { Trip } from "@/lib/store";
 import { authedFetch } from "@/lib/supabase/browser";
-import { devBuild, devToolsHidden, devToolsOn, onDemo, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, setDevToolsHidden, setPretendTime, setPretendToday } from "@/lib/devClock";
+import { devBuild, devToolsHidden, devToolsOn, onDemo, onDevTools, onPretendToday, PLAY_HASH, pretendTime, pretendToday, setDevToolsHidden, setPretendTime, setPretendToday, stopPlaying } from "@/lib/devClock";
 import { addDays } from "@/lib/time";
 
 // development only, for building and presenting: a small yellow pull tab on every page, fixed on the right edge of
@@ -18,8 +18,8 @@ import { addDays } from "@/lib/time";
 // pages a pick of the trip's days: a week before, each day, the day after, so the tab turns from Prepare to Today to
 // Wrap up; elsewhere any date) and the time of day, resets both to the real ones, links to /dev and, on the trip's
 // Prepare/Today page, turns "Play the trip" on and off.
-// the drawer starts folded; open or folded is remembered in this browser, and folding it hides the player too
-// (components/TodayLive.tsx; a day keeps playing). Escape or × folds it. on a trip's pages it also adds sample spending
+// the drawer starts folded; open or folded is remembered in this browser. Escape, ×, a click elsewhere on the page or
+// pressing Play the trip folds it, so it never stays over the map; the player (components/TodayLive.tsx) stays. on a trip's pages it also adds sample spending
 // (lib/demoSpending.ts) for Money and People. never shown in production, except in demo mode (/demo, lib/devClock.ts)
 
 const onHash = (f: () => void) => {
@@ -69,6 +69,8 @@ export default function DevBar() {
         else (panelRef.current?.querySelector<HTMLElement>("select, input") ?? panelRef.current)?.focus();
     }, [hidden]);
 
+    // Escape folds the drawer, and so does a click anywhere else on the page, so it never stays over the map
+    const dock = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (hidden) return;
         const onKey = (e: KeyboardEvent) => {
@@ -76,8 +78,15 @@ export default function DevBar() {
             moved.current = true;
             setDevToolsHidden(true);
         };
+        const onPoint = (e: PointerEvent) => {
+            if (e.target instanceof Node && !dock.current?.contains(e.target)) setDevToolsHidden(true);
+        };
         document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
+        document.addEventListener("pointerdown", onPoint);
+        return () => {
+            document.removeEventListener("keydown", onKey);
+            document.removeEventListener("pointerdown", onPoint);
+        };
     }, [hidden]);
 
     if (!tools) return null;
@@ -102,12 +111,12 @@ export default function DevBar() {
         : [];
     if (today && !choices.some((c) => c.date === today)) choices.unshift({ date: today, label: shortDate(today) });
 
+    // the player has its own controls on the page, so the drawer folds out of the way of the map
     const togglePlay = () => {
-        if (play) {
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
-            window.dispatchEvent(new HashChangeEvent("hashchange"));
-        } else {
+        if (play) stopPlaying();
+        else {
             window.location.hash = PLAY_HASH;
+            setDevToolsHidden(true);
         }
     };
 
@@ -137,7 +146,7 @@ export default function DevBar() {
     };
 
     return (
-        <div className="dev-bar-dock">
+        <div className="dev-bar-dock" ref={dock}>
             <section ref={panelRef} id={panelId} className="dev-bar" aria-label="developer tools" hidden={hidden}>
                 <div className="dev-bar-head">
                     <strong className="dev-bar-title">Developer tools</strong>

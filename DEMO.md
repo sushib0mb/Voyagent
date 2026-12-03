@@ -12,8 +12,9 @@ whole trip can be shown in a few minutes without waiting on Claude. It works the
    nothing is sent to them. To use the demo on the deployed site, add the same settings in Vercel.
 2. For the class, run the site with `npm run build`, then `npm start`. Pages open at once; `npm run dev` pauses on
    each page the first time.
-3. Rehearse once on the same machine, picking the same hotel you'll pick in class. The first time, picking a hotel
-   takes over a minute while every ride is looked up. The answers are cached on disk, so it's quicker after that.
+3. Rehearse once. The hotel search and the days rebuilt around each of its three hotels are recorded
+   (`lib/demoHotels.json`), so in demo mode the card fills at once and **Stay here** takes about a second, on any
+   machine, with nothing cached.
 
 ## The walk-through
 
@@ -26,12 +27,15 @@ whole trip can be shown in a few minutes without waiting on Claude. It works the
 2. **New trip.** Type Tokyo, **20 Jan 2027**, **3 nights**, and leave **staying near** empty (answer yes to help
    choosing). Leave the rest as it is. Press Plan trip: the planning log plays back in about 20 seconds, then the
    trip opens.
-3. **Plan tab.** "Choose your base" shows three hotels with their average ride to the sights. Pick one; the days are
-   rebuilt around it with real transit.
+3. **Plan tab.** "Choose your base" shows three hotels with their average ride to the sights, and under them the
+   planner's own pick, the **H** on the map, which can be kept too. Pick one; the days are rebuilt around it with real
+   transit (recorded, so it takes a second).
 4. **Prepare tab.** The checklist, book-ahead dates, entry rules and packing.
 5. **On the trip.** Open the yellow **Dev** tab on the right, pick **Day 2** as today and set a time such as 11:30.
-   The tab becomes **Today**. Press **Play the trip**, then Play the day, to run the day on a fast clock with the
-   late train and "Running late".
+   The tab becomes **Today**. Press **Play the trip** (the Dev drawer folds away, the player stays; its × ends it),
+   then Play the day, to run the day on a fast clock. **What goes wrong** picks the scenario: the train is late (the
+   day re-plans itself as it happens), or **you leave late** (the clock stops at "You are 20 min late"; press the
+   banner's Re-plan the rest of today). Both re-plans are worked out as the day starts, so they show at once.
 6. **Wrap up.** In the Dev tab, pick **The day after the trip**, then press **Add sample spending**: a stay, tickets,
    meals and rides paid by you and Sam. It opens Money.
 7. **Money** shows spending against the plan and who owes whom. **People** shows Sam, invite links and the history.
@@ -47,5 +51,7 @@ tools off. Typing a different trip than step 2's plans for real with Claude, and
   rows. `npm run demo:seed` runs the same reset from the command line.
 - `lib/demo.ts` and `lib/demoReplay.ts`: the Tokyo recording and its replay.
 - `npm run demo:record` plans the Tokyo trip once with Claude (about $0.25) and saves it to `lib/demoTokyo.json`. Do
-  this only if the trip or the planner changes. `npx tsx demo/paris.ts`, then `npx tsx demo/fixtures.ts`, rebuild the
+  this only if the trip or the planner changes, then run `npx tsx demo/hotels.ts` (free, a few minutes): it records
+  the hotel search and the rebuild for each hotel to `lib/demoHotels.json`, which `lib/demoHotels.ts` serves only for
+  the recorded trip (`demoKey` in `lib/demo.ts`); any other trip, or the demo trip after an edit, is done for real. `npx tsx demo/paris.ts`, then `npx tsx demo/fixtures.ts`, rebuild the
   saved trips (free).

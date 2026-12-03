@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_INTAKE, matchesDemo, replayTimes } from "@/lib/demo";
+import { DEMO_INTAKE, demoKey, matchesDemo, replayTimes } from "@/lib/demo";
 import { sampleSpending } from "@/lib/demoSpending";
-import type { Evaluation } from "@/lib/types";
+import type { Evaluation, TripState } from "@/lib/types";
 
 describe("the class demo", () => {
     it("plays back only the demo trip: Tokyo, its dates, no hotel", () => {
@@ -10,6 +10,24 @@ describe("the class demo", () => {
         expect(matchesDemo({ ...DEMO_INTAKE, hotel: "Shinjuku Station" })).toBe(false);
         expect(matchesDemo({ ...DEMO_INTAKE, startDate: "2027-01-21" })).toBe(false);
         expect(matchesDemo(undefined)).toBe(false);
+    });
+
+    it("knows the demo trip again after a save, by everything but its hotel", () => {
+        const state = {
+            list: { hotel_place_id: "H0", items: [{ place_id: "a", must: true }], summary: "s" },
+            meals: [],
+            times: { legs: [["H0>a", { walk: false, minutes: 7.2283333333333335 }]], transitFactor: 1.32 },
+        } as unknown as TripState;
+        const key = demoKey(DEMO_INTAKE, state);
+        // the database's copy: keys reordered, the last digit of a long fraction changed
+        const saved = JSON.parse(JSON.stringify({ times: { transitFactor: 1.32, legs: [["H0>a", { minutes: 7.228333333333333, walk: false }]] }, meals: [], list: { summary: "s", items: [{ must: true, place_id: "a" }], hotel_place_id: "H0" } }));
+        expect(demoKey({ ...DEMO_INTAKE, destination: " tokyo " }, saved)).toBe(key);
+        // a hotel picked: still the same trip
+        expect(demoKey({ ...DEMO_INTAKE, hotel: "Koko Hotel", hotelHelp: false }, { ...state, list: { ...state.list, hotel_place_id: "H1" } })).toBe(key);
+        // an edit, or another budget: not the recording's trip any more
+        expect(demoKey(DEMO_INTAKE, { ...state, list: { ...state.list, items: [] } })).not.toBe(key);
+        expect(demoKey({ ...DEMO_INTAKE, budget: 900 }, state)).not.toBe(key);
+        expect(demoKey(DEMO_INTAKE, undefined)).toBeNull();
     });
 
     it("spreads the recording over the replay in order, each line a little apart", () => {

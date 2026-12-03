@@ -10,6 +10,9 @@ import type { Place } from "@/lib/types";
 // the plan's sights, each with its average transit time to them, on the map too; picking one rebuilds the
 // days around it (real transit, no model). the map data has no prices, so each has a booking-site link instead
 
+// a place to stay, by its map tag, as lib/hotelSearch.ts finds them; the planner's base can be a station or a square
+const isLodging = (p: Place) => /^tourism=(hotel|hostel|guest_house|motel|apartment)$/.test(p.kind ?? "");
+
 interface Props {
     plan: Plan;
     busy: boolean;
@@ -87,10 +90,7 @@ export default function ChooseBase({ plan, busy, onOptions, onPick }: Props) {
         <section className="base-card" id={BASE_ANCHOR} ref={box} aria-labelledby="base-card-title">
             <div className="base-card-head">
                 <h3 id="base-card-title">Choose your base</h3>
-                <p className="muted">
-                    No hotel yet, so each day starts from a central spot the planner picked
-                    {found?.base ? ` (${found.base.place.name}, ${hotelMinutes(found.base)} on average to your sights)` : ""}.
-                </p>
+                <p className="muted">No hotel chosen yet, so each day starts from the planner&apos;s pick (H on the map).</p>
             </div>
             {!found && !loading && !error && (
                 <button type="button" className="btn-primary btn-small" onClick={look}>
@@ -134,6 +134,29 @@ export default function ChooseBase({ plan, busy, onOptions, onPick }: Props) {
                             </li>
                         ))}
                     </ol>
+                    {/* the H on the map: where the days start now. a hotel the planner picked can be kept as it is */}
+                    {found.base && (
+                        <div className="base-list base-list--current">
+                            <span className="trip-marker trip-marker--hotel trip-marker--badge" aria-hidden>
+                                H
+                            </span>
+                            <div className="base-body">
+                                <p className="base-name">
+                                    {found.base.place.name} <span className="muted">(the planner&apos;s pick, H on the map)</span>
+                                </p>
+                                <p className="base-detail">
+                                    <b>{hotelMinutes(found.base)}</b> on average {unit} to your {found.stops} sights
+                                    {found.base.place.area ? ` · ${found.base.place.area}` : ""}
+                                </p>
+                                {!isLodging(found.base.place) && <p className="base-detail muted">A central spot, not a hotel: pick one of the hotels above to stay at.</p>}
+                            </div>
+                            {isLodging(found.base.place) && (
+                                <button type="button" className="btn-secondary btn-small" disabled={busy} onClick={() => onPick(found.base!.place)}>
+                                    Stay here
+                                </button>
+                            )}
+                        </div>
+                    )}
                     {found.base && found.base.avgMin <= found.options[0].avgMin && (
                         <p className="base-detail">The planner&apos;s spot is already as quick to reach your sights as these, so any of them keeps the days about the same.</p>
                     )}

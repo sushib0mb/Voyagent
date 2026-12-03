@@ -50,8 +50,15 @@ export function demoRequest(req: Request): boolean {
 // "Play the trip" on the Today tab (components/TodayLive.tsx), turned on and off from the dev drawer (components/DevBar.tsx)
 export const PLAY_HASH = "#play";
 
-// the dev drawer (components/DevBar.tsx) folded to its pull tab, as it starts, or open, remembered in this browser;
-// while it is folded the Play the trip player is hidden too (a day keeps playing), so a presentation shows only the app
+// Play the trip turned off, from the dev drawer or the player's own ×: the hash goes without a new history entry
+export function stopPlaying() {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+// the dev drawer (components/DevBar.tsx) folded to its pull tab, as it starts, or open, remembered in this browser.
+// the Play the trip player does not fold with it: the drawer folds itself when Play the trip is pressed, so it never
+// covers the map while the day plays
 const TOOLS_OPEN = "voyagent.devToolsOpen";
 const TOOLS_EVENT = "voyagent-dev-bar";
 

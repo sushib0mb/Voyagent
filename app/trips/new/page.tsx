@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import PlanProgress from "@/components/PlanProgress";
 import TripForm from "@/components/TripForm";
 import TripHeader from "@/components/TripHeader";
@@ -22,6 +22,22 @@ export default function NewTripPage() {
     const [startedAt, setStartedAt] = useState<number | null>(null);
     const addLog = (line: string) => setLog((l) => [...l, line]);
 
+    // Next keeps a page left behind alive (cacheComponents, React's Activity), so after a trip is planned and saved
+    // the form would come back with the finished run's log under it. once the browser has moved to the new trip, the
+    // page starts over the next time it is shown; a run stopped or failed keeps its log and the form, to try again
+    const done = useRef(false);
+    useLayoutEffect(
+        () => () => {
+            if (!done.current) return;
+            done.current = false;
+            setIntake(DEFAULT_INTAKE);
+            setLog([]);
+            setStartedAt(null);
+            setUnsaved(null);
+        },
+        [],
+    );
+
     async function arrived(plan: Plan) {
         if (!saved.available) {
             setUnsaved(plan);
@@ -29,8 +45,10 @@ export default function NewTripPage() {
         }
         addLog("saving the trip...");
         const result = await saved.save(plan);
-        if (result) router.push(`/trips/${result.id}`);
-        else addLog("the trip could not be saved; see the status above");
+        if (result) {
+            done.current = true;
+            router.push(`/trips/${result.id}`);
+        } else addLog("the trip could not be saved; see the status above");
     }
 
     function plan() {

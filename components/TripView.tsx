@@ -218,6 +218,12 @@ export default function TripView({ id, initial }: Props) {
     function chooseHotel(place: Place) {
         if (!plan) return;
         const next = withHotel(plan, place);
+        // the planner's own base kept as the hotel: the days already start there, so only the request changes
+        if (place.id === plan.draft.hotel_place_id) {
+            setPlan({ ...plan, intake: next.intake, registry: next.registry, draft: next.draft });
+            setHotels(null);
+            return;
+        }
         setBusy(true);
         setLog([]);
         addLog(`moving your base to ${place.name} and arranging the days around it`);

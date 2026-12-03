@@ -4765,8 +4765,28 @@ button.link:not(:disabled):active,
     font-size: 14px;
 }
 
-.base-list .btn-primary {
+.base-list .btn-primary,
+.base-list .btn-secondary {
     flex: none;
+}
+
+/* the planner's own base, under the three offered: the map's H, set off by a rule above it */
+.base-list--current {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: -10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+}
+
+.base-list--current .trip-marker--badge {
+    flex: none;
+    margin-top: 1px;
+}
+
+.base-name .muted {
+    font-weight: 400;
 }
 
 .trip-marker--candidate {
@@ -5091,6 +5111,13 @@ button.link:not(:disabled):active,
 }
 
 .dev-panel-title {
+    margin: 0;
+}
+
+.dev-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin: 0 0 8px;
 }
 
@@ -5735,10 +5762,55 @@ button.link:not(:disabled):active,
     color: var(--paper);
 }
 
-/* on Today the link sits under the stop row, lined up with the stop's name past the time column */
+/* on Today the link sits at the right end of the stop's own line, as quiet text in the timeline's ink rather than a
+   pill on a line of its own; the stop's name keeps clear of it, and it stands in for the row's ✓ */
+.live-timeline li {
+    position: relative;
+}
+
+.live-timeline li.has-pay .live-stop {
+    padding-right: 128px;
+}
+
+.live-timeline li.has-pay .live-mark {
+    display: none;
+}
+
 .live-pay {
-    display: block;
-    padding: 0 6px 5px calc(56px + 16px);
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    max-width: 120px;
+    line-height: 1.4;
+}
+
+.live-pay .pay-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.live-pay .pay-link:hover,
+.live-pay .pay-link:focus-visible {
+    background: none;
+    color: var(--blue);
+}
+
+.live-pay .pay-link.is-paid {
+    color: var(--cat-3);
+    text-decoration: none;
+}
+
+.live-pay .pay-link.is-paid:hover,
+.live-pay .pay-link.is-paid:focus-visible {
+    background: none;
+    text-decoration: underline;
 }
 
 
