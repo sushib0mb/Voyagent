@@ -5948,6 +5948,8 @@ button.link:not(:disabled):active,
     .leave-now.is-now .leave-now-head {
         font-size: 28px;
     }
+}
+
 /* ---- closing the trip: settled, waiting for confirmations, and the split's download (components/Expenses.tsx,
    lib/closeTrip.ts) ---- */
 .settle-closed {
