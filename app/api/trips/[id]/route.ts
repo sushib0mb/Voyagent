@@ -1,5 +1,5 @@
 import { errorResponse, readJson, withUser } from "@/lib/auth";
-import { requestToday } from "@/lib/devClock";
+import { requestToday } from "@/lib/clock";
 import { tripLimiter } from "@/lib/limits";
 import { MAX_TRIP_BYTES, TripRenameSchema, TripUpdateSchema, tripStore } from "@/lib/store";
 

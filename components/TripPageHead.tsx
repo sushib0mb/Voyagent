@@ -9,7 +9,7 @@ import { remember, remembered } from "@/components/tabCache";
 import { isMissing } from "@/components/TripMissing";
 import { nextStep, PHASE_TABS, phaseView, type NextStep, type TripTab } from "@/lib/prepare";
 import type { TripHead } from "@/lib/store";
-import { onPretendToday, pretendToday } from "@/lib/devClock";
+import { onPretendToday, pretendToday } from "@/lib/clock";
 import { savingAvailable } from "@/lib/supabase/browser";
 import { tripDates, tripName } from "@/lib/tripName";
 

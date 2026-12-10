@@ -1,5 +1,5 @@
 import { errorResponse, withUser } from "@/lib/auth";
-import { requestToday } from "@/lib/devClock";
+import { requestToday } from "@/lib/clock";
 import { tripLimiter } from "@/lib/limits";
 import { loadProfile } from "@/lib/travelerProfile";
 

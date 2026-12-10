@@ -6,7 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { photoFor, unsplash } from "@/components/cityPhotos";
 import { statusText } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
-import { clockNow } from "@/lib/devClock";
+import { clockNow } from "@/lib/clock";
 import { addDays, daysBetween } from "@/lib/time";
 import { tripDates, tripName } from "@/lib/tripName";
 import type { TripSummary } from "@/lib/store";

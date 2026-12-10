@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { failureText } from "@/components/planClient";
 import { tripFacts } from "@/components/shareClient";
 import { isOpen, phaseView, withTicks, type CheckItem, type TripFacts, type TripTab } from "@/lib/prepare";
-import { onPretendToday, pretendToday } from "@/lib/devClock";
+import { onPretendToday, pretendToday } from "@/lib/clock";
 import { savingAvailable } from "@/lib/supabase/browser";
 import TodayLive from "./TodayLive";
 import { remember, remembered } from "./tabCache";

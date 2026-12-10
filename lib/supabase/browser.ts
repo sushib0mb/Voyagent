@@ -2,7 +2,7 @@ import { createClient, type AuthError, type SupabaseClient } from "@supabase/sup
 import { accountOf, authMessage, type Account } from "../account";
 import { forgetKey } from "../browserKey";
 import { followVersion } from "../liveTrip";
-import { DEV_TODAY_HEADER, pretendToday } from "@/lib/devClock";
+import { DEV_TODAY_HEADER, pretendToday } from "@/lib/clock";
 
 // the browser's supabase client, with the public (anon / publishable) key only. it is used for two things:
 // signing the visitor in, so the server can tell whose trips are whose, and hearing when one of their trips

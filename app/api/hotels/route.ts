@@ -1,5 +1,5 @@
 import { admit, errorResponse } from "@/lib/auth";
-import { demoRequest } from "@/lib/devClock";
+import { demoRequest } from "@/lib/clock";
 import { hotelOptions } from "@/lib/hotelSearch";
 import { checkLimiter } from "@/lib/limits";
 import type { Draft, Intake, Registry } from "@/lib/types";

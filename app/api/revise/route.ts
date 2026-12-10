@@ -1,7 +1,7 @@
 import { admit, errorResponse } from "@/lib/auth";
 import { checkLimiter } from "@/lib/limits";
 import { refreshAirports } from "@/lib/agent";
-import { demoRequest } from "@/lib/devClock";
+import { demoRequest } from "@/lib/clock";
 import { buildTrip } from "@/lib/trip";
 import type { Draft, Intake, Registry, TripState } from "@/lib/types";
 

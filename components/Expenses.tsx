@@ -16,7 +16,7 @@ import { CATEGORIES, fitBudget, leaveOut, recap, spending, withBudget, type Cate
 import { closing, closingText, SETTLE_ANCHOR, splitCsv, splitFileName } from "@/lib/closeTrip";
 import { settle, type Person } from "@/lib/settle";
 import type { Payment, Role } from "@/lib/store";
-import { clockNow } from "@/lib/devClock";
+import { clockNow } from "@/lib/clock";
 import { paidPrefill, payerFor, readMoneyHash } from "@/lib/paid";
 
 // a trip's money. from the top: what was spent against the budget (the budget can be changed here), an add button

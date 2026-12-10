@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import AccountNav from "@/components/AccountNav";
 import Logo from "@/components/Logo";
-import { devBuild, devToolsOn, onDemo } from "@/lib/devClock";
+import { devBuild, devToolsOn, onDemo } from "@/lib/clock";
 
 // the masthead: a solid ink bar with the wordmark and the main pages, the open one underlined. it is the one dark
 // band in the app, so it never reads as the ruled heads of the pages below it

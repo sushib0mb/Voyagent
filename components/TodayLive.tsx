@@ -10,7 +10,7 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { PayLink } from "@/components/Itinerary";
 import { listExpenses } from "@/components/moneyClient";
 import { planChanges } from "@/lib/changes";
-import { devToolsOn, onPretendToday, PLAY_HASH, pretendTime, pretendToday, stopPlaying, tripNow } from "@/lib/devClock";
+import { devToolsOn, onPretendToday, PLAY_HASH, pretendTime, pretendToday, stopPlaying, tripNow } from "@/lib/clock";
 import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
 import { lateBy as lateFor, leaveAlert, leaveText, legKey, takenBy } from "@/lib/leaveNow";
 import { daySteps } from "@/lib/mapData";

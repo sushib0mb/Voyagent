@@ -1,7 +1,7 @@
 import { chooseKey, readUserKey, redact, serverKeys } from "@/lib/apiKey";
 import { admit, errorResponse } from "@/lib/auth";
 import { planLimiter } from "@/lib/limits";
-import { demoRequest, requestToday } from "@/lib/devClock";
+import { demoRequest, requestToday } from "@/lib/clock";
 import { matchesDemo, REPLAY_MS } from "@/lib/demo";
 import { runPlanner } from "@/lib/planner";
 import { plannerProfile } from "@/lib/travelerProfile";
