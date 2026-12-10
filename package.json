@@ -7,17 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', 'public/maplibre-gl-worker.mjs')\"",
-    "eval": "vite-node eval/run.ts --",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "bench": "tsx bench/score.ts",
-    "bench:revisions": "tsx bench/revisions.ts",
-        "bench:tokens": "tsx bench/tokens.ts",
-    "samples": "tsx bench/samples.ts",
-        "demo:record": "tsx demo/record.ts",
-        "demo:seed": "tsx --conditions=react-server demo/seed.ts",
-    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
+    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', 'public/maplibre-gl-worker.mjs')\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

@@ -139,9 +139,6 @@ flowchart LR
 `lib/trip.ts` builds each plan the same way (`buildTrip`). The trip's inputs are saved with it, so edits, the budget
 re-plan, the hotel choice and "Running late" all rebuild from them without Claude.
 
-**Does the check matter?** `eval/` runs 20 trip requests two ways. One way asks Claude for an itinerary with no tools,
-like a chatbot. The other uses Voyagent's planner. The same checker scores both. See [eval/README.md](eval/README.md).
-
 ## Use it from your own AI assistant
 
 Voyagent runs an MCP server, so Claude Desktop, Claude Code or another MCP client can plan and edit trips and track
@@ -215,30 +212,6 @@ You need Node.js 20 or newer and a Supabase project.
    npm run dev
    ```
 
-Open `http://localhost:3000/dev` to load a sample trip (Tokyo, Bangkok or Boston) without calling Claude. The
-screenshots above came from the Tokyo sample. A real plan run costs Anthropic tokens.
-
-In development a yellow Developer tools box on the Prepare tab sets a pretend date and time, so you can see a trip
-before, during and after it. "Play the trip" runs a day on a fast clock with a late train, for demos.
-
-[DEPLOY.md](DEPLOY.md) covers deploying to Vercel.
-
-## Tests and benchmarks
-
-```bash
-npm test                   # vitest, 237 tests, no network
-npx next typegen           # route types, run before tsc
-npx tsc --noEmit
-npx eslint .
-npx next build
-npm run bench              # 9 trips through the scheduler and real transit, compared with bench/baseline.json
-npm run bench:revisions    # 15 scripted edits
-npm run eval -- --dry-run  # the chatbot comparison with a mocked model, free
-```
-
-The tests run in a time zone with daylight saving on purpose, so date bugs show up. `bench` and `bench:revisions` call
-the public transit service but not Claude.
-
 ## Project layout
 
 | Path | What is in it |
@@ -248,11 +221,9 @@ the public transit service but not Claude.
 | `lib/` | Planning, scheduling, checking, money, sharing and the database layer. Only `lib/store.ts` talks to the database |
 | `lib/mcp/` | MCP tools and their instructions |
 | `supabase/migrations/` | Database tables and row-level security |
-| `tests/` | vitest tests |
-| `bench/`, `eval/` | Benchmarks and the chatbot comparison |
 | `docs/screenshots/` | The images in this README |
 
-`CLAUDE.md` has a longer map of the code. `HANDOFF.md` lists what was never tested end to end and what to build next.
+`CLAUDE.md` has a longer map of the code.
 
 ## Known limits
 

@@ -1,7 +1,6 @@
 import { admit, errorResponse } from "@/lib/auth";
 import { checkLimiter } from "@/lib/limits";
 import { refreshAirports } from "@/lib/agent";
-import { demoRequest } from "@/lib/clock";
 import { buildTrip } from "@/lib/trip";
 import type { Draft, Intake, Registry, TripState } from "@/lib/types";
 
@@ -23,12 +22,6 @@ export async function POST(req: Request) {
         // fillSights: a sight was removed, so free time it leaves may take nearby sights (lib/sightFill.ts)
         const body = (await req.json()) as { intake: Intake; state: TripState; registry: Registry; previous?: Draft; airports?: boolean; fillSights?: boolean };
         const { intake, state, previous } = body;
-        // the class demo's trip with one of its offered hotels picked: the rebuild recorded ahead (lib/demoHotels.ts)
-        if (demoRequest(req) && !body.airports && !body.fillSights) {
-            const { demoHotelPick } = await import("@/lib/demoHotels");
-            const recorded = await demoHotelPick(intake, state);
-            if (recorded) return Response.json(recorded);
-        }
         let registry = body.registry;
         let notes: string[] = [];
         // the flights changed: find the airports again, near the trip's base

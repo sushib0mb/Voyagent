@@ -19,14 +19,3 @@ export function supabaseAdmin(): SupabaseClient {
     return admin;
 }
 
-// a session for an account whose password this server holds: the class demo's account (lib/demoSeed.ts), signed in
-// from /demo. it uses the public key, like a browser would, so the session is an ordinary one
-export async function passwordSession(email: string, password: string): Promise<{ access_token: string; refresh_token: string }> {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key) throw new Error("accounts are not set up on this server (Supabase is not configured)");
-    const anon = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-    const { data, error } = await anon.auth.signInWithPassword({ email, password });
-    if (error || !data.session) throw new Error(error?.message ?? "the demo account could not sign in");
-    return { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
-}

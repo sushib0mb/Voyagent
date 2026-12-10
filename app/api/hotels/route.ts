@@ -1,5 +1,4 @@
 import { admit, errorResponse } from "@/lib/auth";
-import { demoRequest } from "@/lib/clock";
 import { hotelOptions } from "@/lib/hotelSearch";
 import { checkLimiter } from "@/lib/limits";
 import type { Draft, Intake, Registry } from "@/lib/types";
@@ -18,12 +17,6 @@ export async function POST(req: Request) {
     }
     try {
         const { intake, draft, registry } = (await req.json()) as { intake: Intake; draft: Draft; registry: Registry };
-        // the class demo's trip: its search recorded ahead (lib/demoHotels.ts), so the card fills at once
-        if (demoRequest(req)) {
-            const { demoHotelOptions } = await import("@/lib/demoHotels");
-            const recorded = await demoHotelOptions(intake, draft);
-            if (recorded) return Response.json(recorded);
-        }
         return Response.json(await hotelOptions(intake, draft, registry, { signal: req.signal }));
     } catch (e) {
         if (req.signal.aborted) return new Response(null, { status: 499 });

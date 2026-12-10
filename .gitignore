@@ -47,9 +47,4 @@ next-env.d.ts
 # copied from node_modules on install
 /public/maplibre-gl-worker.mjs
 
-# bench output of the latest run, the baseline is kept
-/bench/last.json
 
-# impeccable design skill: per-developer settings and the hook cache
-/.impeccable/config.local.json
-/.impeccable/hook.cache.json
