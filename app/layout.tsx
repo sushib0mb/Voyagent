@@ -5,6 +5,7 @@ import SiteNav, { NavBar } from "@/components/SiteNav";
 import GuestTripsOffer from "@/components/GuestTripsOffer";
 import PendingInvite from "@/components/PendingInvite";
 import SessionSwitch from "@/components/SessionSwitch";
+import DevBar from "@/components/DevBar";
 import SiteFooter from "@/components/SiteFooter";
 import "./globals.css";
 
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <SessionSwitch />
                 {/* reads the address (which trip is open), only known at request time */}
                 <Suspense fallback={null}>
+                    <DevBar />
                 </Suspense>
                 <main className="page">
                     {/* both read the address (they stay off the invite page), which is only known at request time */}

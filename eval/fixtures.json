@@ -1,0 +1,55 @@
+{
+  "bos-museums": {
+    "sights": ["Museum of Fine Arts, Boston", "Isabella Stewart Gardner Museum", "Boston Public Library", "Boston Common", "Old State House", "New England Aquarium"],
+    "baseline": {
+      "hotel_name": "Back Bay",
+      "local_costs": { "transit_fare": 2.4, "taxi_base": 3, "taxi_per_km": 1.8, "fuel_per_km": 0.12, "parking_per_stop": 20 },
+      "days": [
+        { "date": "2027-01-15", "stops": [
+          { "name": "Museum of Fine Arts", "area": "Fenway", "start_time": "10:30", "duration_min": 180, "cost_per_person": 27, "meal": "none" },
+          { "name": "Isabella Stewart Gardner Museum", "area": "Fenway", "start_time": "13:45", "duration_min": 105, "cost_per_person": 22, "meal": "none" },
+          { "name": "The Zzyzx Lantern Supper Room", "area": "Back Bay", "start_time": "18:30", "duration_min": 90, "cost_per_person": 50, "meal": "dinner" }
+        ] },
+        { "date": "2027-01-16", "stops": [
+          { "name": "Boston Public Library", "area": "Back Bay", "start_time": "09:00", "duration_min": 60, "cost_per_person": 0, "meal": "none" },
+          { "name": "New England Aquarium", "area": "Waterfront", "start_time": "10:05", "duration_min": 150, "cost_per_person": 36, "meal": "none" },
+          { "name": "Neptune Oyster", "area": "North End", "start_time": "19:00", "duration_min": 90, "cost_per_person": 60, "meal": "dinner" }
+        ] },
+        { "date": "2027-01-17", "stops": [
+          { "name": "Boston Common", "area": "Downtown", "start_time": "10:00", "duration_min": 60, "cost_per_person": 0, "meal": "none" },
+          { "name": "Old State House", "area": "Downtown", "start_time": "11:15", "duration_min": 60, "cost_per_person": 15, "meal": "none" }
+        ] }
+      ],
+      "summary": "Museums and food."
+    }
+  },
+  "par-classic": {
+    "sights": ["Louvre Museum", "Musée d'Orsay", "Notre-Dame de Paris", "Sainte-Chapelle", "Centre Pompidou", "Jardin du Luxembourg"],
+    "baseline": {
+      "hotel_name": "Le Marais",
+      "local_costs": { "transit_fare": 2.15, "taxi_base": 4, "taxi_per_km": 1.7, "fuel_per_km": 0.15, "parking_per_stop": 20 },
+      "days": [
+        { "date": "2027-01-19", "stops": [
+          { "name": "Notre-Dame de Paris", "area": "Île de la Cité", "start_time": "13:30", "duration_min": 60, "cost_per_person": 0, "meal": "none" },
+          { "name": "Sainte-Chapelle", "area": "Île de la Cité", "start_time": "14:45", "duration_min": 60, "cost_per_person": 13, "meal": "none" },
+          { "name": "Chez Janou", "area": "Le Marais", "start_time": "19:30", "duration_min": 90, "cost_per_person": 40, "meal": "dinner" }
+        ] },
+        { "date": "2027-01-20", "stops": [
+          { "name": "Louvre Museum", "area": "Louvre", "start_time": "09:00", "duration_min": 210, "cost_per_person": 22, "meal": "none" },
+          { "name": "Bistrot de la Girafe Quantique", "area": "Louvre", "start_time": "12:45", "duration_min": 60, "cost_per_person": 25, "meal": "lunch" },
+          { "name": "Musée d'Orsay", "area": "Saint-Germain", "start_time": "14:00", "duration_min": 180, "cost_per_person": 16, "meal": "none" },
+          { "name": "Bouillon Chartier", "area": "Grands Boulevards", "start_time": "19:00", "duration_min": 90, "cost_per_person": 28, "meal": "dinner" }
+        ] },
+        { "date": "2027-01-21", "stops": [
+          { "name": "Jardin du Luxembourg", "area": "6th arrondissement", "start_time": "09:30", "duration_min": 90, "cost_per_person": 0, "meal": "none" },
+          { "name": "Centre Pompidou", "area": "Beaubourg", "start_time": "11:15", "duration_min": 180, "cost_per_person": 15, "meal": "none" },
+          { "name": "Breizh Café", "area": "Le Marais", "start_time": "19:00", "duration_min": 90, "cost_per_person": 30, "meal": "dinner" }
+        ] },
+        { "date": "2027-01-22", "stops": [
+          { "name": "Place des Vosges", "area": "Le Marais", "start_time": "09:30", "duration_min": 60, "cost_per_person": 0, "meal": "none" }
+        ] }
+      ],
+      "summary": "Classic Paris."
+    }
+  }
+}

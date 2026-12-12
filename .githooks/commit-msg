@@ -1,0 +1,7 @@
+#!/bin/sh
+# Voyagent rule: Claude (or Anthropic) is never listed as a co-author. Removes any such line from the commit
+# message before the commit is saved; a person's Co-authored-by line is kept. Turned on for everyone by
+# `npm install` (the "prepare" script sets core.hooksPath to .githooks). Portable: no sed -i (differs on macOS).
+msg="$1"
+grep -viE '^co-authored-by:.*(claude|anthropic)' "$msg" > "$msg.tmp" || true
+mv "$msg.tmp" "$msg"

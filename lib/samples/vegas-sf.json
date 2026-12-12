@@ -1,0 +1,1161 @@
+{
+    "name": "vegas-sf",
+    "intake": {
+        "destination": "Las Vegas",
+        "startDate": "2027-03-07",
+        "nights": 4,
+        "arrivalAirport": "LAS",
+        "arrivalTime": "12:00",
+        "departureAirport": "SFO",
+        "departureTime": "17:00",
+        "hotel": "Flamingo Las Vegas",
+        "hotelHelp": false,
+        "adults": 2,
+        "kids": 0,
+        "budget": 3000,
+        "currency": "USD",
+        "lodgingNight": 180,
+        "flightsCost": 600,
+        "getAround": "mix",
+        "maxWalkMin": 20,
+        "carDailyRate": 60,
+        "pace": "normal",
+        "interests": "casinos, the Strip at night, and the city's classic sights",
+        "moreCities": [
+            {
+                "destination": "San Francisco",
+                "nights": 2,
+                "hotel": "Union Square, San Francisco",
+                "lodgingNight": 260,
+                "travel": "flight",
+                "leaveFrom": "LAS",
+                "leaveTime": "13:00",
+                "arriveAt": "SFO",
+                "arriveTime": "14:35",
+                "travelCost": 180
+            }
+        ]
+    },
+    "draft": {
+        "hotel_place_id": "w116761428",
+        "local_costs": {
+            "transit_fare": 2.5,
+            "taxi_base": 4,
+            "taxi_per_km": 2,
+            "fuel_per_km": 0.12,
+            "parking_per_stop": 15,
+            "lodging_night": 220
+        },
+        "days": [
+            {
+                "date": "2027-03-07",
+                "stops": [
+                    {
+                        "place_id": "w1426918441",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w206147646",
+                        "duration_min": 120,
+                        "cost_per_person": 0,
+                        "name_en": "Fremont Street Experience"
+                    },
+                    {
+                        "place_id": "w1380168245",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "american food"
+                    }
+                ],
+                "reason": "Downtown Las Vegas"
+            },
+            {
+                "date": "2027-03-08",
+                "stops": [
+                    {
+                        "place_id": "w25723909",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Bellagio"
+                    },
+                    {
+                        "place_id": "r6036584",
+                        "duration_min": 60,
+                        "cost_per_person": 0,
+                        "name_en": "The LINQ Promenade"
+                    },
+                    {
+                        "place_id": "n4668742179",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "italian pizza, mediterranean, american, italian food"
+                    },
+                    {
+                        "place_id": "r7770314",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "The Venetian"
+                    },
+                    {
+                        "place_id": "w115672893",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Caesars Palace"
+                    },
+                    {
+                        "place_id": "w1038023891",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n1485974042",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Welcome to Fabulous Las Vegas sign"
+                    },
+                    {
+                        "place_id": "n1485974042",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "name_en": "Dinner near Welcome to Fabulous Las Vegas Sign",
+                        "note": "no listed restaurant close by, eat at or around here"
+                    }
+                ],
+                "reason": "Las Vegas + Paradise"
+            },
+            {
+                "date": "2027-03-09",
+                "stops": [
+                    {
+                        "place_id": "r21407754",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Golden Gate Bridge"
+                    },
+                    {
+                        "place_id": "r21407754",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 20,
+                        "meal": "dinner",
+                        "name_en": "Dinner near Golden Gate Bridge",
+                        "note": "no listed restaurant close by, eat at or around here"
+                    }
+                ],
+                "moveAt": 0,
+                "reason": "Then flight to San Francisco at 13:00: Golden Gate Bridge."
+            },
+            {
+                "date": "2027-03-10",
+                "stops": [
+                    {
+                        "place_id": "w558731934",
+                        "duration_min": 60,
+                        "cost_per_person": 0,
+                        "name_en": "Ferry Building"
+                    },
+                    {
+                        "place_id": "r10967083",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Chinatown"
+                    },
+                    {
+                        "place_id": "n371251268",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "new american food"
+                    },
+                    {
+                        "place_id": "w28824850",
+                        "duration_min": 45,
+                        "cost_per_person": 10,
+                        "name_en": "Coit Tower"
+                    },
+                    {
+                        "place_id": "w402111597",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Lombard Street"
+                    },
+                    {
+                        "place_id": "n11283438662",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Fisherman's Wharf"
+                    },
+                    {
+                        "place_id": "w288371295",
+                        "duration_min": 45,
+                        "cost_per_person": 0,
+                        "name_en": "Palace of Fine Arts"
+                    },
+                    {
+                        "place_id": "n3380825006",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "italian food"
+                    }
+                ],
+                "reason": "Financial District + Chinatown + North Beach"
+            },
+            {
+                "date": "2027-03-11",
+                "stops": [
+                    {
+                        "place_id": "w158602261",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Golden Gate Park"
+                    },
+                    {
+                        "place_id": "n4018792713",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "sushi food"
+                    }
+                ],
+                "reason": "San Francisco"
+            }
+        ],
+        "summary": "Two days on the Strip and downtown Las Vegas, then a short flight to San Francisco for the bay and its classic sights.",
+        "hotels": [
+            "HOTEL1"
+        ],
+        "state": {
+            "list": {
+                "hotel_place_id": "w116761428",
+                "local_costs": {
+                    "transit_fare": 2.5,
+                    "taxi_base": 4,
+                    "taxi_per_km": 2,
+                    "fuel_per_km": 0.12,
+                    "parking_per_stop": 15,
+                    "lodging_night": 220
+                },
+                "items": [
+                    {
+                        "place_id": "w25723909",
+                        "priority": "must",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Bellagio"
+                    },
+                    {
+                        "place_id": "w206147646",
+                        "priority": "must",
+                        "duration_min": 120,
+                        "cost_per_person": 0,
+                        "name_en": "Fremont Street Experience"
+                    },
+                    {
+                        "place_id": "r7770314",
+                        "priority": "must",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "The Venetian"
+                    },
+                    {
+                        "place_id": "w115672893",
+                        "priority": "must",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Caesars Palace"
+                    },
+                    {
+                        "place_id": "n13442905108",
+                        "priority": "nice",
+                        "duration_min": 45,
+                        "cost_per_person": 35,
+                        "name_en": "High Roller"
+                    },
+                    {
+                        "place_id": "n1485974042",
+                        "priority": "nice",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Welcome to Fabulous Las Vegas sign"
+                    },
+                    {
+                        "place_id": "n10815183806",
+                        "priority": "nice",
+                        "duration_min": 60,
+                        "cost_per_person": 25,
+                        "name_en": "The Neon Museum"
+                    },
+                    {
+                        "place_id": "r6036584",
+                        "priority": "nice",
+                        "duration_min": 60,
+                        "cost_per_person": 0,
+                        "name_en": "The LINQ Promenade"
+                    },
+                    {
+                        "place_id": "r21407754",
+                        "priority": "must",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Golden Gate Bridge"
+                    },
+                    {
+                        "place_id": "n11283438662",
+                        "priority": "must",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Fisherman's Wharf"
+                    },
+                    {
+                        "place_id": "r10967083",
+                        "priority": "must",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "Chinatown"
+                    },
+                    {
+                        "place_id": "w402111597",
+                        "priority": "nice",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Lombard Street"
+                    },
+                    {
+                        "place_id": "w288371295",
+                        "priority": "nice",
+                        "duration_min": 45,
+                        "cost_per_person": 0,
+                        "name_en": "Palace of Fine Arts"
+                    },
+                    {
+                        "place_id": "w558731934",
+                        "priority": "nice",
+                        "duration_min": 60,
+                        "cost_per_person": 0,
+                        "name_en": "Ferry Building"
+                    },
+                    {
+                        "place_id": "w158602261",
+                        "priority": "nice",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Golden Gate Park"
+                    },
+                    {
+                        "place_id": "w28824850",
+                        "priority": "nice",
+                        "duration_min": 45,
+                        "cost_per_person": 10,
+                        "name_en": "Coit Tower"
+                    },
+                    {
+                        "place_id": "w1426918441",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w1038023891",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    }
+                ],
+                "summary": "Two days on the Strip and downtown Las Vegas, then a short flight to San Francisco for the bay and its classic sights."
+            },
+            "meals": [
+                {
+                    "kind": "dinner",
+                    "place_id": "w1380168245",
+                    "cost_per_person": 40,
+                    "note": "american food",
+                    "date": "2027-03-07",
+                    "after": "w206147646",
+                    "before": "w116761428"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n4668742179",
+                    "cost_per_person": 20,
+                    "note": "italian pizza, mediterranean, american, italian food",
+                    "date": "2027-03-08",
+                    "after": "r6036584",
+                    "before": "r7770314"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n371251268",
+                    "cost_per_person": 20,
+                    "note": "new american food",
+                    "date": "2027-03-10",
+                    "after": "r10967083",
+                    "before": "w28824850"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n3380825006",
+                    "cost_per_person": 40,
+                    "note": "italian food",
+                    "date": "2027-03-10",
+                    "after": "w288371295",
+                    "before": "HOTEL1"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n4018792713",
+                    "cost_per_person": 20,
+                    "note": "sushi food",
+                    "date": "2027-03-11",
+                    "after": "w158602261",
+                    "before": "DEP"
+                }
+            ]
+        }
+    },
+    "registry": {
+        "ARR": {
+            "id": "ARR",
+            "name": "Harry Reid International Airport (Las Vegas (Airport))",
+            "lat": 36.08599,
+            "lon": -115.14846,
+            "kind": "aeroway=aerodrome",
+            "area": "Las Vegas",
+            "bbox": [
+                36.0714556,
+                36.1008109,
+                -115.1729314,
+                -115.1188888
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "DEP": {
+            "id": "DEP",
+            "name": "San Francisco International Airport (South San Francisco Caltrain Station)",
+            "lat": 37.65594,
+            "lon": -122.40498000000001,
+            "kind": "aeroway=aerodrome",
+            "area": "San Francisco",
+            "bbox": [
+                37.6043598,
+                37.6391914,
+                -122.4027829,
+                -122.3551352
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w116761428": {
+            "id": "w116761428",
+            "name": "Flamingo Las Vegas",
+            "lat": 36.1164253,
+            "lon": -115.1723637,
+            "kind": "tourism=hotel",
+            "openingHours": "24/7",
+            "area": "Las Vegas",
+            "bbox": [
+                36.1154373,
+                36.1174068,
+                -115.1726778,
+                -115.1703148
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "CITY0": {
+            "id": "CITY0",
+            "name": "Las Vegas",
+            "lat": 36.1674263,
+            "lon": -115.1484131,
+            "kind": "boundary=administrative",
+            "area": "Las Vegas",
+            "bbox": [
+                36.129554,
+                36.401481,
+                -115.406575,
+                -115.062066
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "CITY1": {
+            "id": "CITY1",
+            "name": "San Francisco",
+            "lat": 37.7879363,
+            "lon": -122.4075201,
+            "kind": "boundary=administrative",
+            "area": "San Francisco",
+            "bbox": [
+                37.6403143,
+                37.9296678,
+                -123.173825,
+                -122.2814578
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "HOTEL1": {
+            "id": "HOTEL1",
+            "name": "Union Square",
+            "lat": 37.7879363,
+            "lon": -122.4075174,
+            "kind": "place=square",
+            "area": "Tenderloin, San Francisco",
+            "bbox": [
+                37.787521,
+                37.7883471,
+                -122.40824,
+                -122.4067948
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "LEAVE1": {
+            "id": "LEAVE1",
+            "name": "Harry Reid International Airport (Las Vegas (Airport))",
+            "lat": 36.08599,
+            "lon": -115.14846,
+            "kind": "aeroway=aerodrome",
+            "area": "Las Vegas",
+            "bbox": [
+                36.0714556,
+                36.1008109,
+                -115.1729314,
+                -115.1188888
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "REACH1": {
+            "id": "REACH1",
+            "name": "San Francisco International Airport (South San Francisco Caltrain Station)",
+            "lat": 37.65594,
+            "lon": -122.40498000000001,
+            "kind": "aeroway=aerodrome",
+            "area": "San Francisco",
+            "bbox": [
+                37.6043598,
+                37.6391914,
+                -122.4027829,
+                -122.3551352
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w25723909": {
+            "id": "w25723909",
+            "name": "Bellagio Las Vegas",
+            "lat": 36.1131149,
+            "lon": -115.1770065,
+            "kind": "tourism=hotel",
+            "area": "Las Vegas",
+            "bbox": [
+                36.1120524,
+                36.1141719,
+                -115.1777741,
+                -115.1759805
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w206147646": {
+            "id": "w206147646",
+            "name": "Fremont Street Experience",
+            "lat": 36.1704776,
+            "lon": -115.1435292,
+            "kind": "highway=pedestrian",
+            "area": "Downtown Las Vegas, Las Vegas",
+            "bbox": [
+                36.1691822,
+                36.1717342,
+                -115.1463154,
+                -115.1406874
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r7770314": {
+            "id": "r7770314",
+            "name": "The Venetian Las Vegas",
+            "lat": 36.1217073,
+            "lon": -115.1693352,
+            "kind": "amenity=casino",
+            "openingHours": "24/7",
+            "area": "Las Vegas",
+            "bbox": [
+                36.1201194,
+                36.1232816,
+                -115.1707693,
+                -115.1680983
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w115672893": {
+            "id": "w115672893",
+            "name": "Caesars Palace Hotel and Casino",
+            "lat": 36.1166277,
+            "lon": -115.1767568,
+            "kind": "amenity=casino",
+            "openingHours": "24/7",
+            "area": "Las Vegas",
+            "bbox": [
+                36.1150138,
+                36.1182357,
+                -115.1794537,
+                -115.1738522
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n13442905108": {
+            "id": "n13442905108",
+            "name": "High Roller",
+            "lat": 36.1750998,
+            "lon": -115.2908938,
+            "kind": "shop=hairdresser",
+            "area": "Summerlin, Las Vegas",
+            "bbox": [
+                36.1750498,
+                36.1751498,
+                -115.2909438,
+                -115.2908438
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n1485974042": {
+            "id": "n1485974042",
+            "name": "Welcome to Fabulous Las Vegas Sign",
+            "lat": 36.0820593,
+            "lon": -115.1727735,
+            "kind": "tourism=attraction",
+            "area": "Las Vegas",
+            "bbox": [
+                36.0820093,
+                36.0821093,
+                -115.1728235,
+                -115.1727235
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n10815183806": {
+            "id": "n10815183806",
+            "name": "National Neon Sign Museum",
+            "lat": 45.6009825,
+            "lon": -121.183609,
+            "kind": "tourism=museum",
+            "openingHours": "Th-Sa 10:00-17:00",
+            "area": "The Dalles",
+            "bbox": [
+                45.6009325,
+                45.6010325,
+                -121.183659,
+                -121.183559
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "r6036584": {
+            "id": "r6036584",
+            "name": "The LINQ Promenade",
+            "lat": 36.117553,
+            "lon": -115.1709116,
+            "kind": "highway=pedestrian",
+            "area": "Paradise",
+            "bbox": [
+                36.1173665,
+                36.1177421,
+                -115.17259,
+                -115.1687687
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "r21407754": {
+            "id": "r21407754",
+            "name": "Golden Gate Bridge",
+            "lat": 37.8182923,
+            "lon": -122.4783842,
+            "kind": "man_made=bridge",
+            "bbox": [
+                37.8109901,
+                37.8285611,
+                -122.4797543,
+                -122.4773742
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n11283438662": {
+            "id": "n11283438662",
+            "name": "Fisherman's Wharf",
+            "lat": 37.8081325,
+            "lon": -122.4165913,
+            "kind": "place=neighbourhood",
+            "area": "North Beach, San Francisco",
+            "bbox": [
+                37.7981325,
+                37.8181325,
+                -122.4265913,
+                -122.4065913
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r10967083": {
+            "id": "r10967083",
+            "name": "Chinatown",
+            "lat": 37.7943011,
+            "lon": -122.4063757,
+            "kind": "boundary=administrative",
+            "area": "Chinatown, San Francisco",
+            "bbox": [
+                37.7901561,
+                37.79802,
+                -122.410275,
+                -122.404059
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w402111597": {
+            "id": "w402111597",
+            "name": "Lombard Street",
+            "lat": 37.8021109,
+            "lon": -122.4188041,
+            "kind": "highway=residential",
+            "area": "Nob Hill, San Francisco",
+            "bbox": [
+                37.8019952,
+                37.8022204,
+                -122.4196302,
+                -122.4179869
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w288371295": {
+            "id": "w288371295",
+            "name": "Palace of Fine Arts",
+            "lat": 37.8029186,
+            "lon": -122.4484029,
+            "kind": "building=temple",
+            "area": "Marina District, San Francisco",
+            "bbox": [
+                37.8025948,
+                37.8032414,
+                -122.44873,
+                -122.4480401
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w558731934": {
+            "id": "w558731934",
+            "name": "San Francisco Ferry Building",
+            "lat": 37.7955487,
+            "lon": -122.3934746,
+            "kind": "amenity=ferry_terminal",
+            "openingHours": "Mo-Fr 07:00-22:00; Sa 07:00-22:00; Su 07:00-22:00",
+            "area": "Financial District, San Francisco",
+            "bbox": [
+                37.7946819,
+                37.7963941,
+                -122.3943231,
+                -122.392536
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w158602261": {
+            "id": "w158602261",
+            "name": "Golden Gate Park",
+            "lat": 37.7693681,
+            "lon": -122.4821837,
+            "kind": "leisure=park",
+            "area": "San Francisco",
+            "bbox": [
+                37.764142,
+                37.7746518,
+                -122.5108673,
+                -122.45318
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w28824850": {
+            "id": "w28824850",
+            "name": "Coit Tower",
+            "lat": 37.8023791,
+            "lon": -122.4058344,
+            "kind": "man_made=tower",
+            "openingHours": "Apr-Oct Mo-Su 10:00-06:00; Nov-Mar Mo-Su 10:00-05:00; Dec Th[4] off; Dec 25 off; Jan 1 off",
+            "area": "North Beach, San Francisco",
+            "bbox": [
+                37.8022726,
+                37.802482,
+                -122.4059616,
+                -122.4057063
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w1426918441": {
+            "id": "w1426918441",
+            "name": "Fremont East Gateway",
+            "lat": 36.1691616,
+            "lon": -115.1404945,
+            "kind": "tourism=attraction",
+            "area": "Downtown Las Vegas, Las Vegas",
+            "bbox": [
+                36.1690983,
+                36.1692249,
+                -115.1405352,
+                -115.1404538
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w1038023891": {
+            "id": "w1038023891",
+            "name": "Pinball Hall of Fame",
+            "lat": 36.0848073,
+            "lon": -115.1708164,
+            "kind": "tourism=museum",
+            "area": "Las Vegas",
+            "bbox": [
+                36.0846369,
+                36.0849775,
+                -115.1712107,
+                -115.1704221
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w1380168245": {
+            "id": "w1380168245",
+            "name": "Heart Attack Grill",
+            "lat": 36.1695272,
+            "lon": -115.1407932,
+            "kind": "amenity=restaurant",
+            "area": "Downtown Las Vegas, Las Vegas",
+            "bbox": [
+                36.1693936,
+                36.1696405,
+                -115.1409449,
+                -115.1406402
+            ],
+            "cuisine": "american",
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n4668742179": {
+            "id": "n4668742179",
+            "name": "Grand Lux Cafe",
+            "lat": 36.1216416,
+            "lon": -115.1685024,
+            "kind": "amenity=restaurant",
+            "openingHours": "24/7",
+            "area": "Paradise",
+            "bbox": [
+                36.1215916,
+                36.1216916,
+                -115.1685524,
+                -115.1684524
+            ],
+            "cuisine": "italian pizza, mediterranean, american, italian",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n371251268": {
+            "id": "n371251268",
+            "name": "Coi",
+            "lat": 37.798189,
+            "lon": -122.4029307,
+            "kind": "amenity=restaurant",
+            "area": "Financial District, San Francisco",
+            "bbox": [
+                37.798139,
+                37.798239,
+                -122.4029807,
+                -122.4028807
+            ],
+            "cuisine": "new american",
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n3380825006": {
+            "id": "n3380825006",
+            "name": "A16",
+            "lat": 37.7999597,
+            "lon": -122.442104,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Th 17:00-21:00; Sa 12:00-21:30; Su 12:00-21:00",
+            "area": "Marina District, San Francisco",
+            "bbox": [
+                37.7999097,
+                37.8000097,
+                -122.442154,
+                -122.442054
+            ],
+            "cuisine": "italian",
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n4018792713": {
+            "id": "n4018792713",
+            "name": "Sushi Uma",
+            "lat": 37.7635211,
+            "lon": -122.4811484,
+            "kind": "amenity=restaurant",
+            "area": "Sunset District, San Francisco",
+            "bbox": [
+                37.7634711,
+                37.7635711,
+                -122.4811984,
+                -122.4810984
+            ],
+            "cuisine": "sushi",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        }
+    },
+    "state": {
+        "list": {
+            "hotel_place_id": "w116761428",
+            "local_costs": {
+                "transit_fare": 2.5,
+                "taxi_base": 4,
+                "taxi_per_km": 2,
+                "fuel_per_km": 0.12,
+                "parking_per_stop": 15,
+                "lodging_night": 220
+            },
+            "items": [
+                {
+                    "place_id": "w25723909",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 0,
+                    "name_en": "Bellagio"
+                },
+                {
+                    "place_id": "w206147646",
+                    "priority": "must",
+                    "duration_min": 120,
+                    "cost_per_person": 0,
+                    "name_en": "Fremont Street Experience"
+                },
+                {
+                    "place_id": "r7770314",
+                    "priority": "must",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "name_en": "The Venetian"
+                },
+                {
+                    "place_id": "w115672893",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 0,
+                    "name_en": "Caesars Palace"
+                },
+                {
+                    "place_id": "n13442905108",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 35,
+                    "name_en": "High Roller"
+                },
+                {
+                    "place_id": "n1485974042",
+                    "priority": "nice",
+                    "duration_min": 30,
+                    "cost_per_person": 0,
+                    "name_en": "Welcome to Fabulous Las Vegas sign"
+                },
+                {
+                    "place_id": "n10815183806",
+                    "priority": "nice",
+                    "duration_min": 60,
+                    "cost_per_person": 25,
+                    "name_en": "The Neon Museum"
+                },
+                {
+                    "place_id": "r6036584",
+                    "priority": "nice",
+                    "duration_min": 60,
+                    "cost_per_person": 0,
+                    "name_en": "The LINQ Promenade"
+                },
+                {
+                    "place_id": "r21407754",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 0,
+                    "name_en": "Golden Gate Bridge"
+                },
+                {
+                    "place_id": "n11283438662",
+                    "priority": "must",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "name_en": "Fisherman's Wharf"
+                },
+                {
+                    "place_id": "r10967083",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 0,
+                    "name_en": "Chinatown"
+                },
+                {
+                    "place_id": "w402111597",
+                    "priority": "nice",
+                    "duration_min": 30,
+                    "cost_per_person": 0,
+                    "name_en": "Lombard Street"
+                },
+                {
+                    "place_id": "w288371295",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 0,
+                    "name_en": "Palace of Fine Arts"
+                },
+                {
+                    "place_id": "w558731934",
+                    "priority": "nice",
+                    "duration_min": 60,
+                    "cost_per_person": 0,
+                    "name_en": "Ferry Building"
+                },
+                {
+                    "place_id": "w158602261",
+                    "priority": "nice",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "name_en": "Golden Gate Park"
+                },
+                {
+                    "place_id": "w28824850",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 10,
+                    "name_en": "Coit Tower"
+                },
+                {
+                    "place_id": "w1426918441",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w1038023891",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                }
+            ],
+            "summary": "Two days on the Strip and downtown Las Vegas, then a short flight to San Francisco for the bay and its classic sights."
+        },
+        "meals": [
+            {
+                "kind": "dinner",
+                "place_id": "w1380168245",
+                "cost_per_person": 40,
+                "note": "american food",
+                "date": "2027-03-07",
+                "after": "w206147646",
+                "before": "w116761428"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n4668742179",
+                "cost_per_person": 20,
+                "note": "italian pizza, mediterranean, american, italian food",
+                "date": "2027-03-08",
+                "after": "r6036584",
+                "before": "r7770314"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n371251268",
+                "cost_per_person": 20,
+                "note": "new american food",
+                "date": "2027-03-10",
+                "after": "r10967083",
+                "before": "w28824850"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n3380825006",
+                "cost_per_person": 40,
+                "note": "italian food",
+                "date": "2027-03-10",
+                "after": "w288371295",
+                "before": "HOTEL1"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n4018792713",
+                "cost_per_person": 20,
+                "note": "sushi food",
+                "date": "2027-03-11",
+                "after": "w158602261",
+                "before": "DEP"
+            }
+        ]
+    }
+}

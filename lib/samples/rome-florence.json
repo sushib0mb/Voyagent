@@ -1,0 +1,2347 @@
+{
+    "name": "rome-florence",
+    "intake": {
+        "destination": "Rome",
+        "startDate": "2027-04-12",
+        "nights": 7,
+        "arrivalAirport": "FCO",
+        "arrivalTime": "10:30",
+        "departureAirport": "FCO",
+        "departureTime": "18:00",
+        "hotel": "Hotel Artemide, Rome",
+        "hotelHelp": true,
+        "adults": 2,
+        "kids": 0,
+        "budget": 4500,
+        "currency": "EUR",
+        "lodgingNight": 190,
+        "flightsCost": 900,
+        "getAround": "mix",
+        "maxWalkMin": 20,
+        "carDailyRate": 50,
+        "pace": "normal",
+        "interests": "ancient Rome, Renaissance art, piazzas and food",
+        "moreCities": [
+            {
+                "destination": "Florence",
+                "nights": 2,
+                "hotel": "",
+                "lodgingNight": 170,
+                "travel": "train",
+                "leaveFrom": "Roma Termini",
+                "leaveTime": "09:50",
+                "arriveAt": "Firenze Santa Maria Novella",
+                "arriveTime": "11:26",
+                "travelCost": 70
+            },
+            {
+                "destination": "Rome",
+                "nights": 2,
+                "hotel": "",
+                "lodgingNight": 190,
+                "travel": "train",
+                "leaveFrom": "Firenze Santa Maria Novella",
+                "leaveTime": "10:10",
+                "arriveAt": "Roma Termini",
+                "arriveTime": "11:46",
+                "travelCost": 70
+            }
+        ]
+    },
+    "draft": {
+        "hotel_place_id": "n6782516460",
+        "local_costs": {
+            "transit_fare": 1.5,
+            "taxi_base": 4,
+            "taxi_per_km": 1.5,
+            "fuel_per_km": 0.15,
+            "parking_per_stop": 20,
+            "lodging_night": 180
+        },
+        "days": [
+            {
+                "date": "2027-04-12",
+                "stops": [
+                    {
+                        "place_id": "n2612010515",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "regional food"
+                    },
+                    {
+                        "place_id": "w23913953",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n1997317558",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "regional food"
+                    }
+                ],
+                "reason": "Municipio Roma I"
+            },
+            {
+                "date": "2027-04-13",
+                "stops": [
+                    {
+                        "place_id": "w255959482",
+                        "start_after": "09:30",
+                        "start_kind": "not_before",
+                        "duration_min": 180,
+                        "cost_per_person": 20,
+                        "name_en": "Vatican Museums"
+                    },
+                    {
+                        "place_id": "n685467514",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "italian food"
+                    },
+                    {
+                        "place_id": "w244159210",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "St. Peter's Basilica"
+                    },
+                    {
+                        "place_id": "w117968816",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n7042086085",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "italian food"
+                    }
+                ],
+                "reason": "Vatican City"
+            },
+            {
+                "date": "2027-04-14",
+                "stops": [
+                    {
+                        "place_id": "r3374342",
+                        "duration_min": 45,
+                        "cost_per_person": 5,
+                        "name_en": "Pantheon"
+                    },
+                    {
+                        "place_id": "w4247138",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Piazza Navona"
+                    },
+                    {
+                        "place_id": "w8035487",
+                        "duration_min": 75,
+                        "cost_per_person": 16,
+                        "name_en": "Castel Sant'Angelo"
+                    },
+                    {
+                        "place_id": "n13606281262",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "italian food"
+                    },
+                    {
+                        "place_id": "r1283512",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "r2529081",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Trastevere"
+                    },
+                    {
+                        "place_id": "n4297715074",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "regional food"
+                    }
+                ],
+                "reason": "Municipio Roma I"
+            },
+            {
+                "date": "2027-04-15",
+                "stops": [
+                    {
+                        "place_id": "n2361917831",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "pizza food"
+                    },
+                    {
+                        "place_id": "n4227367203",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "italian, pizza food"
+                    }
+                ],
+                "moveAt": 0,
+                "reason": "Then train to Florence at 09:50: free day."
+            },
+            {
+                "date": "2027-04-16",
+                "stops": [
+                    {
+                        "place_id": "w477279033",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "r5342094",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Ponte Vecchio"
+                    },
+                    {
+                        "place_id": "r1637338",
+                        "duration_min": 90,
+                        "cost_per_person": 16,
+                        "name_en": "Palazzo Pitti"
+                    },
+                    {
+                        "place_id": "n2373905832",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "italian food"
+                    },
+                    {
+                        "place_id": "n1536508482",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n3999086979",
+                        "duration_min": 60,
+                        "cost_per_person": 0,
+                        "name_en": "Florence Cathedral"
+                    },
+                    {
+                        "place_id": "n560308250",
+                        "duration_min": 75,
+                        "cost_per_person": 16,
+                        "name_en": "Galleria dell'Accademia"
+                    },
+                    {
+                        "place_id": "w233265215",
+                        "duration_min": 45,
+                        "cost_per_person": 0,
+                        "name_en": "Piazzale Michelangelo"
+                    },
+                    {
+                        "place_id": "n4903780922",
+                        "start_after": "19:15",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "italian food"
+                    }
+                ],
+                "reason": "Quartiere 1"
+            },
+            {
+                "date": "2027-04-17",
+                "stops": [
+                    {
+                        "place_id": "r13448560",
+                        "duration_min": 20,
+                        "cost_per_person": 0,
+                        "name_en": "Trevi Fountain"
+                    },
+                    {
+                        "place_id": "w24098531",
+                        "duration_min": 20,
+                        "cost_per_person": 0,
+                        "name_en": "Spanish Steps"
+                    },
+                    {
+                        "place_id": "n1440405490",
+                        "duration_min": 120,
+                        "cost_per_person": 15,
+                        "name_en": "Galleria Borghese"
+                    },
+                    {
+                        "place_id": "n10117169981",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "pizza food"
+                    }
+                ],
+                "moveAt": 0,
+                "reason": "Then train to Rome at 10:10: Municipio Roma I + Pinciano."
+            },
+            {
+                "date": "2027-04-18",
+                "stops": [
+                    {
+                        "place_id": "w215801333",
+                        "duration_min": 120,
+                        "cost_per_person": 18,
+                        "name_en": "Colosseum"
+                    },
+                    {
+                        "place_id": "r1841080",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Roman Forum"
+                    },
+                    {
+                        "place_id": "n5506371673",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "italian food"
+                    },
+                    {
+                        "place_id": "r1765420",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n1660412593",
+                        "start_after": "19:00",
+                        "start_kind": "not_before",
+                        "duration_min": 90,
+                        "cost_per_person": 40,
+                        "meal": "dinner",
+                        "note": "regional food"
+                    }
+                ],
+                "reason": "Municipio Roma I"
+            },
+            {
+                "date": "2027-04-19",
+                "stops": [
+                    {
+                        "place_id": "n1926196467",
+                        "start_after": "11:45",
+                        "start_kind": "not_before",
+                        "duration_min": 60,
+                        "cost_per_person": 20,
+                        "meal": "lunch",
+                        "note": "italian food"
+                    }
+                ],
+                "reason": "free day"
+            }
+        ],
+        "summary": "Ancient and Vatican Rome, two days of Renaissance Florence by fast train, then back to Rome for its piazzas.",
+        "hotels": [
+            "HOTEL1",
+            "HOTEL2"
+        ],
+        "state": {
+            "list": {
+                "hotel_place_id": "n6782516460",
+                "local_costs": {
+                    "transit_fare": 1.5,
+                    "taxi_base": 4,
+                    "taxi_per_km": 1.5,
+                    "fuel_per_km": 0.15,
+                    "parking_per_stop": 20,
+                    "lodging_night": 180
+                },
+                "items": [
+                    {
+                        "place_id": "w215801333",
+                        "priority": "must",
+                        "duration_min": 120,
+                        "cost_per_person": 18,
+                        "name_en": "Colosseum"
+                    },
+                    {
+                        "place_id": "r1841080",
+                        "priority": "must",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Roman Forum"
+                    },
+                    {
+                        "place_id": "w255959482",
+                        "priority": "must",
+                        "duration_min": 180,
+                        "cost_per_person": 20,
+                        "name_en": "Vatican Museums"
+                    },
+                    {
+                        "place_id": "w244159210",
+                        "priority": "must",
+                        "duration_min": 75,
+                        "cost_per_person": 0,
+                        "name_en": "St. Peter's Basilica"
+                    },
+                    {
+                        "place_id": "r3374342",
+                        "priority": "must",
+                        "duration_min": 45,
+                        "cost_per_person": 5,
+                        "name_en": "Pantheon"
+                    },
+                    {
+                        "place_id": "r13448560",
+                        "priority": "must",
+                        "duration_min": 20,
+                        "cost_per_person": 0,
+                        "name_en": "Trevi Fountain"
+                    },
+                    {
+                        "place_id": "n1440405490",
+                        "priority": "nice",
+                        "duration_min": 120,
+                        "cost_per_person": 15,
+                        "name_en": "Galleria Borghese"
+                    },
+                    {
+                        "place_id": "w4247138",
+                        "priority": "nice",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Piazza Navona"
+                    },
+                    {
+                        "place_id": "w24098531",
+                        "priority": "nice",
+                        "duration_min": 20,
+                        "cost_per_person": 0,
+                        "name_en": "Spanish Steps"
+                    },
+                    {
+                        "place_id": "w8035487",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 16,
+                        "name_en": "Castel Sant'Angelo"
+                    },
+                    {
+                        "place_id": "r2529081",
+                        "priority": "nice",
+                        "duration_min": 90,
+                        "cost_per_person": 0,
+                        "name_en": "Trastevere"
+                    },
+                    {
+                        "place_id": "w369447207",
+                        "priority": "must",
+                        "duration_min": 150,
+                        "cost_per_person": 25,
+                        "name_en": "Uffizi Gallery"
+                    },
+                    {
+                        "place_id": "n3999086979",
+                        "priority": "must",
+                        "duration_min": 60,
+                        "cost_per_person": 0,
+                        "name_en": "Florence Cathedral"
+                    },
+                    {
+                        "place_id": "r5342094",
+                        "priority": "must",
+                        "duration_min": 30,
+                        "cost_per_person": 0,
+                        "name_en": "Ponte Vecchio"
+                    },
+                    {
+                        "place_id": "n560308250",
+                        "priority": "must",
+                        "duration_min": 75,
+                        "cost_per_person": 16,
+                        "name_en": "Galleria dell'Accademia"
+                    },
+                    {
+                        "place_id": "w233265215",
+                        "priority": "nice",
+                        "duration_min": 45,
+                        "cost_per_person": 0,
+                        "name_en": "Piazzale Michelangelo"
+                    },
+                    {
+                        "place_id": "r1637338",
+                        "priority": "nice",
+                        "duration_min": 90,
+                        "cost_per_person": 16,
+                        "name_en": "Palazzo Pitti"
+                    },
+                    {
+                        "place_id": "r1283512",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "n1536508482",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w23913953",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w477279033",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "r1765420",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    },
+                    {
+                        "place_id": "w117968816",
+                        "priority": "nice",
+                        "duration_min": 75,
+                        "cost_per_person": 0
+                    }
+                ],
+                "summary": "Ancient and Vatican Rome, two days of Renaissance Florence by fast train, then back to Rome for its piazzas."
+            },
+            "meals": [
+                {
+                    "kind": "lunch",
+                    "place_id": "n2612010515",
+                    "cost_per_person": 20,
+                    "note": "regional food",
+                    "date": "2027-04-12",
+                    "after": "n6782516460",
+                    "before": "w23913953"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n1997317558",
+                    "cost_per_person": 40,
+                    "note": "regional food",
+                    "date": "2027-04-12",
+                    "after": "w23913953",
+                    "before": "n6782516460"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n685467514",
+                    "cost_per_person": 20,
+                    "note": "italian food",
+                    "date": "2027-04-13",
+                    "after": "w255959482",
+                    "before": "w244159210"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n7042086085",
+                    "cost_per_person": 40,
+                    "note": "italian food",
+                    "date": "2027-04-13",
+                    "after": "w117968816",
+                    "before": "n6782516460"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n13606281262",
+                    "cost_per_person": 20,
+                    "note": "italian food",
+                    "date": "2027-04-14",
+                    "after": "w8035487",
+                    "before": "r1283512"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n4297715074",
+                    "cost_per_person": 40,
+                    "note": "regional food",
+                    "date": "2027-04-14",
+                    "after": "r2529081",
+                    "before": "n6782516460"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n2361917831",
+                    "cost_per_person": 20,
+                    "note": "pizza food",
+                    "date": "2027-04-15",
+                    "after": "HOTEL1",
+                    "before": "HOTEL1"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n4227367203",
+                    "cost_per_person": 40,
+                    "note": "italian, pizza food",
+                    "date": "2027-04-15",
+                    "after": "HOTEL1",
+                    "before": "HOTEL1"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n2373905832",
+                    "cost_per_person": 20,
+                    "note": "italian food",
+                    "date": "2027-04-16",
+                    "after": "r1637338",
+                    "before": "n1536508482"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n4903780922",
+                    "cost_per_person": 40,
+                    "note": "italian food",
+                    "date": "2027-04-16",
+                    "after": "w233265215",
+                    "before": "HOTEL1"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n10117169981",
+                    "cost_per_person": 40,
+                    "note": "pizza food",
+                    "date": "2027-04-17",
+                    "after": "n1440405490",
+                    "before": "HOTEL2"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n5506371673",
+                    "cost_per_person": 20,
+                    "note": "italian food",
+                    "date": "2027-04-18",
+                    "after": "r1841080",
+                    "before": "r1765420"
+                },
+                {
+                    "kind": "dinner",
+                    "place_id": "n1660412593",
+                    "cost_per_person": 40,
+                    "note": "regional food",
+                    "date": "2027-04-18",
+                    "after": "r1765420",
+                    "before": "HOTEL2"
+                },
+                {
+                    "kind": "lunch",
+                    "place_id": "n1926196467",
+                    "cost_per_person": 20,
+                    "note": "italian food",
+                    "date": "2027-04-19",
+                    "after": "HOTEL2",
+                    "before": "DEP"
+                }
+            ],
+            "times": {
+                "legs": [
+                    [
+                        "ARR>n6782516460",
+                        {
+                            "minutes": 55.015,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "n6782516460>w23913953",
+                        {
+                            "minutes": 23,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "w23913953>n6782516460",
+                        {
+                            "minutes": 19,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "n6782516460>w255959482",
+                        {
+                            "minutes": 29,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "w255959482>w244159210",
+                        {
+                            "minutes": 10.388333333333332,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w244159210>w117968816",
+                        {
+                            "minutes": 0,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w117968816>n6782516460",
+                        {
+                            "minutes": 34,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "n6782516460>r3374342",
+                        {
+                            "minutes": 23,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "r3374342>w4247138",
+                        {
+                            "minutes": 5.586666666666667,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w4247138>w8035487",
+                        {
+                            "minutes": 15.014999999999999,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w8035487>r1283512",
+                        {
+                            "minutes": 19.788333333333334,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r1283512>r2529081",
+                        {
+                            "minutes": 3.5883333333333334,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r2529081>n6782516460",
+                        {
+                            "minutes": 46,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "n6782516460>LEAVE1",
+                        {
+                            "minutes": 10.985000000000001,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "LEAVE1>REACH1",
+                        {
+                            "minutes": 96,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "REACH1>HOTEL1",
+                        {
+                            "minutes": 17.948333333333334,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "HOTEL1>n3999086979",
+                        {
+                            "minutes": 5.413333333333333,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "n3999086979>n560308250",
+                        {
+                            "minutes": 8.366666666666667,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "n560308250>n1536508482",
+                        {
+                            "minutes": 13.535,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "n1536508482>w477279033",
+                        {
+                            "minutes": 4.296666666666667,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w477279033>r5342094",
+                        {
+                            "minutes": 4.011666666666667,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r5342094>r1637338",
+                        {
+                            "minutes": 5.8933333333333335,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r1637338>w233265215",
+                        {
+                            "minutes": 32,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "w233265215>HOTEL1",
+                        {
+                            "minutes": 24,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "HOTEL1>LEAVE2",
+                        {
+                            "minutes": 17.946666666666665,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "LEAVE2>REACH2",
+                        {
+                            "minutes": 96,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "REACH2>HOTEL2",
+                        {
+                            "minutes": 25,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "HOTEL2>r13448560",
+                        {
+                            "minutes": 14.848333333333333,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r13448560>w24098531",
+                        {
+                            "minutes": 9.31,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w24098531>n1440405490",
+                        {
+                            "minutes": 18.521666666666665,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "n1440405490>HOTEL2",
+                        {
+                            "minutes": 33,
+                            "walk": false
+                        }
+                    ],
+                    [
+                        "HOTEL2>w215801333",
+                        {
+                            "minutes": 13.088333333333333,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "w215801333>r1841080",
+                        {
+                            "minutes": 7.680000000000001,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r1841080>r1765420",
+                        {
+                            "minutes": 6.7283333333333335,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "r1765420>HOTEL2",
+                        {
+                            "minutes": 13.06,
+                            "walk": true
+                        }
+                    ],
+                    [
+                        "HOTEL2>DEP",
+                        {
+                            "minutes": 51.141666666666666,
+                            "walk": false
+                        }
+                    ]
+                ],
+                "transitFactor": 1.3524532362469432
+            }
+        }
+    },
+    "registry": {
+        "ARR": {
+            "id": "ARR",
+            "name": "Rome–Fiumicino Airport (Rome–Fiumicino Leonardo da Vinci International Airport)",
+            "lat": 41.80453,
+            "lon": 12.251997999999999,
+            "kind": "aeroway=aerodrome",
+            "area": "Fiumicino",
+            "bbox": [
+                41.7759069,
+                41.8542451,
+                12.220126,
+                12.2813967
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "DEP": {
+            "id": "DEP",
+            "name": "Rome–Fiumicino Airport (Rome–Fiumicino Leonardo da Vinci International Airport)",
+            "lat": 41.80453,
+            "lon": 12.251997999999999,
+            "kind": "aeroway=aerodrome",
+            "area": "Fiumicino",
+            "bbox": [
+                41.7759069,
+                41.8542451,
+                12.220126,
+                12.2813967
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n6782516460": {
+            "id": "n6782516460",
+            "name": "Hotel Artemide",
+            "lat": 41.9008284,
+            "lon": 12.4936066,
+            "kind": "tourism=hotel",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9007784,
+                41.9008784,
+                12.4935566,
+                12.4936566
+            ],
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "CITY0": {
+            "id": "CITY0",
+            "name": "Rome",
+            "lat": 41.8933203,
+            "lon": 12.4829321,
+            "kind": "boundary=administrative",
+            "area": "Rome",
+            "bbox": [
+                41.6556417,
+                42.1410285,
+                12.2344416,
+                12.8557603
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "CITY1": {
+            "id": "CITY1",
+            "name": "Florence",
+            "lat": 43.7697955,
+            "lon": 11.2556404,
+            "kind": "boundary=administrative",
+            "area": "Florence",
+            "bbox": [
+                43.7258716,
+                43.8354631,
+                11.1497598,
+                11.3389044
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "HOTEL1": {
+            "id": "HOTEL1",
+            "name": "Florence",
+            "lat": 43.7697955,
+            "lon": 11.2556404,
+            "kind": "boundary=administrative",
+            "area": "Florence",
+            "bbox": [
+                43.7258716,
+                43.8354631,
+                11.1497598,
+                11.3389044
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "LEAVE1": {
+            "id": "LEAVE1",
+            "name": "Roma Termini",
+            "lat": 41.901195,
+            "lon": 12.5016713,
+            "kind": "building=train_station",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9002663,
+                41.9020942,
+                12.5007241,
+                12.5027228
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "REACH1": {
+            "id": "REACH1",
+            "name": "Firenze Santa Maria Novella",
+            "lat": 43.7775719,
+            "lon": 11.2474177,
+            "kind": "railway=station",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7725719,
+                43.7825719,
+                11.2424177,
+                11.2524177
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "CITY2": {
+            "id": "CITY2",
+            "name": "Rome",
+            "lat": 41.8933203,
+            "lon": 12.4829321,
+            "kind": "boundary=administrative",
+            "area": "Rome",
+            "bbox": [
+                41.6556417,
+                42.1410285,
+                12.2344416,
+                12.8557603
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "HOTEL2": {
+            "id": "HOTEL2",
+            "name": "Rome",
+            "lat": 41.8933203,
+            "lon": 12.4829321,
+            "kind": "boundary=administrative",
+            "area": "Rome",
+            "bbox": [
+                41.6556417,
+                42.1410285,
+                12.2344416,
+                12.8557603
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "LEAVE2": {
+            "id": "LEAVE2",
+            "name": "Firenze Santa Maria Novella",
+            "lat": 43.7775719,
+            "lon": 11.2474177,
+            "kind": "railway=station",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7725719,
+                43.7825719,
+                11.2424177,
+                11.2524177
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "REACH2": {
+            "id": "REACH2",
+            "name": "Roma Termini",
+            "lat": 41.901195,
+            "lon": 12.5016713,
+            "kind": "building=train_station",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9002663,
+                41.9020942,
+                12.5007241,
+                12.5027228
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w215801333": {
+            "id": "w215801333",
+            "name": "Colosseum",
+            "lat": 41.8909421,
+            "lon": 12.491903,
+            "kind": "highway=pedestrian",
+            "openingHours": "Nov 01-Feb 15: 08:30-16:30; Feb 16-Mar 31: 08:30-17:00; Apr-Aug: 08:30-19:15; Sep: 08:30-19:00; Oct 08:30-18:30; May 01 off; Jan 01 off; Dec 25 off",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8894087,
+                41.8909705,
+                12.4910938,
+                12.4937409
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r1841080": {
+            "id": "r1841080",
+            "name": "Roman Forum",
+            "lat": 41.8916414,
+            "lon": 12.4867296,
+            "kind": "tourism=attraction",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8902165,
+                41.8931509,
+                12.4832952,
+                12.4908629
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w255959482": {
+            "id": "w255959482",
+            "name": "Vatican Museums",
+            "lat": 41.904961,
+            "lon": 12.4546617,
+            "kind": "tourism=museum",
+            "area": "Vatican City",
+            "bbox": [
+                41.9031523,
+                41.9067027,
+                12.4538947,
+                12.4553487
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w244159210": {
+            "id": "w244159210",
+            "name": "Saint Peter's Basilica",
+            "lat": 41.9021569,
+            "lon": 12.4537105,
+            "kind": "amenity=place_of_worship",
+            "openingHours": "Mo-Su 07:00-20:00",
+            "area": "Vatican City",
+            "bbox": [
+                41.9014559,
+                41.9028673,
+                12.452402,
+                12.4550245
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r3374342": {
+            "id": "r3374342",
+            "name": "Pantheon",
+            "lat": 41.898616,
+            "lon": 12.4768334,
+            "kind": "amenity=place_of_worship",
+            "openingHours": "Mo-Sa 08:30-19:15; Su 09:00-17:45",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8982422,
+                41.8990099,
+                12.4764822,
+                12.4771849
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r13448560": {
+            "id": "r13448560",
+            "name": "Trevi Fountain",
+            "lat": 41.9009778,
+            "lon": 12.4832848,
+            "kind": "amenity=fountain",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9007919,
+                41.9011377,
+                12.4829971,
+                12.4835664
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n1440405490": {
+            "id": "n1440405490",
+            "name": "Galleria Borghese",
+            "lat": 41.9141133,
+            "lon": 12.4921053,
+            "kind": "tourism=museum",
+            "openingHours": "Tu-Su 09:00-19:00",
+            "area": "Pinciano, Rome",
+            "bbox": [
+                41.9140633,
+                41.9141633,
+                12.4920553,
+                12.4921553
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w4247138": {
+            "id": "w4247138",
+            "name": "Piazza Navona",
+            "lat": 41.8989282,
+            "lon": 12.4731178,
+            "kind": "place=square",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8977518,
+                41.9000993,
+                12.4726964,
+                12.4735017
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w24098531": {
+            "id": "w24098531",
+            "name": "Spanish Steps",
+            "lat": 41.9059757,
+            "lon": 12.4825543,
+            "kind": "highway=steps",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9059366,
+                41.9061274,
+                12.4823232,
+                12.4827253
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "w8035487": {
+            "id": "w8035487",
+            "name": "Castle of the Holy Angel",
+            "lat": 41.9031178,
+            "lon": 12.4663427,
+            "kind": "tourism=attraction",
+            "openingHours": "Mo-Su 09:00-19:30",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9025085,
+                41.9036438,
+                12.4655726,
+                12.4670898
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r2529081": {
+            "id": "r2529081",
+            "name": "Trastevere",
+            "lat": 41.8911586,
+            "lon": 12.4668459,
+            "kind": "place=quarter",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8823715,
+                41.9000324,
+                12.45784,
+                12.4796326
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w369447207": {
+            "id": "w369447207",
+            "name": "Uffizi Lane",
+            "lat": 39.2234338,
+            "lon": -77.2722132,
+            "kind": "highway=residential",
+            "area": "Milestone, Clarksburg",
+            "bbox": [
+                39.2232196,
+                39.223648,
+                -77.2722663,
+                -77.2721601
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n3999086979": {
+            "id": "n3999086979",
+            "name": "Irish Pub J.J. Cathedral",
+            "lat": 43.7727782,
+            "lon": 11.25478,
+            "kind": "amenity=pub",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7727282,
+                43.7728282,
+                11.25473,
+                11.25483
+            ],
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "r5342094": {
+            "id": "r5342094",
+            "name": "Ponte Vecchio",
+            "lat": 43.7680307,
+            "lon": 11.2531614,
+            "kind": "man_made=bridge",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7675417,
+                43.7685042,
+                11.252733,
+                11.2535619
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n560308250": {
+            "id": "n560308250",
+            "name": "Galleria dell'Accademia",
+            "lat": 43.7769174,
+            "lon": 11.2587579,
+            "kind": "tourism=museum",
+            "openingHours": "Tu-Su 08:15-18:50; Mo off; Jan 01 off; Dec 25 off",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7768674,
+                43.7769674,
+                11.2587079,
+                11.2588079
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w233265215": {
+            "id": "w233265215",
+            "name": "Michelangelo Square",
+            "lat": 43.7628279,
+            "lon": 11.2649932,
+            "kind": "highway=pedestrian",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7623377,
+                43.7632432,
+                11.2639275,
+                11.2660178
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r1637338": {
+            "id": "r1637338",
+            "name": "Palazzo Pitti",
+            "lat": 43.7652813,
+            "lon": 11.2502566,
+            "kind": "building=yes",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7644619,
+                43.7661238,
+                11.2485534,
+                11.2511791
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r1283512": {
+            "id": "r1283512",
+            "name": "Palazzo Corsini alla Lungara",
+            "lat": 41.8931316,
+            "lon": 12.466766,
+            "kind": "tourism=attraction",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8926396,
+                41.8936532,
+                12.4661261,
+                12.4672527
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n1536508482": {
+            "id": "n1536508482",
+            "name": "Gucci Museum",
+            "lat": 43.7697152,
+            "lon": 11.2567733,
+            "kind": "tourism=museum",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7696652,
+                43.7697652,
+                11.2567233,
+                11.2568233
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w477279033": {
+            "id": "w477279033",
+            "name": "Galleria degli Uffizi",
+            "lat": 43.7683129,
+            "lon": 11.2558009,
+            "kind": "tourism=museum",
+            "openingHours": "Tu-Su 08:15-18:30; Mo off; Jan 1 off; Dec 25 off",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7676724,
+                43.7691209,
+                11.2546333,
+                11.2563144
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w23913953": {
+            "id": "w23913953",
+            "name": "Arch of Titus",
+            "lat": 41.8906722,
+            "lon": 12.4885842,
+            "kind": "tourism=attraction",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8906011,
+                41.8907433,
+                12.4885135,
+                12.4886549
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "r1765420": {
+            "id": "r1765420",
+            "name": "Antiquarium Forense",
+            "lat": 41.891087,
+            "lon": 12.4894633,
+            "kind": "tourism=museum",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.890814,
+                41.8913411,
+                12.4889341,
+                12.4897069
+            ],
+            "website": true,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "w117968816": {
+            "id": "w117968816",
+            "name": "Cupola di San Pietro",
+            "lat": 41.9021322,
+            "lon": 12.4533718,
+            "kind": "tourism=attraction",
+            "area": "Vatican City",
+            "bbox": [
+                41.9018789,
+                41.9024328,
+                12.453001,
+                12.4537435
+            ],
+            "website": false,
+            "notable": true,
+            "source": "nominatim"
+        },
+        "n2612010515": {
+            "id": "n2612010515",
+            "name": "Santa Cristina al Quirinale",
+            "lat": 41.8970924,
+            "lon": 12.4865038,
+            "kind": "amenity=restaurant",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8970424,
+                41.8971424,
+                12.4864538,
+                12.4865538
+            ],
+            "cuisine": "regional",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n1997317558": {
+            "id": "n1997317558",
+            "name": "Terre e Domus",
+            "lat": 41.8959791,
+            "lon": 12.4839572,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Su 07:30-00:30",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8959291,
+                41.8960291,
+                12.4839072,
+                12.4840072
+            ],
+            "cuisine": "regional",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n685467514": {
+            "id": "n685467514",
+            "name": "Pizzeria Ristorante Marcantonio",
+            "lat": 41.9038773,
+            "lon": 12.4599903,
+            "kind": "amenity=restaurant",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9038273,
+                41.9039273,
+                12.4599403,
+                12.4600403
+            ],
+            "cuisine": "italian",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n7042086085": {
+            "id": "n7042086085",
+            "name": "Ristorante Satiricus",
+            "lat": 41.9029693,
+            "lon": 12.4602193,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Su 09:00-11:30, 16:00-16:00",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9029193,
+                41.9030193,
+                12.4601693,
+                12.4602693
+            ],
+            "cuisine": "italian",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n13606281262": {
+            "id": "n13606281262",
+            "name": "Le Streghe",
+            "lat": 41.900604,
+            "lon": 12.4669736,
+            "kind": "amenity=restaurant",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.900554,
+                41.900654,
+                12.4669236,
+                12.4670236
+            ],
+            "cuisine": "italian",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n4297715074": {
+            "id": "n4297715074",
+            "name": "Il Tarallo in Trastevere",
+            "lat": 41.8906989,
+            "lon": 12.4678512,
+            "kind": "amenity=restaurant",
+            "openingHours": "18:30-23:00",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8906489,
+                41.8907489,
+                12.4678012,
+                12.4679012
+            ],
+            "cuisine": "regional",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n2361917831": {
+            "id": "n2361917831",
+            "name": "Berberè",
+            "lat": 43.7677842,
+            "lon": 11.2593647,
+            "kind": "amenity=restaurant",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7677342,
+                43.7678342,
+                11.2593147,
+                11.2594147
+            ],
+            "cuisine": "pizza",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n4227367203": {
+            "id": "n4227367203",
+            "name": "Buca Niccolini",
+            "lat": 43.7736708,
+            "lon": 11.2560836,
+            "kind": "amenity=restaurant",
+            "openingHours": "09:00-24:00",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7736208,
+                43.7737208,
+                11.2560336,
+                11.2561336
+            ],
+            "cuisine": "italian, pizza",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n2373905832": {
+            "id": "n2373905832",
+            "name": "Hosteria Il Desco",
+            "lat": 43.7696683,
+            "lon": 11.2529182,
+            "kind": "amenity=restaurant",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7696183,
+                43.7697183,
+                11.2528682,
+                11.2529682
+            ],
+            "cuisine": "italian",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n4903780922": {
+            "id": "n4903780922",
+            "name": "Libreria Brac",
+            "lat": 43.7676654,
+            "lon": 11.2582845,
+            "kind": "amenity=restaurant",
+            "openingHours": "10:00-24:00",
+            "area": "Quartiere 1, Florence",
+            "bbox": [
+                43.7676154,
+                43.7677154,
+                11.2582345,
+                11.2583345
+            ],
+            "cuisine": "italian",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n10117169981": {
+            "id": "n10117169981",
+            "name": "Le Mille e una Notte",
+            "lat": 41.9097656,
+            "lon": 12.4911358,
+            "kind": "amenity=restaurant",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.9097156,
+                41.9098156,
+                12.4910858,
+                12.4911858
+            ],
+            "cuisine": "pizza",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n5506371673": {
+            "id": "n5506371673",
+            "name": "Le Terme del Colosseo",
+            "lat": 41.8931283,
+            "lon": 12.4899958,
+            "kind": "amenity=restaurant",
+            "openingHours": "Mo-Su 11:30-15:00, 18:00-23:30",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8930783,
+                41.8931783,
+                12.4899458,
+                12.4900458
+            ],
+            "cuisine": "italian",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n1660412593": {
+            "id": "n1660412593",
+            "name": "Enoteca Cavour 313",
+            "lat": 41.8937195,
+            "lon": 12.489126,
+            "kind": "amenity=restaurant",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8936695,
+                41.8937695,
+                12.489076,
+                12.489176
+            ],
+            "cuisine": "regional",
+            "website": true,
+            "notable": false,
+            "source": "nominatim"
+        },
+        "n1926196467": {
+            "id": "n1926196467",
+            "name": "Caesar Pizza",
+            "lat": 41.8961276,
+            "lon": 12.4851429,
+            "kind": "amenity=restaurant",
+            "area": "Municipio Roma I, Rome",
+            "bbox": [
+                41.8960776,
+                41.8961776,
+                12.4850929,
+                12.4851929
+            ],
+            "cuisine": "italian",
+            "website": false,
+            "notable": false,
+            "source": "nominatim"
+        }
+    },
+    "state": {
+        "list": {
+            "hotel_place_id": "n6782516460",
+            "local_costs": {
+                "transit_fare": 1.5,
+                "taxi_base": 4,
+                "taxi_per_km": 1.5,
+                "fuel_per_km": 0.15,
+                "parking_per_stop": 20,
+                "lodging_night": 180
+            },
+            "items": [
+                {
+                    "place_id": "w215801333",
+                    "priority": "must",
+                    "duration_min": 120,
+                    "cost_per_person": 18,
+                    "name_en": "Colosseum"
+                },
+                {
+                    "place_id": "r1841080",
+                    "priority": "must",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "name_en": "Roman Forum"
+                },
+                {
+                    "place_id": "w255959482",
+                    "priority": "must",
+                    "duration_min": 180,
+                    "cost_per_person": 20,
+                    "name_en": "Vatican Museums"
+                },
+                {
+                    "place_id": "w244159210",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 0,
+                    "name_en": "St. Peter's Basilica"
+                },
+                {
+                    "place_id": "r3374342",
+                    "priority": "must",
+                    "duration_min": 45,
+                    "cost_per_person": 5,
+                    "name_en": "Pantheon"
+                },
+                {
+                    "place_id": "r13448560",
+                    "priority": "must",
+                    "duration_min": 20,
+                    "cost_per_person": 0,
+                    "name_en": "Trevi Fountain"
+                },
+                {
+                    "place_id": "n1440405490",
+                    "priority": "nice",
+                    "duration_min": 120,
+                    "cost_per_person": 15,
+                    "name_en": "Galleria Borghese"
+                },
+                {
+                    "place_id": "w4247138",
+                    "priority": "nice",
+                    "duration_min": 30,
+                    "cost_per_person": 0,
+                    "name_en": "Piazza Navona"
+                },
+                {
+                    "place_id": "w24098531",
+                    "priority": "nice",
+                    "duration_min": 20,
+                    "cost_per_person": 0,
+                    "name_en": "Spanish Steps"
+                },
+                {
+                    "place_id": "w8035487",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 16,
+                    "name_en": "Castel Sant'Angelo"
+                },
+                {
+                    "place_id": "r2529081",
+                    "priority": "nice",
+                    "duration_min": 90,
+                    "cost_per_person": 0,
+                    "name_en": "Trastevere"
+                },
+                {
+                    "place_id": "w369447207",
+                    "priority": "must",
+                    "duration_min": 150,
+                    "cost_per_person": 25,
+                    "name_en": "Uffizi Gallery"
+                },
+                {
+                    "place_id": "n3999086979",
+                    "priority": "must",
+                    "duration_min": 60,
+                    "cost_per_person": 0,
+                    "name_en": "Florence Cathedral"
+                },
+                {
+                    "place_id": "r5342094",
+                    "priority": "must",
+                    "duration_min": 30,
+                    "cost_per_person": 0,
+                    "name_en": "Ponte Vecchio"
+                },
+                {
+                    "place_id": "n560308250",
+                    "priority": "must",
+                    "duration_min": 75,
+                    "cost_per_person": 16,
+                    "name_en": "Galleria dell'Accademia"
+                },
+                {
+                    "place_id": "w233265215",
+                    "priority": "nice",
+                    "duration_min": 45,
+                    "cost_per_person": 0,
+                    "name_en": "Piazzale Michelangelo"
+                },
+                {
+                    "place_id": "r1637338",
+                    "priority": "nice",
+                    "duration_min": 90,
+                    "cost_per_person": 16,
+                    "name_en": "Palazzo Pitti"
+                },
+                {
+                    "place_id": "r1283512",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "n1536508482",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w23913953",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w477279033",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "r1765420",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                },
+                {
+                    "place_id": "w117968816",
+                    "priority": "nice",
+                    "duration_min": 75,
+                    "cost_per_person": 0
+                }
+            ],
+            "summary": "Ancient and Vatican Rome, two days of Renaissance Florence by fast train, then back to Rome for its piazzas."
+        },
+        "meals": [
+            {
+                "kind": "lunch",
+                "place_id": "n2612010515",
+                "cost_per_person": 20,
+                "note": "regional food",
+                "date": "2027-04-12",
+                "after": "n6782516460",
+                "before": "w23913953"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n1997317558",
+                "cost_per_person": 40,
+                "note": "regional food",
+                "date": "2027-04-12",
+                "after": "w23913953",
+                "before": "n6782516460"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n685467514",
+                "cost_per_person": 20,
+                "note": "italian food",
+                "date": "2027-04-13",
+                "after": "w255959482",
+                "before": "w244159210"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n7042086085",
+                "cost_per_person": 40,
+                "note": "italian food",
+                "date": "2027-04-13",
+                "after": "w117968816",
+                "before": "n6782516460"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n13606281262",
+                "cost_per_person": 20,
+                "note": "italian food",
+                "date": "2027-04-14",
+                "after": "w8035487",
+                "before": "r1283512"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n4297715074",
+                "cost_per_person": 40,
+                "note": "regional food",
+                "date": "2027-04-14",
+                "after": "r2529081",
+                "before": "n6782516460"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n2361917831",
+                "cost_per_person": 20,
+                "note": "pizza food",
+                "date": "2027-04-15",
+                "after": "HOTEL1",
+                "before": "HOTEL1"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n4227367203",
+                "cost_per_person": 40,
+                "note": "italian, pizza food",
+                "date": "2027-04-15",
+                "after": "HOTEL1",
+                "before": "HOTEL1"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n2373905832",
+                "cost_per_person": 20,
+                "note": "italian food",
+                "date": "2027-04-16",
+                "after": "r1637338",
+                "before": "n1536508482"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n4903780922",
+                "cost_per_person": 40,
+                "note": "italian food",
+                "date": "2027-04-16",
+                "after": "w233265215",
+                "before": "HOTEL1"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n10117169981",
+                "cost_per_person": 40,
+                "note": "pizza food",
+                "date": "2027-04-17",
+                "after": "n1440405490",
+                "before": "HOTEL2"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n5506371673",
+                "cost_per_person": 20,
+                "note": "italian food",
+                "date": "2027-04-18",
+                "after": "r1841080",
+                "before": "r1765420"
+            },
+            {
+                "kind": "dinner",
+                "place_id": "n1660412593",
+                "cost_per_person": 40,
+                "note": "regional food",
+                "date": "2027-04-18",
+                "after": "r1765420",
+                "before": "HOTEL2"
+            },
+            {
+                "kind": "lunch",
+                "place_id": "n1926196467",
+                "cost_per_person": 20,
+                "note": "italian food",
+                "date": "2027-04-19",
+                "after": "HOTEL2",
+                "before": "DEP"
+            }
+        ],
+        "times": {
+            "legs": [
+                [
+                    "ARR>n6782516460",
+                    {
+                        "minutes": 55.015,
+                        "walk": false
+                    }
+                ],
+                [
+                    "n6782516460>w23913953",
+                    {
+                        "minutes": 23,
+                        "walk": false
+                    }
+                ],
+                [
+                    "w23913953>n6782516460",
+                    {
+                        "minutes": 19,
+                        "walk": false
+                    }
+                ],
+                [
+                    "n6782516460>w255959482",
+                    {
+                        "minutes": 29,
+                        "walk": false
+                    }
+                ],
+                [
+                    "w255959482>w244159210",
+                    {
+                        "minutes": 10.388333333333332,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w244159210>w117968816",
+                    {
+                        "minutes": 0,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w117968816>n6782516460",
+                    {
+                        "minutes": 34,
+                        "walk": false
+                    }
+                ],
+                [
+                    "n6782516460>r3374342",
+                    {
+                        "minutes": 23,
+                        "walk": false
+                    }
+                ],
+                [
+                    "r3374342>w4247138",
+                    {
+                        "minutes": 5.586666666666667,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w4247138>w8035487",
+                    {
+                        "minutes": 15.014999999999999,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w8035487>r1283512",
+                    {
+                        "minutes": 19.788333333333334,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r1283512>r2529081",
+                    {
+                        "minutes": 3.5883333333333334,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r2529081>n6782516460",
+                    {
+                        "minutes": 46,
+                        "walk": false
+                    }
+                ],
+                [
+                    "n6782516460>LEAVE1",
+                    {
+                        "minutes": 10.985000000000001,
+                        "walk": true
+                    }
+                ],
+                [
+                    "LEAVE1>REACH1",
+                    {
+                        "minutes": 96,
+                        "walk": false
+                    }
+                ],
+                [
+                    "REACH1>HOTEL1",
+                    {
+                        "minutes": 17.948333333333334,
+                        "walk": true
+                    }
+                ],
+                [
+                    "HOTEL1>n3999086979",
+                    {
+                        "minutes": 5.413333333333333,
+                        "walk": true
+                    }
+                ],
+                [
+                    "n3999086979>n560308250",
+                    {
+                        "minutes": 8.366666666666667,
+                        "walk": true
+                    }
+                ],
+                [
+                    "n560308250>n1536508482",
+                    {
+                        "minutes": 13.535,
+                        "walk": true
+                    }
+                ],
+                [
+                    "n1536508482>w477279033",
+                    {
+                        "minutes": 4.296666666666667,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w477279033>r5342094",
+                    {
+                        "minutes": 4.011666666666667,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r5342094>r1637338",
+                    {
+                        "minutes": 5.8933333333333335,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r1637338>w233265215",
+                    {
+                        "minutes": 32,
+                        "walk": false
+                    }
+                ],
+                [
+                    "w233265215>HOTEL1",
+                    {
+                        "minutes": 24,
+                        "walk": false
+                    }
+                ],
+                [
+                    "HOTEL1>LEAVE2",
+                    {
+                        "minutes": 17.946666666666665,
+                        "walk": true
+                    }
+                ],
+                [
+                    "LEAVE2>REACH2",
+                    {
+                        "minutes": 96,
+                        "walk": false
+                    }
+                ],
+                [
+                    "REACH2>HOTEL2",
+                    {
+                        "minutes": 25,
+                        "walk": false
+                    }
+                ],
+                [
+                    "HOTEL2>r13448560",
+                    {
+                        "minutes": 14.848333333333333,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r13448560>w24098531",
+                    {
+                        "minutes": 9.31,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w24098531>n1440405490",
+                    {
+                        "minutes": 18.521666666666665,
+                        "walk": true
+                    }
+                ],
+                [
+                    "n1440405490>HOTEL2",
+                    {
+                        "minutes": 33,
+                        "walk": false
+                    }
+                ],
+                [
+                    "HOTEL2>w215801333",
+                    {
+                        "minutes": 13.088333333333333,
+                        "walk": true
+                    }
+                ],
+                [
+                    "w215801333>r1841080",
+                    {
+                        "minutes": 7.680000000000001,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r1841080>r1765420",
+                    {
+                        "minutes": 6.7283333333333335,
+                        "walk": true
+                    }
+                ],
+                [
+                    "r1765420>HOTEL2",
+                    {
+                        "minutes": 13.06,
+                        "walk": true
+                    }
+                ],
+                [
+                    "HOTEL2>DEP",
+                    {
+                        "minutes": 51.141666666666666,
+                        "walk": false
+                    }
+                ]
+            ],
+            "transitFactor": 1.3524532362469432
+        }
+    }
+}
