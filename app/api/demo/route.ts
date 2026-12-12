@@ -1,4 +1,5 @@
 import { demoAccounts, resetDemo } from "@/lib/demoSeed";
+import { devBuild } from "@/lib/devClock";
 import { passwordSession } from "@/lib/supabase/server";
 
 // /demo's Start demo: resets the demo account's trips around the presenter's own date and hands back a session for
@@ -9,6 +10,8 @@ let running: Promise<unknown> | null = null;
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
+    // never in production: it hands out a session for the demo account to whoever asks
+    if (!devBuild) return new Response("not found", { status: 404 });
     const accounts = demoAccounts();
     if (!accounts) return Response.json({ error: "the demo is not set up on this server (DEMO_EMAIL and the rest, see DEMO.md)" }, { status: 503 });
     if (running) return Response.json({ error: "a demo is already starting; try again in a moment" }, { status: 429 });

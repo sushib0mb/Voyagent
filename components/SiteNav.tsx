@@ -11,7 +11,7 @@ import { devBuild, devToolsOn, onDemo } from "@/lib/clock";
 // the masthead: a solid ink bar with the wordmark and the main pages, the open one underlined. it is the one dark
 // band in the app, so it never reads as the ruled heads of the pages below it
 export function NavBar({ path }: { path: string }) {
-    // the Dev link: in development, or in a browser in demo mode
+    // the Dev link: in development and on preview deployments
     const tools = useSyncExternalStore(onDemo, devToolsOn, () => devBuild);
     // someone opening an invite sees only the mark: signing in and the shared trip come first, the rest of the app later
     if (path.startsWith("/join"))

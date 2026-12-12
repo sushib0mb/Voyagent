@@ -20,7 +20,7 @@ import { addDays } from "@/lib/time";
 // Prepare/Today page, turns "Play the trip" on and off.
 // the drawer starts folded; open or folded is remembered in this browser. Escape, ×, a click elsewhere on the page or
 // pressing Play the trip folds it, so it never stays over the map; the player (components/TodayLive.tsx) stays. on a trip's pages it also adds sample spending
-// (lib/demoSpending.ts) for Money and People. never shown in production, except in demo mode (/demo, lib/devClock.ts)
+// (lib/demoSpending.ts) for Money and People. never shown in production (lib/devClock.ts)
 
 const onHash = (f: () => void) => {
     window.addEventListener("hashchange", f);

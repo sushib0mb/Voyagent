@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
-import DevGate from "@/components/DevGate";
+import { notFound } from "next/navigation";
+import DevTools from "@/components/DevTools";
+import { devBuild } from "@/lib/devClock";
 
 export const metadata: Metadata = { title: "Dev tools" };
 
-// sample plans and planner tools that never call claude: in development, or in a browser in demo mode
+// sample plans and planner tools that never call claude: in development and on preview deployments, a 404 in production
 export default function DevPage() {
-    return <DevGate />;
+    if (!devBuild) notFound();
+    return <DevTools />;
 }

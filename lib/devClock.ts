@@ -1,8 +1,8 @@
 // a pretend "today" for development, so features that depend on the date (a trip's phase: the next step, the
 // recap, the settle-up, which trips are over) can be seen without waiting for a trip's dates. set on /dev or from the
 // dev drawer's pull tab on every page (components/DevBar.tsx), kept in this browser,
-// sent to the server as a header on every signed-in request. ignored in production, except in a browser that turned
-// demo mode on (/demo, for the class presentation)
+// sent to the server as a header on every signed-in request. on in development and on Vercel preview deployments,
+// never in production
 
 import { momentAt } from "./live";
 
@@ -15,10 +15,14 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENT = "voyagent-dev-today";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const devBuild = process.env.NODE_ENV !== "production";
+// a build with the dev tools: development, a Vercel preview deployment (every branch but main), or a local
+// production build with DEV_TOOLS=1 (next.config.ts). Vercel's production has none of them: /dev, /demo and /api/demo
+// answer 404, the pretend date and the replays are ignored
+export const devBuild =
+    process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEPLOY_ENV === "preview" || process.env.NEXT_PUBLIC_DEV_TOOLS === "1";
 
-// demo mode, for the class presentation: a cookie this browser sets on /demo, so the dev tools and the recorded Tokyo
-// plan work on the live site too. it only changes what this browser sees: the pretend date and the replay
+// demo mode, for the class presentation: a cookie this browser sets on /demo, signed in as the demo traveler.
+// only where the dev tools are (devBuild)
 export const DEMO_COOKIE = "voyagent-demo";
 const DEMO_EVENT = "voyagent-demo";
 
@@ -37,14 +41,15 @@ export function onDemo(f: () => void): () => void {
     return () => window.removeEventListener(DEMO_EVENT, f);
 }
 
-// the dev tools in this browser: always in development, otherwise in demo mode
+// the dev tools in this browser: in a build that has them, never in production
 export function devToolsOn(): boolean {
-    return devBuild || demoOn();
+    return devBuild;
 }
 
-// the server's side: a request from a browser in demo mode, or any request in development
+// the server's side: whether a request may use the dev tools (the pretend date, the recorded replays)
 export function demoRequest(req: Request): boolean {
-    return devBuild || (req.headers.get("cookie") ?? "").split(/;\s*/).includes(`${DEMO_COOKIE}=1`);
+    void req;
+    return devBuild;
 }
 
 // "Play the trip" on the Today tab (components/TodayLive.tsx), turned on and off from the dev drawer (components/DevBar.tsx)
@@ -153,7 +158,7 @@ export function clockNow(): Date {
     return d ? new Date(`${d}T12:00:00Z`) : new Date();
 }
 
-// the server's side: the pretend date a request carries, in development or demo mode only
+// the server's side: the pretend date a request carries, in development and on previews only
 export function requestToday(req: Request): string | undefined {
     if (!demoRequest(req)) return undefined;
     const v = req.headers.get(DEV_TODAY_HEADER);

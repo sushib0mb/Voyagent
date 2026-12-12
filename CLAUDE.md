@@ -57,14 +57,16 @@ The planning pipeline, in order:
   trip's local date and minute), set on `/dev` or from the dev drawer on every page (`components/DevBar.tsx`: a small yellow
   pull tab on the right edge, showing the faked date and time, opens a panel with the pretend date (the trip's days on a
   trip page) and time, a reset to the real ones, a link to `/dev` and, on Prepare/Today, Play the trip; open or folded is
-  remembered; it folds on Play the trip or a click elsewhere so it never covers the map, and the player stays); ignored in production unless the browser is in demo mode (`/demo`, the
-  `voyagent-demo` cookie; DEMO.md: resets the demo account's trips, signs in, replays a recorded Tokyo plan). Every feature that only shows in some condition
+  remembered; it folds on Play the trip or a click elsewhere so it never covers the map, and the player stays); on in development and on Vercel preview deployments
+  and in a local production build with `DEV_TOOLS=1` (`devBuild`, from `VERCEL_ENV` and `DEV_TOOLS` in
+  `next.config.ts`), never on Vercel's production, where `/dev`, `/demo` and
+  `/api/demo` answer 404 (`/demo`, DEMO.md: resets the demo account's trips, signs in, replays a recorded Tokyo plan). Every feature that only shows in some condition
   gets a shortcut under "See a condition" on `/dev`.
 - `lib/live.ts` (pure) + `components/TodayLive.tsx`: the live trip on the Today tab: what is happening at a minute
   (`liveView`), the map dot along a leg (`legPosition`), and "Running late" (`replanState`): the stops already made
   stay as they happened (`DaySetting.done`), the rest of today is rebuilt from where the traveler is (`DaySetting.from`
   + `start`) with the free rebuild (`/api/revise`, no Claude), later days held in place; shown as a preview, saved only
-  on "Keep". In development and demo mode `#play` ("Play the trip") runs a day on a fast clock with a late train, or a
+  on "Keep". In development and on previews `#play` ("Play the trip") runs a day on a fast clock with a late train, or a
   traveler who leaves late for a ride ("What goes wrong").
 - `lib/leaveNow.ts` (pure) + `components/LeaveNow.tsx`: leave-now reminders on Today: when a ride's warning starts,
   "Leave now", and "late" (until the traveler says "On my way", or `LATE_FOR`), and a browser notification at leave-by
@@ -125,7 +127,7 @@ The planning pipeline, in order:
 
 `/` landing, `/account` the profile (sign-in, name, email, password, a short "what Voyagent knows about you" with the full page at `/account/learned`, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
 `/trips/[id]` the trip with tabs Plan, `/prepare` (named Prepare, Today or Wrap up by the trip's phase), `/expenses` (labelled Money) and `/people` (people, invite links, members, then the History; `/history` redirects there), `/join` an invite link (sign-in only),
-`/connect` forwards to `/account#connect`, `/dev` sample trips and tools (development or demo mode), `/demo` the class demo's switch (not linked).
+`/connect` forwards to `/account#connect`, `/dev` sample trips and tools, `/demo` the class demo's switch (not linked); both only in development and on previews.
 
 Shared browser code is in `components/`: `planClient.ts` (calls the API), `useSavedTrips.ts` (autosave),
 `TripView.tsx`, `TripMap.tsx`, `Itinerary.tsx`. Styling is deliberately minimal.

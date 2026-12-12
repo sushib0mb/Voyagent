@@ -4,7 +4,7 @@ import type { HotelOptions } from "./hotels";
 import type { Draft, Evaluation, Intake, Registry, TripState } from "./types";
 
 // the demo trip's hotel search and the rebuild for each pick, recorded ahead (npx tsx demo/hotels.ts), served by
-// /api/hotels and /api/revise in development and demo mode only, and only for the demo trip as it was planned
+// /api/hotels and /api/revise in development and on previews only, and only for the demo trip as it was planned
 // (lib/demo.ts demoKey). anything else, or a missing recording, returns null and is done for real
 
 interface Recorded {

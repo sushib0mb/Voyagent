@@ -3,13 +3,15 @@
 Demo mode is a switch at **/demo**, which nothing on the site links to. Start demo resets the demo traveler's trips,
 signs the browser in as them and turns on the developer tools and the recorded Tokyo plan, in that browser only. The
 whole trip can be shown in a few minutes without waiting on Claude. It works the same with `npm run dev`, with
-`npm run build` and `npm start`, and on the deployed site.
+`npm run build` and `npm start` (with `DEV_TOOLS=1` in `.env.local`), and on a Vercel preview deployment. Never on
+the production site, where `/demo` is a 404.
 
 ## Set up once
 
 1. In `.env.local`, set an email, password and name for the demo traveler (`DEMO_EMAIL`, `DEMO_PASSWORD`,
    `DEMO_NAME`) and for a friend (`DEMO_FRIEND_...`), as in `.env.local.example`. The emails can be made up, since
-   nothing is sent to them. To use the demo on the deployed site, add the same settings in Vercel.
+   nothing is sent to them. Also set `DEV_TOOLS=1`. To use the demo on a preview
+   deployment, add the `DEMO_` settings in Vercel for the Preview environment.
 2. For the class, run the site with `npm run build`, then `npm start`. Pages open at once; `npm run dev` pauses on
    each page the first time.
 3. Rehearse once. The hotel search and the days rebuilt around each of its three hotels are recorded
@@ -45,8 +47,9 @@ tools off. Typing a different trip than step 2's plans for real with Claude, and
 
 ## Behind the switch
 
-- `lib/devClock.ts`: demo mode is a `voyagent-demo` cookie in the browser. The dev tools show in development or with
-  the cookie; the server honours the pretend date and plays the Tokyo recording only for requests that carry it.
+- `lib/devClock.ts`: the dev tools, the pretend date and the Tokyo recording are on in development and on Vercel
+  preview deployments (any branch but `main`) and in a local build with `DEV_TOOLS=1`, never on Vercel's production:
+  there `/dev`, `/demo` and `/api/demo` answer 404.
 - `lib/demoSeed.ts`: the reset. The trips are kept already checked in `lib/demoTrips.json`, so a reset only writes
   rows. `npm run demo:seed` runs the same reset from the command line.
 - `lib/demo.ts` and `lib/demoReplay.ts`: the Tokyo recording and its replay.
