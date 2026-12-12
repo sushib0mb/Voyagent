@@ -5971,3 +5971,64 @@ button.link:not(:disabled):active,
 .settle-download {
     margin: 12px 0;
 }
+
+/* "Report a problem" (components/ReportProblem.tsx): a quiet text button in the masthead, just before the account
+   area, opening a short form in a dialog */
+.site-nav .report-nav {
+    margin-left: auto;
+    padding: 2px 0;
+    border: none;
+    background: transparent;
+    color: #a9a9a4;
+    font-size: 14px;
+}
+
+.site-nav .report-nav:hover:not(:disabled) {
+    background: transparent;
+    color: var(--paper);
+    text-decoration: underline;
+    text-underline-offset: 6px;
+}
+
+.site-nav .report-nav ~ .account-nav {
+    margin-left: 0;
+}
+
+.report-dialog {
+    width: min(520px, calc(100vw - 32px));
+    padding: 22px 24px;
+    border: 2px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.report-dialog::backdrop {
+    background: rgb(17 17 17 / 0.45);
+}
+
+.report-dialog h2 {
+    margin: 0 0 14px;
+    font-size: 22px;
+}
+
+.report-form {
+    display: grid;
+    gap: 14px;
+}
+
+.report-form .field-hint {
+    margin: 0;
+}
+
+.report-error {
+    margin: 0;
+    color: var(--red);
+    font-weight: 700;
+}
+
+.report-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}

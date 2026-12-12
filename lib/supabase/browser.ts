@@ -111,6 +111,15 @@ export async function ensureSession(): Promise<string> {
     return signingIn;
 }
 
+// the visitor's access token if they are already signed in (a guest counts), without signing anyone in: for a
+// request that also works with no sign-in, like "Report a problem"
+export async function currentToken(): Promise<string | null> {
+    if (!savingAvailable) return null;
+    await linkDecided;
+    const { data } = await supabaseBrowser().auth.getSession();
+    return data.session?.access_token ?? null;
+}
+
 // fetch with the visitor's access token, for the app's own api routes
 export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
     const token = await ensureSession();

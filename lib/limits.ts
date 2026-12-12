@@ -50,3 +50,7 @@ export const tripLimiter = createLimiter(envInt("TRIP_REQUESTS_PER_HOUR", 1000),
 // an outside agent's calls to /api/mcp, per user. each tool call is one request; the slow ones (the final
 // check, check_trip) also take a slot of checkLimiter
 export const agentLimiter = createLimiter(envInt("AGENT_REQUESTS_PER_HOUR", 600), envInt("AGENT_MAX_CONCURRENT", 10));
+// "Report a problem" (/api/reports): a few per visitor, and a cap per address on top, since anyone can become a new
+// guest. a report is one quick insert, so these only stop floods
+export const reportLimiter = createLimiter(envInt("REPORTS_PER_HOUR", 5), envInt("REPORTS_MAX_CONCURRENT", 20));
+export const reportAddressLimiter = createLimiter(envInt("REPORTS_PER_ADDRESS_PER_HOUR", 20), envInt("REPORTS_MAX_CONCURRENT", 20));

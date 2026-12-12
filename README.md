@@ -202,8 +202,9 @@ You need Node.js 20 or newer and a Supabase project.
    | `CACHE_DIR` | no | Where API responses are cached |
    | `PLAN_RUNS_PER_HOUR` and the other `*_PER_HOUR`, `*_MAX_CONCURRENT` limits | no | Per-user rate limits, see `lib/limits.ts` |
 
-3. Run each file in `supabase/migrations` in order (`0001` to `0006`) in the Supabase SQL Editor. Each is safe to run
-   again.
+3. Run each file in `supabase/migrations` in order (`0001` to `0008`) in the Supabase SQL Editor. Each is safe to run
+   again. `0008_bug_reports.sql` adds the `bug_reports` table behind the "Report a problem" link in the top bar;
+   only the secret key can read it, so read the reports in the Supabase dashboard (Table Editor, `bug_reports`).
 4. In Supabase, under Authentication and then URL Configuration, add `http://localhost:3000/account` and
    `http://localhost:3000/join` to the redirect URLs.
 5. Start it.

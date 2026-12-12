@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import AccountNav from "@/components/AccountNav";
 import Logo from "@/components/Logo";
+import ReportProblem from "@/components/ReportProblem";
 import { devBuild, devToolsOn, onDemo } from "@/lib/clock";
 
 // the masthead: a solid ink bar with the wordmark and the main pages, the open one underlined. it is the one dark
@@ -38,6 +39,8 @@ export function NavBar({ path }: { path: string }) {
                     {l.label}
                 </Link>
             ))}
+            {/* on every page, trips included, so a visitor can always say what went wrong */}
+            <ReportProblem />
             <AccountNav />
         </nav>
     );

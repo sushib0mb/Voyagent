@@ -310,6 +310,7 @@ export function createStore(db: SupabaseClient) {
     const people = () => db.from("trip_people");
     const activity = () => db.from("trip_activity");
     const payments = () => db.from("trip_payments");
+    const reports = () => db.from("bug_reports");
 
     // the people given on an expense must be on its trip
     async function checkPeople(tripId: string, input: ExpenseInput) {
@@ -994,8 +995,47 @@ export function createStore(db: SupabaseClient) {
             const { data } = await db.auth.admin.getUserById(userId);
             return { id: userId, name: nameOf(data.user), email: data.user?.email ?? null };
         },
+
+        // a "Report a problem" form, from a signed-in visitor (userId) or, if none, from nobody known. write only:
+        // reports are read in the supabase dashboard, and no one but the secret key can read them (migration 0008)
+        async saveReport(userId: string | null, report: BugReport): Promise<{ id: string }> {
+            const { data, error } = await reports()
+                .insert({
+                    user_id: userId,
+                    what_happened: report.whatHappened,
+                    expected: report.expected || null,
+                    contact_email: report.contactEmail || null,
+                    page: report.page,
+                    trip_id: report.tripId ?? null,
+                    user_agent: report.userAgent || null,
+                    reported_at: report.reportedAt ?? null,
+                })
+                .select("id")
+                .single();
+            if (error) throw dbError(error);
+            return { id: (data as { id: string }).id };
+        },
     };
 }
+
+// ---- problem reports --------------------------------------------------------------------------------------
+
+// what the form sends; the server adds the user and its own time. the page is its path alone: a query or hash can
+// carry an invite token or a sign-in, so neither is kept
+export const BugReportSchema = z.object({
+    whatHappened: z.string().trim().min(1).max(4000),
+    expected: z.string().trim().max(2000).optional(),
+    contactEmail: z.union([z.literal(""), z.string().trim().max(320).pipe(z.email())]).optional(),
+    page: z
+        .string()
+        .max(2000)
+        .regex(/^\/[^?#]*$/, "the page must be a path"),
+    tripId: z.string().regex(UUID).nullable().optional(),
+    userAgent: z.string().max(1000).optional(),
+    reportedAt: z.iso.datetime({ offset: true }).optional(),
+});
+
+export type BugReport = z.infer<typeof BugReportSchema>;
 
 // ---- history ----------------------------------------------------------------------------------------------
 
