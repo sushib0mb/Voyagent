@@ -3,6 +3,7 @@ import { requireAgent } from "@/lib/agentTokens";
 import { ApiError, errorResponse } from "@/lib/auth";
 import { agentLimiter } from "@/lib/limits";
 import { createMcpServer } from "@/lib/mcp/server";
+import { originOf } from "@/lib/oauth";
 import { tripStore } from "@/lib/store";
 
 // Voyagent's MCP server over Streamable HTTP, for the user's own agent. stateless: every request carries the
@@ -24,8 +25,14 @@ async function handle(req: Request): Promise<Response> {
         release = slot.release;
     } catch (e) {
         const res = errorResponse(e);
-        // MCP clients look for this header to tell a sign-in problem from a broken server
-        if (res.status === 401) res.headers.set("WWW-Authenticate", 'Bearer realm="voyagent", error="invalid_token"');
+        // MCP clients look for this header to tell a sign-in problem from a broken server, and follow
+        // resource_metadata to connect by signing in (lib/oauth.ts). error= only when a token was sent and refused
+        if (res.status === 401) {
+            const metadata = `${originOf(req)}/.well-known/oauth-protected-resource/api/mcp`;
+            const refused = req.headers.has("authorization") ? ', error="invalid_token"' : "";
+            res.headers.set("WWW-Authenticate", `Bearer realm="voyagent"${refused}, resource_metadata="${metadata}"`);
+            res.headers.set("Access-Control-Expose-Headers", "WWW-Authenticate");
+        }
         return res;
     }
     try {

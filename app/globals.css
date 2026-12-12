@@ -4674,6 +4674,24 @@ button.link:not(:disabled):active,
     padding-top: 28px;
 }
 
+/* the profile's numbered steps for adding Voyagent to Claude (components/AgentTokens.tsx) */
+.connect-steps {
+    display: grid;
+    gap: 8px;
+    padding-left: 22px;
+}
+
+.connect-steps pre {
+    margin: 8px 0 0;
+}
+
+/* the consent page (/oauth/authorize): Allow and Don't allow side by side */
+.connect-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
 @media (max-width: 820px) {
     .join-body {
         grid-template-columns: minmax(0, 1fr);

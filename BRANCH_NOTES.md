@@ -1,3 +1,29 @@
+# Connecting an agent by signing in (main)
+
+**Why.** Adding Voyagent to an AI app meant making a token on the profile and pasting it into a command, a JSON config
+(Claude Desktop, which also needed Node.js for `mcp-remote`) or a TOML file plus an environment variable. Now the app
+only needs the address `SITE/api/mcp`: it opens a Voyagent page, the user signs in and clicks Allow.
+
+**How.** The MCP authorization flow (OAuth 2.1, PKCE, dynamic client registration), `lib/oauth.ts`. `/api/mcp`'s 401
+names `/.well-known/oauth-protected-resource/api/mcp`; that names this site as the authorization server, whose
+`/.well-known/oauth-authorization-server` lists `/api/oauth/register`, `/oauth/authorize` (`components/ConnectAgent.tsx`)
+and `/api/oauth/token`. The token handed out is an ordinary agent token named after the app, one per app (connecting
+again revokes its old one), so `requireAgent`, the limits and revoking on the profile are unchanged. No refresh
+tokens: the token does not expire until revoked. Codes last 5 minutes, work once, and need the PKCE verifier.
+
+**To deploy.** Run `supabase/migrations/0009_oauth.sql`, and add `SITE/oauth/authorize` to Supabase's redirect URLs
+(DEPLOY.md step 5) so a Google sign-in on the Allow page comes back to it.
+
+**Tested.** `tests/oauth.test.ts`: the whole flow ending in a token `/api/mcp` accepts; wrong verifier, reused,
+expired and misdirected codes; reconnecting replaces the token; unknown apps and unregistered addresses never
+redirect. By hand on the dev server against the real Supabase project (0009 run): a test client registered, the
+consent page signed in and allowed, the code traded for a token, `/api/mcp` answered `initialize`, `tools/list` and
+`list_trips` with it, a reused code was refused, and revoking it on the profile removed it. **Not yet tested:** Claude
+itself, which connects from Anthropic's servers and so needs the deployed site. Claude's docs prefer its own client
+id document (CIMD) over registration; it also offers registration (DCR), which this supports.
+
+The profile's steps for Claude follow its current menu: Plugins in the left sidebar, Add, Add custom connector.
+
 # A city visited twice, and train moves between cities (main)
 
 **Why.** On Rome → Florence → Rome, every sight went to whichever Rome base was a few hundred metres nearer: the first

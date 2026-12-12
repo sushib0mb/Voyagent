@@ -39,12 +39,13 @@ page is opened from.
 4. **Deploy.** Deployments → Redeploy (or push to `main`). Note the address, e.g. `https://voyagent-chi.vercel.app`. Call it `SITE` below.
 5. **Supabase sign-in addresses.** Supabase → Authentication → URL Configuration:
    - Site URL: `SITE`
-   - Redirect URLs, keep `http://localhost:3000/account` and `http://localhost:3000/join`, and add:
+   - Redirect URLs, keep `http://localhost:3000/account`, `http://localhost:3000/join` and `http://localhost:3000/oauth/authorize`, and add:
      - `SITE/account`
      - `SITE/join` (invite links: Google and the confirmation email come back here)
+     - `SITE/oauth/authorize` (connecting an agent: someone who signs in there with Google comes back to the Allow page)
      - for preview deployments (optional): `https://*-<your-vercel-team>.vercel.app/account`
 6. **Google sign-in.** Nothing changes in Google Cloud: Google returns to Supabase's own callback, which stays the same. If the OAuth consent screen is still in "Testing", only the test users you listed can sign in with Google; publish it (Google Cloud → Google Auth Platform → Audience → Publish app) for everyone.
-7. **Agents.** On `SITE/account`, create an agent token. In Claude Desktop's config, change the server address from `http://localhost:3000/api/mcp` to `SITE/api/mcp` (the Account page shows the full block to paste). Restart Claude Desktop from the tray icon.
+7. **Agents.** In Claude, Plugins (left sidebar) → Add → Add custom connector, paste `SITE/api/mcp`, Continue, Add, then Connect and sign in on the page that opens (needs migration 0009). A token from `SITE/account` still works for apps that cannot sign in.
 
 ## Checking it
 

@@ -161,7 +161,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                     We sent a confirmation link to <strong>{confirmSent}</strong>. Open it to confirm your email before you sign in; signing in
                     first will not work. It can take a minute, and it may land in spam.
                 </p>
-                <p className="muted">{back ? "The link brings you back here and opens the shared trip." : "The link signs you in and brings you back here."}</p>
+                <p className="muted">{back === "/join" ? "The link brings you back here and opens the shared trip." : "The link signs you in and brings you back here."}</p>
                 <p>
                     <button
                         type="button"

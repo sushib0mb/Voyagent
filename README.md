@@ -147,11 +147,20 @@ like a chatbot. The other uses Voyagent's planner. The same checker scores both.
 Voyagent runs an MCP server, so Claude Desktop, Claude Code or another MCP client can plan and edit trips and track
 spending. Changes show up on the open trip page within a few seconds.
 
-Create a token on the Account page. It shows the setup for Claude Code, Claude Desktop and Codex. For Claude Code:
+Add the server address to your AI app and sign in when it asks. There is no key to copy:
+
+- **Claude**: click **Plugins** in the left sidebar, open the **Add** menu, choose **Add custom connector**, paste
+  `https://voyagent-chi.vercel.app/api/mcp`, Continue, Add, then **Connect** and sign in. Claude connects from
+  Anthropic's servers, so it needs the deployed address, not `localhost`.
+- **Claude Code**: run the command below, then `/mcp` and Authenticate.
 
 ```bash
-claude mcp add --transport http voyagent https://voyagent-chi.vercel.app/api/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http voyagent https://voyagent-chi.vercel.app/api/mcp
 ```
+
+The app opens a Voyagent page where you sign in and click Allow (OAuth with PKCE, `lib/oauth.ts`). Each connected app
+shows on the Profile page, where revoking it disconnects it. For an app that cannot sign in, the Profile page can still
+make a token to paste, sent as `Authorization: Bearer <token>`.
 
 Then ask something like *"Plan me four days in Tokyo in December, I like museums and food"* or *"Move the Skytree to
 day 3"* or *"I paid 80 dollars for tickets for both of us"*.
@@ -205,11 +214,12 @@ You need Node.js 20 or newer and a Supabase project.
    | `CACHE_DIR` | no | Where API responses are cached |
    | `PLAN_RUNS_PER_HOUR` and the other `*_PER_HOUR`, `*_MAX_CONCURRENT` limits | no | Per-user rate limits, see `lib/limits.ts` |
 
-3. Run each file in `supabase/migrations` in order (`0001` to `0008`) in the Supabase SQL Editor. Each is safe to run
+3. Run each file in `supabase/migrations` in order (`0001` to `0009`) in the Supabase SQL Editor. Each is safe to run
    again. `0008_bug_reports.sql` adds the `bug_reports` table behind the "Report a problem" link in the top bar;
    only the secret key can read it, so read the reports in the Supabase dashboard (Table Editor, `bug_reports`).
-4. In Supabase, under Authentication and then URL Configuration, add `http://localhost:3000/account` and
-   `http://localhost:3000/join` to the redirect URLs.
+   `0009_oauth.sql` adds the tables for connecting an agent by signing in.
+4. In Supabase, under Authentication and then URL Configuration, add `http://localhost:3000/account`,
+   `http://localhost:3000/join` and `http://localhost:3000/oauth/authorize` to the redirect URLs.
 5. Start it.
 
    ```bash
