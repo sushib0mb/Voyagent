@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { dayColor, readableText } from "@/lib/colors";
 import { daySteps } from "@/lib/mapData";
 import { stopNames } from "@/lib/names";
@@ -373,21 +374,34 @@ function DayTable({
     );
 }
 
+// past a week, the day tabs show the day number over the date, so the row stays one line
+const COMPACT_DAYS = 7;
+
 export default function Itinerary({ evaluation, registry, currency, busy, onRemove, reasons, focus, onFocus, day, onDay, pay }: Props) {
     // stops carry the english name, the registry may only have the local one
     const shown = stopNames(evaluation.days);
     const name = (id: string) => shown.get(id) ?? registry[id]?.name ?? id;
+    const dayRow = useRef<HTMLDivElement>(null);
+    // the chosen day stays in view when the row scrolls
+    useEffect(() => {
+        const row = dayRow.current;
+        const on = row?.querySelector<HTMLElement>(".is-on");
+        if (!row || !on || row.scrollWidth <= row.clientWidth) return;
+        row.scrollTo({ left: on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2 });
+    }, [day]);
     return (
         <div className="plan">
             {/* the days are this page's navigation: one day at a time, or all of them */}
             <div className="trip-bar">
-                <div className="day-index" role="group" aria-label="days">
+                {/* one row however long the trip: past a week each day is its number over its date, and a row still
+                    wider than the page scrolls sideways with the chosen day kept in view */}
+                <div className={`day-index${evaluation.days.length > COMPACT_DAYS ? " is-compact" : ""}`} role="group" aria-label="days" ref={dayRow}>
                     <button type="button" className={day === null ? "is-on" : undefined} aria-pressed={day === null} onClick={() => onDay(null)}>
                         All days
                     </button>
                     {evaluation.days.map((d, di) => (
-                        <button key={d.date} type="button" className={day === di ? "is-on" : undefined} aria-pressed={day === di} onClick={() => onDay(di)}>
-                            Day {di + 1}
+                        <button key={d.date} type="button" className={day === di ? "is-on" : undefined} aria-pressed={day === di} aria-label={`Day ${di + 1}, ${shortDay(d.date)} ${dayOfMonth(d.date)}`} onClick={() => onDay(di)}>
+                            {evaluation.days.length > COMPACT_DAYS ? di + 1 : `Day ${di + 1}`}
                             <small>
                                 {shortDay(d.date)} {dayOfMonth(d.date)}
                             </small>

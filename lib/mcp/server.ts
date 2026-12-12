@@ -7,9 +7,9 @@ import { evaluatePlan } from "../checker";
 import { geocode, searchPlaces } from "../geo";
 import { hotelOptions } from "../hotelSearch";
 import { answerShape, elicitSchema, fromFields, fromForm, missingQuestions, QUESTIONS, questionLine, toIntake } from "../intakeQuestions";
-import { bookingLink, hotelChosen, hotelMinutes, withHotel } from "../hotels";
+import { bookingLink, cityHotelName, citiesWithoutHotel, hotelChosen, hotelMinutes, withHotel } from "../hotels";
 import { closing, closingText } from "../closeTrip";
-import { cityLegs, cityProblems, firstCityNights, isMultiCity, moreCities, tripCities } from "../cities";
+import { anchors, cityLegs, cityOf, cityProblems, firstCityNights, isMultiCity, moreCities, sameCity, stayLabel, staysNamed, tripCities } from "../cities";
 import { checkLimiter } from "../limits";
 import { CATEGORIES, fitBudget, leaveOut, spending, type Category, type Expense } from "../money";
 import { ItemSchema, MealsSchema, PlanSession, ShortlistSchema, type SessionSnapshot } from "../planSession";
@@ -43,7 +43,7 @@ A trip may visit several cities (more_cities in start_trip): the first is the de
 3. schedule_trip with a shortlist of the hotel and the sights and activities, without restaurants. Voyagent groups nearby places into days, orders them, fits opening hours and the pace, and reports the days, what it dropped, problems, free time and the meal slots with nearby open restaurants. It then checks the days against real transit timetables (this can take a minute or two), re-arranges them once with real travel times if something fails, and lists what the real check still found. Improve the shortlist from the report and schedule again if needed.
 4. choose_meals for every meal slot, all in one call where you can. If you can search the web, look for well-reviewed places near the slots; a place you find by name must be looked up with find_place first. Picks too far from the slot or closed then are rejected; pick again for those.
 5. finalize_trip: checks again with the restaurants in it (this takes one to three minutes), re-arranges with real travel times if needed, and saves the trip. Then tell the traveler the plan in a few sentences, including anything dropped or unconfirmed.
-6. If the traveler has no hotel and wanted help choosing, call hotel_options, show the three hotels with their average transit time (the price is not checked: give the booking link), and choose_hotel with their pick.
+6. If the traveler has no hotel and wanted help choosing, call hotel_options, show the three hotels with their average transit time (the price is not checked: give the booking link), and choose_hotel with their pick. On a trip of several cities, do this for each city without a hotel (the city argument).
 
 Changing a saved trip afterwards costs Voyagent no AI: remove_stop, move_to_day, add_stop, set_day, fit_budget and choose_hotel each re-arrange the days with real transit and save. Read the "changes" they return and tell the traveler what moved.
 
@@ -345,9 +345,9 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
                 describeRequest(intake),
                 profile,
                 `known places (id | name | kind | area | lat,lon | hours):\n${known.map((p) => placeLine(p)).join("\n")}`,
-                intake.hotel ? "" : `no hotel${isMultiCity(intake) ? ` in ${intake.destination}` : ""}: pick a well-connected central place from your results as hotel_place_id for now` + (intake.hotelHelp && !isMultiCity(intake) ? "; after finalize_trip, offer hotel_options." : "."),
+                intake.hotel ? "" : `no hotel${isMultiCity(intake) ? ` in ${intake.destination}` : ""}: pick a well-connected central place from your results as hotel_place_id for now` + (intake.hotelHelp ? "; after finalize_trip, offer hotel_options." : "."),
                 isMultiCity(intake)
-                    ? "several cities: find each city's sights with find_place and its city argument, and put them all in one shortlist; the scheduler keeps each sight in its nearest city and plans every city on its own days. The later cities' hotels are fixed (HOTEL1, ...)."
+                    ? "several cities: find each city's sights with find_place and its city argument, and put them all in one shortlist; the scheduler keeps each sight in its nearest city and plans every city on its own days; a city visited more than once shares its sights between its stays by nights, a part of town each (give a sight a day to put it in one stay). The later cities' hotels are fixed (HOTEL1, ...); a later city with no hotel starts from its centre until choose_hotel with its city."
                     : "",
                 "next: find sights with find_place and search_places, then schedule_trip",
             ]
@@ -456,7 +456,9 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
             const latest = await store().get(userId, trip_id);
             const saved = await store().update(userId, trip_id, latest.version, asInput({ title: latest.title, intake: latest.intake, draft, evaluation: final.evaluation, registry }));
             await store().saveWork(userId, trip_id, null);
-            const stay = !hotelChosen(latest.intake) && latest.intake.hotelHelp && !isMultiCity(latest.intake) ? "\n\nthe traveler wants help choosing where to stay: call hotel_options, show them the three options, then choose_hotel with their pick." : "";
+            const noHotel = citiesWithoutHotel(latest.intake);
+            const where = isMultiCity(latest.intake) ? ` in ${noHotel.map((k) => stayLabel(latest.intake, k)).join(" and ")} (hotel_options once per city, with its city argument)` : "";
+            const stay = noHotel.length && latest.intake.hotelHelp ? `\n\nthe traveler wants help choosing where to stay${where}: call hotel_options, show them the three options, then choose_hotel with their pick.` : "";
             return `saved as version ${saved.version}; the traveler sees it on the website now.\n\n${out.text}\n\nstop indexes for editing:\n${describePlan(draft, final.evaluation, registry)}${stay}`;
         }),
     );
@@ -706,31 +708,43 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
 
     // ---- where to stay ----
 
+    // the city a hotel tool is about: by name, as start_trip gave it; left out, `fallback`. one-city trips are city 0.
+    // a city visited twice: "Rome (second stay)" or "Rome 2" names one stay; plain "Rome" the first of its stays with
+    // no hotel yet
+    function cityArg(intake: Intake, city: string | undefined, fallback: number): number {
+        if (!isMultiCity(intake)) return 0;
+        if (!city?.trim()) return fallback;
+        const named = staysNamed(intake, city);
+        if (!named.length) throw new ApiError(400, `the trip has no city "${city}"; its stays are ${cityLegs(intake).map((l) => stayLabel(intake, l.index)).join(", ")}`);
+        return named.find((k) => !hotelChosen(intake, k)) ?? named[0];
+    }
+    const cityField = z.string().max(200).optional();
+
     server.registerTool(
         "hotel_options",
         {
             title: "Suggest hotels",
             description:
-                "Three hotels near the saved plan's sights, from the map data, each with its average transit minutes to the trip's sights (real Transitous timetables for a weekday morning), plus the current base for comparison. Prices are not in the map data: give the traveler the booking link and say the price is not checked. Then choose_hotel with the traveler's pick. Takes up to a minute.",
-            inputSchema: { trip_id: tripId },
+                "Three hotels near the saved plan's sights, from the map data, each with its average transit minutes to the trip's sights (real Transitous timetables for a weekday morning), plus the current base for comparison. On a trip of several cities it is one city at a time, timed against that city's sights only. Prices are not in the map data: give the traveler the booking link and say the price is not checked. Then choose_hotel with the traveler's pick. Takes up to a minute.",
+            inputSchema: { trip_id: tripId, city: cityField.describe("on a trip of several cities, the city to find a hotel in (its name as start_trip gave it; a city visited twice: \"Rome (second stay)\"); default the first city with no hotel yet") },
             annotations: { readOnlyHint: false, openWorldHint: true },
         },
-        run(async ({ trip_id }: { trip_id: string }, signal) => {
+        run(async ({ trip_id, city }: { trip_id: string; city?: string }, signal) => {
             const { trip, work, registry } = await load(trip_id);
             if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, the hotels are measured against its sights");
-            // the hotels are timed against every sight, which on a trip of several cities would mix the cities
-            if (isMultiCity(trip.intake)) throw new ApiError(400, "hotel_options works on one-city trips only; on a trip of several cities, find a hotel with find_place and use choose_hotel for the first city");
-            const found = await slow(() => hotelOptions(trip.intake, trip.draft, registry, { signal }));
+            const k = cityArg(trip.intake, city, citiesWithoutHotel(trip.intake)[0] ?? 0);
+            const found = await slow(() => hotelOptions(trip.intake, trip.draft, registry, { city: k, signal }));
             for (const o of found.options) registry[o.place.id] = o.place;
             await store().saveWork(userId, trip_id, { ...work, places: added(registry, trip) });
             const unit = found.mode === "drive" ? "by car (estimate)" : "by transit";
             const lines = [
-                hotelChosen(trip.intake) ? `the traveler already named a hotel: ${trip.intake.hotel}. choose_hotel replaces it.` : "no hotel chosen yet.",
+                found.cityName ? `hotels in ${found.cityName} (pass city "${found.cityName}" to choose_hotel).` : "",
+                hotelChosen(trip.intake, k) ? `the traveler already named a hotel${found.cityName ? ` there` : ""}: ${cityHotelName(trip.intake, k)}. choose_hotel replaces it.` : "no hotel chosen yet.",
                 found.base ? `current base: ${found.base.place.name}, ${hotelMinutes(found.base)} on average ${unit} to ${found.stops} sights` : "",
                 found.options.length
                     ? "options (id | name | area | average to the sights | booking search, price not checked):"
                     : "no hotels found in the map data near the sights; find one by name with find_place and pass its id to choose_hotel",
-                ...found.options.map((o, i) => `${i + 1}. ${o.place.id} | ${o.place.name} | ${o.place.area ?? ""} | ${hotelMinutes(o)} ${unit} | ${bookingLink(o.place, trip.intake)}`),
+                ...found.options.map((o, i) => `${i + 1}. ${o.place.id} | ${o.place.name} | ${o.place.area ?? ""} | ${hotelMinutes(o)} ${unit} | ${bookingLink(o.place, trip.intake, k)}`),
                 found.options.some((o) => o.estimated) ? "a ~ means part of the average is an estimate where transit had no answer." : "",
             ];
             return lines.filter(Boolean).join("\n");
@@ -742,20 +756,29 @@ export function createMcpServer(userId: string, store: () => Store): McpServer {
         {
             title: "Choose where to stay",
             description:
-                "Make a place the trip's hotel (an id from hotel_options, find_place or search_places). The days are arranged around it again with real transit (no AI) and saved. Returns what moved and any problems the check found.",
-            inputSchema: { trip_id: tripId, place_id: z.string().describe("the hotel's id") },
+                "Make a place the trip's hotel (an id from hotel_options, find_place or search_places); on a trip of several cities, the hotel of one city. The days are arranged around it again with real transit (no AI) and saved. Returns what moved and any problems the check found.",
+            inputSchema: {
+                trip_id: tripId,
+                place_id: z.string().describe("the hotel's id"),
+                city: cityField.describe("on a trip of several cities, the city this hotel is for (its name as start_trip gave it; a city visited twice: \"Rome (second stay)\"); default the city nearest the hotel"),
+            },
         },
-        run(async ({ trip_id, place_id }: { trip_id: string; place_id: string }, signal) => {
+        run(async ({ trip_id, place_id, city }: { trip_id: string; place_id: string; city?: string }, signal) => {
             const { trip, registry } = await load(trip_id);
             if (!hasPlan(trip)) throw new ApiError(400, "this trip has no saved plan yet; plan it first, or give the hotel to start_trip");
             const place = registry[place_id];
             if (!place) throw new ApiError(400, `unknown place id ${place_id}; use an id from hotel_options or find_place`);
-            const next = withHotel({ intake: trip.intake, draft: trip.draft, registry }, place);
-            if (next.state) return rebuild(trip, next.registry, next.state, signal, `the trip now stays at ${place.name}`, next.intake);
+            // the city nearest the hotel; visited twice, its first stay with no hotel yet
+            const near = isMultiCity(trip.intake) ? sameCity(anchors(trip.intake, registry, trip.draft), cityOf(anchors(trip.intake, registry, trip.draft), place)) : [0];
+            const nearest = near.find((j) => !hotelChosen(trip.intake, j)) ?? near[0];
+            const k = cityArg(trip.intake, city, nearest);
+            const next = withHotel({ intake: trip.intake, draft: trip.draft, registry }, place, k);
+            const said = isMultiCity(trip.intake) ? `the trip now stays at ${place.name} in ${stayLabel(trip.intake, k)}` : `the trip now stays at ${place.name}`;
+            if (next.state) return rebuild(trip, next.registry, next.state, signal, said, next.intake);
             // a plan an agent edited stop by stop has no state: keep its days, swap the base and check them again
             const evaluation = await slow(() => evaluatePlan(next.intake, next.draft, next.registry, { signal }));
             const saved = await store().update(userId, trip.id, trip.version, asInput({ title: trip.title, intake: next.intake, draft: next.draft, evaluation, registry: next.registry }));
-            return summary(trip, next.draft, evaluation, next.registry, saved.version, `the trip now stays at ${place.name}`);
+            return summary(trip, next.draft, evaluation, next.registry, saved.version, said);
         }),
     );
 

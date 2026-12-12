@@ -10,6 +10,7 @@ import { useSavedTrips } from "@/components/useSavedTrips";
 import { PayLink } from "@/components/Itinerary";
 import { listExpenses } from "@/components/moneyClient";
 import { planChanges } from "@/lib/changes";
+import { hotelOn } from "@/lib/cities";
 import { devToolsOn, onPretendToday, PLAY_HASH, pretendTime, pretendToday, stopPlaying, tripNow } from "@/lib/clock";
 import { applyChoices, changeText, dayOf, keepDays, dayWindow, lateTrainLeg, laterStops, liveView, planCuts, replanState, rideText, timeChanges, travelerPosition, type Choices, type Cut, type LiveView } from "@/lib/live";
 import { lateBy as lateFor, leaveAlert, leaveText, legKey, takenBy } from "@/lib/leaveNow";
@@ -157,7 +158,8 @@ export default function TodayLive({ id, during }: { id: string; during: boolean 
     // traveler keeps to the plan, so there a ride counts as taken a minute after it leaves (no "late" for it), except
     // the ride they leave late for
     const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-    const hotelId = shown?.draft.hotel_place_id ?? "";
+    // on a trip of several cities, the hotel of the city the day ends in
+    const hotelId = shown ? hotelOn(shown.draft, shown.intake, day?.date ?? now.date) : "";
     const youKey = youLeg && day ? legKey(day.date, youLeg) : null;
     const taken = day && (sim || play) ? new Set([...left, ...takenBy(day, clock)].filter((k) => k !== youKey)) : left;
     const alert = day && (during || play) ? leaveAlert(day, clock, hotelId, taken) : null;

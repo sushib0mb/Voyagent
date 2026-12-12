@@ -702,12 +702,37 @@ code {
 
 /* boxed tabs, like the thumb index of a timetable book: the trip's pages and its days. the chosen cell is
    inked; every cell has the same weight */
+/* one row always: a row wider than the page scrolls sideways instead of breaking onto a second line */
 .day-index {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
     border: 1px solid var(--ink);
     width: max-content;
     max-width: 100%;
+}
+
+.day-index button {
+    flex: none;
+}
+
+/* a long trip: each day is its number over its date, a narrow column */
+.day-index.is-compact button:not(:first-child) {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    min-width: 50px;
+    padding: 3px 8px;
+}
+
+.day-index.is-compact button:first-child {
+    align-items: center;
+}
+
+.day-index.is-compact small {
+    font-size: 11px;
+    white-space: nowrap;
 }
 
 
@@ -4729,6 +4754,12 @@ button.link:not(:disabled):active,
 
 .base-card-head p {
     margin: 0 0 12px;
+}
+
+/* a trip of several cities: which city's hotels the card shows */
+.base-cities {
+    margin: 0 0 12px;
+    background: var(--paper);
 }
 
 .base-list {

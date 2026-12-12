@@ -152,15 +152,32 @@ export function buildMapData(evaluation: Evaluation, registry: Registry, hotelId
     // a trip of several cities has a hotel in each later city too (HOTEL1, ...) and the airports or stations of
     // each move (LEAVE1, REACH1, ...; lib/cities.ts)
     const cityIds = (prefix: string) => Object.keys(registry).filter((id) => new RegExp(`^${prefix}\\d+$`).test(id)).sort();
+    // one day of a trip of several cities shows only the hotels and airports of the stays it is in: the move day both
+    // cities', the other days their own city's. the stay a place belongs to: the first hotel and the arrival 0,
+    // HOTEL<k> and REACH<k> k, LEAVE<k> k - 1 (the city left), the departure the last
+    const last = cityIds("HOTEL").length;
+    const stayOf = (id: string): number | undefined => {
+        if (id === hotelId || id === "ARR") return 0;
+        if (id === "DEP") return last;
+        const m = /^(HOTEL|REACH|LEAVE)(\d+)$/.exec(id);
+        return m ? Number(m[2]) - (m[1] === "LEAVE" ? 1 : 0) : undefined;
+    };
+    const day = selected !== null ? evaluation.days[selected] : undefined;
+    const stays = new Set(day?.legs.flatMap((l) => [stayOf(l.fromId), stayOf(l.toId)]).filter((k): k is number => k !== undefined));
+    // all days, a day with no legs to tell by, or a trip of one city: everything
+    const showing = (id: string) => !stays.size || stays.has(stayOf(id) ?? -1);
     for (const [i, id] of [hotelId, ...cityIds("HOTEL")].entries()) {
         const hotel = registry[id];
-        if (!hotel) continue;
+        if (!hotel || !showing(id)) continue;
         markers.push({ key: i ? `hotel-${id}` : "hotel", kind: "hotel", day: -1, stop: -1, label: "H", lat: hotel.lat, lon: hotel.lon, color: "#111111", title: `Hotel: ${hotel.name}`, offset: [0, 0] });
         if (!single) coords.push([hotel.lon, hotel.lat]);
     }
     // arrival and departure are often the same airport, one marker is enough
     const airports: Place[] = [];
-    for (const a of [registry.ARR, registry.DEP, ...[...cityIds("LEAVE"), ...cityIds("REACH")].map((id) => registry[id])]) if (a && !airports.some((q) => q.lat === a.lat && q.lon === a.lon)) airports.push(a);
+    for (const id of ["ARR", "DEP", ...cityIds("LEAVE"), ...cityIds("REACH")]) {
+        const a = registry[id];
+        if (a && showing(id) && !airports.some((q) => q.lat === a.lat && q.lon === a.lon)) airports.push(a);
+    }
     for (const a of airports) {
         markers.push({ key: `airport:${a.id}`, kind: "airport", day: -1, stop: -1, label: "✈", lat: a.lat, lon: a.lon, color: "#6b7280", title: a.name, offset: [0, 0] });
     }

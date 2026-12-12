@@ -1,7 +1,7 @@
 import { haversineKm, localToUtc, timezoneAt } from "./geo";
 import { fitOpen, hoursState } from "./hours";
 import { transitDurations, walkMatrix } from "./routing";
-import { AIRPORT_BEFORE_DEP_MIN, AIRPORT_EXIT_MIN, CLOSE_CUSHION_MIN, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
+import { arrivalExitMin, CLOSE_CUSHION_MIN, departBeforeMin, DINNER, DINNER_IF_AIRPORT_BY, DINNER_IF_HOTEL_BY, estimate, LUNCH, LUNCH_LATEST, PACE_DAY } from "./rules";
 import { isMultiCity } from "./cities";
 import { scheduleCities } from "./legs";
 import { fixedCosts } from "./money";
@@ -290,14 +290,14 @@ function frames(ctx: Ctx): Frame[] {
         let endAt = hotel;
         let hotelAt: number | null = null;
         if (i === 0 && registry.ARR && intake.arrivalTime) {
-            hotelAt = hhmmToMin(intake.arrivalTime) + AIRPORT_EXIT_MIN + travel(registry.ARR, hotel);
+            hotelAt = hhmmToMin(intake.arrivalTime) + arrivalExitMin(intake) + travel(registry.ARR, hotel);
             start = Math.max(start, hotelAt + 15);
             if (hotelAt > pace.backFrom - 180) backFrom = 0;
         }
         const departing = i === intake.nights && !!registry.DEP && !!intake.departureTime;
         let latestAtAirport = 0;
         if (departing) {
-            latestAtAirport = hhmmToMin(intake.departureTime) - AIRPORT_BEFORE_DEP_MIN;
+            latestAtAirport = hhmmToMin(intake.departureTime) - departBeforeMin(intake);
             end = latestAtAirport - AIRPORT_MARGIN_MIN;
             endAt = registry.DEP;
             backFrom = 0;

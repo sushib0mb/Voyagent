@@ -1,3 +1,4 @@
+import { cityLegs, isMultiCity, splitDraft } from "./cities";
 import { addDays } from "./time";
 import type { Category } from "./money";
 import type { Draft, Intake, Pace, Registry, TravelerAsk } from "./types";
@@ -116,7 +117,9 @@ const most = <T extends string>(xs: T[]): [T, number] | undefined => {
     for (const x of xs) counts.set(x, (counts.get(x) ?? 0) + 1);
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
 };
-const cityOf = (intake: Intake) => intake.destination.split(",")[0].trim().toLowerCase();
+const cityKey = (destination: string) => destination.split(",")[0].trim().toLowerCase();
+// every city a trip goes to (a trip of several cities, lib/cities.ts), each once
+const citiesOf = (intake: Intake) => [...new Set(cityLegs(intake).map((l) => cityKey(l.destination)))];
 
 export function buildProfile(trips: PastTrip[], today: string): TravelerProfile {
     // only trips with a plan teach anything; an agent's empty start_trip does not
@@ -165,9 +168,15 @@ export function buildProfile(trips: PastTrip[], today: string): TravelerProfile 
         }
         // a trip that is over: what it visited, for a trip back to the same place
         if (addDays(t.intake.startDate, t.intake.nights) < today) {
-            const city = cityOf(t.intake);
-            const names = [...onPlan].map((id) => t.registry[id]?.name).filter((n): n is string => !!n);
-            visited[city] = [...new Set([...(visited[city] ?? []), ...names])];
+            // each place under the city it was visited in: Florence's sights are not Rome's
+            const parts = isMultiCity(t.intake) ? splitDraft(t.draft, t.intake, t.registry ?? {}) : [t.draft];
+            const legs = cityLegs(t.intake);
+            for (const [k, part] of parts.entries()) {
+                const city = cityKey(legs[k]?.destination ?? t.intake.destination);
+                const ids = new Set(part.days.flatMap((d) => d.stops.map((s) => s.place_id)).filter((id) => onPlan.has(id)));
+                const names = [...ids].map((id) => t.registry[id]?.name).filter((n): n is string => !!n);
+                if (names.length) visited[city] = [...new Set([...(visited[city] ?? []), ...names])];
+            }
         }
     }
 
@@ -251,7 +260,8 @@ function countTopics(texts: string[]): { more: TopicCount[]; less: TopicCount[] 
 // what the planner reads with a new trip request: the profile as background that the trip's own request overrides,
 // and the sights already seen on an earlier trip to the same place. empty when there is nothing worth saying
 export function profileText(profile: TravelerProfile, intake: Intake): string {
-    const seen = profile.visited[cityOf(intake)] ?? [];
+    // every city of the new trip: a Rome → Florence trip hears about both
+    const seen = [...new Set(citiesOf(intake).flatMap((c) => profile.visited[c] ?? []))];
     if (!profile.lines.length && !seen.length) return "";
     const parts = [
         `What this traveler's ${profile.trips} earlier trip${profile.trips === 1 ? "" : "s"} with Voyagent show (background only; where this trip's request says otherwise, the request wins):`,

@@ -112,8 +112,9 @@ export async function revisePlan(plan: Plan, state: TripState, { airports = fals
 }
 
 // three places to stay near the plan's sights, scored by average transit time to them (no model, free)
-export async function findHotels(plan: Plan, signal?: AbortSignal): Promise<HotelOptions> {
-    const res = await authedFetch("/api/hotels", { method: "POST", body: JSON.stringify({ intake: plan.intake, draft: plan.draft, registry: plan.registry }), signal });
+// city: on a trip of several cities, which one (0 the first)
+export async function findHotels(plan: Plan, city: number, signal?: AbortSignal): Promise<HotelOptions> {
+    const res = await authedFetch("/api/hotels", { method: "POST", body: JSON.stringify({ intake: plan.intake, draft: plan.draft, registry: plan.registry, city }), signal });
     return readJson<HotelOptions>(res);
 }
 

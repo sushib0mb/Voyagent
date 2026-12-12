@@ -52,6 +52,9 @@ export interface TripFacts {
     // for the before-trip help (lib/beforeTrip.ts): where the trip goes, the plan's time zone and the base's
     // latitude (the season when the city is not in the tables), the sights in the plan, and what shapes the packing
     destination: string;
+    // every city of the trip, its first day and its hotel ("" when not chosen); one entry on a one-city trip.
+    // missing on facts from before trips of several cities had their own stays
+    stays?: { city: string; startDate: string; hotel: string }[];
     timezone: string;
     lat: number | null;
     sights: PlanSight[];
@@ -162,18 +165,7 @@ export function checklist(f: TripFacts): CheckItem[] {
     const items: CheckItem[] = [];
     if (owner) {
         items.push(planItem(f));
-        items.push(
-            f.hotel.trim()
-                ? { id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" }
-                : {
-                      id: "stay",
-                      title: "Choose where to stay",
-                      detail: "No hotel yet, so each day starts from a central spot the planner picked. The Plan tab suggests three hotels near your sights, timed by transit.",
-                      done: false,
-                      tab: "plan",
-                      anchor: BASE_ANCHOR,
-                  },
-        );
+        items.push(stayItem(f));
         items.push(
             f.flights
                 ? { id: "flights", title: "Flights", detail: "The first and last days fit your flight times.", done: true, tab: "plan", anchor: FLIGHTS_ANCHOR }
@@ -203,12 +195,46 @@ export function checklist(f: TripFacts): CheckItem[] {
     return items;
 }
 
+// where the traveler stays: the hotel, or on a trip of several cities each city's, with the cities still to choose
+function stayItem(f: TripFacts): CheckItem {
+    const stays = f.stays && f.stays.length > 1 ? f.stays : null;
+    if (!stays)
+        return f.hotel.trim()
+            ? { id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" }
+            : {
+                  id: "stay",
+                  title: "Choose where to stay",
+                  detail: "No hotel yet, so each day starts from a central spot the planner picked. The Plan tab suggests three hotels near your sights, timed by transit.",
+                  done: false,
+                  tab: "plan",
+                  anchor: BASE_ANCHOR,
+              };
+    const open = stays.filter((s) => !s.hotel);
+    const lines = stays.map((s) => `${s.city}: ${s.hotel || "not chosen yet"}`);
+    if (!open.length) return { id: "stay", title: "Where you stay", detail: "", lines, done: true, tab: "plan" };
+    const names = open.map((s) => s.city);
+    return {
+        id: "stay",
+        title: `Choose where to stay in ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}`,
+        detail: "Until then those days start from a central spot. The Plan tab suggests three hotels near each city's sights, timed by transit.",
+        lines,
+        done: false,
+        tab: "plan",
+        anchor: BASE_ANCHOR,
+    };
+}
+
 // the before-trip help: tickets to book ahead, entry rules, practical facts and a packing list. general guidance
 // from tables kept in lib/beforeTrip.ts (free, no AI), shown to everyone on the trip since everyone travels
 export function beforeTripHelp(f: TripFacts): CheckItem[] {
     const items: CheckItem[] = [];
-    const where = whereIs(f.destination, f.timezone);
-    const place = where.city?.name ?? (where.country ? countryName(where.country) : f.destination.trim());
+    // a trip of several cities gets each city's help: the first city's keeps the plain ids (and its ticks), the time
+    // zone (the first city's) only helps find the first city's country
+    const cities = (f.stays && f.stays.length > 1 ? f.stays : [{ city: f.destination, startDate: f.startDate }]).map((c, i) => {
+        const where = whereIs(c.city, i === 0 ? f.timezone : "");
+        return { ...c, where, place: where.city?.name ?? (where.country ? countryName(where.country) : c.city.trim()) };
+    });
+    const { where, place } = cities[0];
 
     const books = bookings(f.sights, f.startDate);
     if (books.length) {
@@ -247,6 +273,23 @@ export function beforeTripHelp(f: TripFacts): CheckItem[] {
         });
         items.push({ id: "practical", title: `Good to know in ${place}`, detail: "General guidance kept by hand; it can change.", lines: practicalLines(where), done: true, tab: "prepare", info: true });
     }
+    // the later cities: entry to each country not yet covered, and good-to-know for each new country
+    const covered = new Set(where.country ? [where.country.code] : []);
+    for (const c of cities.slice(1)) {
+        const country = c.where.country;
+        if (!country || covered.has(country.code)) continue;
+        covered.add(country.code);
+        items.push({
+            id: `entry-${country.code}`,
+            title: `Entry to ${countryName(country)}`,
+            detail: `${country.entry} Rules depend on your passport: check the official government site before you go.`,
+            checks: country.entryTask ? [{ id: `entry:${country.code}`, text: country.entryTask }] : [],
+            done: false,
+            tab: "prepare",
+            ...(country.entryTask ? {} : { done: true, info: true }),
+        });
+        items.push({ id: `practical-${country.code}`, title: `Good to know in ${c.place}`, detail: "General guidance kept by hand; it can change.", lines: practicalLines(c.where), done: true, tab: "prepare", info: true });
+    }
 
     if (f.startDate) {
         const weather = weatherFor(where.city, f.lat, f.startDate);
@@ -255,10 +298,18 @@ export function beforeTripHelp(f: TripFacts): CheckItem[] {
             : weather.high != null && weather.low != null
               ? `${place} in ${weather.month} is usually ${weather.feel}: highs around ${degrees(weather.high)}, lows around ${degrees(weather.low)}${weather.wet ? ", and rain is likely" : ""}. Check the forecast a few days before.`
               : `${place} in ${weather.month} is likely ${weather.feel}. Check the forecast a few days before.`;
+        // the later cities' weather, in their own month, so the packing covers them too
+        // a city the trip comes back to in the same month is said once
+        const said = new Set([`${place}|${weather?.month ?? ""}`]);
+        const later = cities
+            .slice(1)
+            .map((c) => ({ c, w: weatherFor(c.where.city, null, c.startDate || f.startDate) }))
+            .filter((x) => x.w && !said.has(`${x.c.place}|${x.w.month}`) && said.add(`${x.c.place}|${x.w.month}`))
+            .map(({ c, w }) => (w!.high != null && w!.low != null ? `${c.place} in ${w!.month}: usually ${w!.feel}, highs around ${degrees(w!.high)}, lows around ${degrees(w!.low)}${w!.wet ? ", rain likely" : ""}.` : `${c.place} in ${w!.month}: likely ${w!.feel}.`));
         items.push({
             id: "packing",
             title: weather ? `Pack for ${weather.feel} weather` : "Pack for the trip",
-            detail: season,
+            detail: [season, ...later].join(" "),
             checks: packingList({ weather, country: where.country, days: f.nights + 1, sights: f.sights, interests: f.interests, kids: f.kids, getAround: f.getAround }).map((l) => ({ id: `pack:${l.id}`, text: l.text })),
             done: false,
             tab: "prepare",
@@ -299,7 +350,11 @@ function duringItems(f: TripFacts): CheckItem[] {
     // problems on the days still ahead are worth fixing now; past days are what they were
     const ahead = f.problems.filter((p) => !p.day || p.day >= f.today);
     if (f.role === "owner" && ahead.length) items.push(planItem({ ...f, problems: ahead }));
-    if (f.hotel.trim()) items.push({ id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" });
+    if (f.stays && f.stays.length > 1) {
+        // the city of today: the last one already reached
+        const here = [...f.stays].reverse().find((s) => s.startDate <= f.today) ?? f.stays[0];
+        if (here.hotel) items.push({ id: "stay", title: `Where you stay in ${here.city}`, detail: here.hotel, done: true, tab: "plan" });
+    } else if (f.hotel.trim()) items.push({ id: "stay", title: "Where you stay", detail: f.hotel.trim(), done: true, tab: "plan" });
     return items;
 }
 

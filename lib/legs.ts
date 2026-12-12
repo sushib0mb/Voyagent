@@ -57,7 +57,8 @@ export async function scheduleCities<R extends Scheduled, O extends ScheduleOpts
     opts: O,
     one: (intake: Intake, list: Shortlist, registry: Registry, opts: O) => Promise<R>,
 ): Promise<R> {
-    const lists = splitShortlist(list, intake, registry);
+    // the plan being rebuilt keeps each sight in the stay it was in (a city visited twice)
+    const lists = splitShortlist(list, intake, registry, opts.previous);
     const previous = opts.previous ? splitDraft(opts.previous, intake, registry) : undefined;
     const meals = splitMeals(opts.meals ?? [], intake, registry, list);
     const intakes = legIntakes(intake, list.local_costs);

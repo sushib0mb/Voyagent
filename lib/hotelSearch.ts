@@ -1,5 +1,6 @@
+import { cityLegs, isMultiCity, legRegistry, splitDraft, stayLabel } from "./cities";
 import { haversineKm, localToUtc, searchPlaces, timezoneAt } from "./geo";
-import type { HotelOption, HotelOptions } from "./hotels";
+import { stayIntake, type HotelOption, type HotelOptions } from "./hotels";
 import { transitDurations } from "./routing";
 import { estimate } from "./rules";
 import { addDays, timetableDate } from "./time";
@@ -13,13 +14,16 @@ const LODGING = /^tourism=(hotel|hostel|guest_house|motel|apartment)$/;
 // candidates nearest the sights' middle that get a transit score; the best `count` of them are offered
 const SCORED = 6;
 
+// a trip of several cities' own places: each city's centre, hotel and the stops of the moves (lib/cities.ts)
+const CITY_PLACE = /^(CITY|HOTEL|LEAVE|REACH)\d+$/;
+
 // the plan's sights: every stop that is not a meal, the base or an airport, once each
 export function tripSights(draft: Draft, registry: Registry): Place[] {
     const seen = new Set([draft.hotel_place_id, "ARR", "DEP"]);
     const out: Place[] = [];
     for (const d of draft.days)
         for (const s of d.stops) {
-            if (s.meal || seen.has(s.place_id) || !registry[s.place_id]) continue;
+            if (s.meal || seen.has(s.place_id) || CITY_PLACE.test(s.place_id) || !registry[s.place_id]) continue;
             seen.add(s.place_id);
             out.push(registry[s.place_id]);
         }
@@ -28,17 +32,28 @@ export function tripSights(draft: Draft, registry: Registry): Place[] {
 
 const middle = (ps: Place[]) => ({ lat: ps.reduce((a, p) => a + p.lat, 0) / ps.length, lon: ps.reduce((a, p) => a + p.lon, 0) / ps.length });
 
-export async function hotelOptions(intake: Intake, draft: Draft, registry: Registry, opts: { count?: number; signal?: AbortSignal } = {}): Promise<HotelOptions> {
+// hotels for the trip, or on a trip of several cities for city k (0 the first): measured against that city's own
+// sights only, so a hotel in San Francisco is never scored by the rides to Las Vegas
+export async function hotelOptions(trip: Intake, whole: Draft, all: Registry, opts: { count?: number; city?: number; signal?: AbortSignal } = {}): Promise<HotelOptions> {
+    const multi = isMultiCity(trip);
+    const k = multi ? (opts.city ?? 0) : 0;
+    const legs = cityLegs(trip);
+    if (!legs[k]) throw new Error(`the trip has no city ${k + 1}`);
+    const intake = stayIntake(trip, k);
+    const draft = multi ? splitDraft(whole, trip, all)[k] : whole;
+    const registry = multi ? legRegistry(all, trip, k, draft.hotel_place_id) : all;
     const count = opts.count ?? 3;
     const sights = tripSights(draft, registry);
-    if (!sights.length) throw new Error("the plan has no sights yet, so there is nothing to measure hotels against");
+    if (!sights.length) throw new Error(multi ? `the plan has no sights in ${stayLabel(trip, k)} yet, so there is nothing to measure hotels against` : "the plan has no sights yet, so there is nothing to measure hotels against");
     const center = middle(sights);
     const spread = Math.max(...sights.map((s) => haversineKm(center, s)));
     const mode = intake.getAround === "car" ? "drive" : "transit";
 
     // hotels around the middle of the sights; a wider box when the first finds too few
     const found = new Map<string, Place>();
-    const names = new Set<string>();
+    const current = registry[draft.hotel_place_id];
+    // the base itself is offered apart (as `base`), also when it sits under a city's fixed id
+    const names = new Set<string>(current ? [current.name.trim().toLowerCase()] : []);
     const radius = Math.min(4000, Math.max(1200, spread * 600));
     for (const r of [radius, radius * 2.5]) {
         opts.signal?.throwIfAborted();
@@ -78,8 +93,7 @@ export async function hotelOptions(intake: Intake, draft: Draft, registry: Regis
     // one after another: the transit api asks for a gap between requests (lib/http.ts paces them anyway)
     const scored: HotelOption[] = [];
     for (const c of candidates) scored.push(await score(c));
-    const current = registry[draft.hotel_place_id];
     const base = current ? await score(current) : null;
     scored.sort((a, b) => a.avgMin - b.avgMin);
-    return { options: scored.slice(0, count), base, stops: sights.length, mode };
+    return { options: scored.slice(0, count), base, stops: sights.length, mode, ...(multi ? { city: k, cityName: stayLabel(trip, k) } : {}) };
 }

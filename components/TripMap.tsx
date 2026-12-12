@@ -216,6 +216,8 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
     const baseRef = useRef<Base>("light");
     const [base, setBase] = useState<Base>("light");
     const selected = day !== null && day < evaluation.days.length ? day : null;
+    // past a week the day switch's cells are narrower, so it stays one row
+    const many = evaluation.days.length > 7;
     const data = useMemo(() => buildMapData(evaluation, registry, hotelId, selected), [evaluation, registry, hotelId, selected]);
     const stepsByDay = useMemo(() => evaluation.days.map((d) => daySteps(d)), [evaluation]);
 
@@ -483,7 +485,8 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                         ))}
                     </div>
                     {pickDay && (
-                    <div style={panel} role="group" aria-label="days">
+                    // one row like the timetable's day index: narrower cells past a week, sideways scrolling past the map's width
+                    <div style={dayPanel} role="group" aria-label="days">
                         <button type="button" style={pill(selected === null, true)} aria-pressed={selected === null} onClick={() => onDay(null)}>
                             all days
                         </button>
@@ -491,13 +494,13 @@ export default function TripMap({ evaluation, registry, hotelId, candidates, tra
                             <button
                                 key={d.date}
                                 type="button"
-                                style={pill(selected === di)}
+                                style={many ? { ...pill(selected === di), padding: "4px 5px", gap: 4 } : pill(selected === di)}
                                 aria-pressed={selected === di}
                                 onClick={() => onDay(di)}
                                 onMouseEnter={() => selected === null && hover(di)}
                                 onMouseLeave={() => hover(-1)}
                             >
-                                <span style={{ ...dot, background: dayColor(di) }} />
+                                <span style={{ ...dot, ...(many && { width: 8 }), background: dayColor(di) }} />
                                 <span aria-hidden>{di + 1}</span>
                                 <span className="visually-hidden">day {di + 1}</span>
                             </button>
@@ -573,6 +576,8 @@ const panel: CSSProperties = {
 };
 
 
+
+const dayPanel: CSSProperties = { ...panel, flexWrap: "nowrap", overflowX: "auto", maxWidth: "100%", scrollbarWidth: "thin" };
 
 const legendRow: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "4px 16px", alignItems: "center", margin: "8px 0", fontSize: 13 };
 const legendItem: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6 };

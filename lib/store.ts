@@ -8,6 +8,7 @@ import type { TripFacts } from "./prepare";
 import type { PastTrip } from "./profile";
 import { closing, type SettleState } from "./closeTrip";
 import { tripCities } from "./cities";
+import { cityStays } from "./hotels";
 import { settle, type Person, type Settled } from "./settle";
 import type { Draft, Evaluation, Intake, Registry } from "./types";
 
@@ -559,6 +560,7 @@ export function createStore(db: SupabaseClient) {
                 payments: owed,
                 closing: closing(list.length, settlement, made, currency),
                 destination: intake?.destination ?? "",
+                stays: intake ? cityStays(intake) : [],
                 timezone: trip.timezone ?? "",
                 lat: typeof lat === "number" && Number.isFinite(lat) ? lat : null,
                 sights: planSights({ days: trip.days ?? [] }, trip.registry),

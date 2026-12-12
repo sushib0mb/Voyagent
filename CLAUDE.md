@@ -94,11 +94,17 @@ The planning pipeline, in order:
 - `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three
   hotels near the plan's sights from the free map search, scored by average transit minutes to them (`transitDurations`);
   picking one rebuilds the plan with `buildTrip` (no Claude). Card: `components/ChooseBase.tsx`; MCP: `hotel_options`, `choose_hotel`.
+  On a trip of several cities it is per city (`city`, 0 the first): timed against that city's sights only, a later
+  city's pick stored under `HOTEL<k>` (`withHotel(plan, place, k)`), one card with a switch per city without a hotel.
 - `lib/cities.ts` (pure) + `lib/legs.ts`: a trip of several cities (`Intake.moreCities`). Each city is planned as
   a one-city trip (its dates, hotel, budget share; the move out is its departure, the move in its arrival) by the
   unchanged scheduler and checker, and the days are joined: the moving day has the morning in one city, the move
   (`Leg.move`) and the evening in the next (`DraftDay.moveAt`). Later cities' places use the ids `CITY<k>`,
-  `HOTEL<k>`, `LEAVE<k>`, `REACH<k>`. One time zone per trip (the first city's).
+  `HOTEL<k>`, `LEAVE<k>`, `REACH<k>`. One time zone per trip (the first city's). A city visited twice (Rome,
+  Florence, Rome: the same name, bases under `SAME_CITY_KM` apart; neighbours like San Francisco and Oakland never merge): its sights are shared between them by nights,
+  a part of town each, and a rebuild keeps each sight in the stay it was planned in (`splitShortlist` with `previous`);
+  `stayLabel` names them ("Rome (second stay)"). A move by train, bus or car gets a station's few minutes, not an
+  airport's two hours (`legIntake`'s `arriveBy`/`leaveBy`, `arrivalExitMin`/`departBeforeMin` in `lib/rules.ts`).
 - `lib/changes.ts`: what a rebuild moved (sights added, dropped, moved, restaurants swapped), for the MCP tools' replies.
 - `lib/intakeQuestions.ts`: the trip questions (one per `Intake` field, enforced by its type): the form's labels and
   choices, MCP `start_trip`'s input schema, its open-question list and the elicitation form all come from here.

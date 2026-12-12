@@ -20,6 +20,20 @@ export const LUNCH_LATEST = LUNCH.to + LUNCH_SLACK_MIN;
 export const AIRPORT_EXIT_MIN = 45;
 export const AIRPORT_BEFORE_DEP_MIN = 120;
 
+// one city of a trip of several (lib/cities.ts legIntake) is reached and left by the move between cities, which may
+// be a train, a bus or a drive rather than a flight: the station needs far less time than an airport, a drive none.
+// a plain trip (no `arriveBy` / `leaveBy`) flies
+export type Arrival = "flight" | "train" | "bus" | "drive";
+export interface MovesBy {
+    arriveBy?: Arrival;
+    leaveBy?: Arrival;
+}
+const EXIT_MIN: Record<Arrival, number> = { flight: AIRPORT_EXIT_MIN, train: 10, bus: 5, drive: 0 };
+const BEFORE_MIN: Record<Arrival, number> = { flight: AIRPORT_BEFORE_DEP_MIN, train: 15, bus: 15, drive: 0 };
+// any request: one without the fields (every plain trip) flies
+export const arrivalExitMin = (intake: object) => EXIT_MIN[(intake as MovesBy).arriveBy ?? "flight"];
+export const departBeforeMin = (intake: object) => BEFORE_MIN[(intake as MovesBy).leaveBy ?? "flight"];
+
 // a day gets dinner unless the traveler leaves for the airport before this time or lands after the other
 export const DINNER_IF_AIRPORT_BY = 21 * 60;
 export const DINNER_IF_HOTEL_BY = 19 * 60;

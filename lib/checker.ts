@@ -5,8 +5,8 @@ import { evaluateCities } from "./legs";
 import { fixedCosts, overBudgetText } from "./money";
 import { osrmRoute, transitRoute } from "./routing";
 import {
-    AIRPORT_BEFORE_DEP_MIN,
-    AIRPORT_EXIT_MIN,
+    arrivalExitMin,
+    departBeforeMin,
     DINNER,
     DINNER_IF_AIRPORT_BY,
     DINNER_IF_HOTEL_BY,
@@ -275,7 +275,7 @@ async function evaluateCity(intake: Intake, draft: Draft, registry: Registry, op
         let hotelAt: number | null = null;
 
         if (i === 0 && arr && intake.arrivalTime) {
-            t = hhmmToMin(intake.arrivalTime) + AIRPORT_EXIT_MIN;
+            t = hhmmToMin(intake.arrivalTime) + arrivalExitMin(intake);
             log(`${date}: ${arr.name} → ${hotel.name}`);
             const leg = await route(arr, hotel, date, t);
             legs.push(leg);
@@ -323,7 +323,7 @@ async function evaluateCity(intake: Intake, draft: Draft, registry: Registry, op
         }
 
         const departing = i === intake.nights && dep && intake.departureTime;
-        const latestAtAirport = departing ? hhmmToMin(intake.departureTime) - AIRPORT_BEFORE_DEP_MIN : 0;
+        const latestAtAirport = departing ? hhmmToMin(intake.departureTime) - departBeforeMin(intake) : 0;
         if (departing) {
             log(`${date}: ${cur.name} → ${dep.name}`);
             const leg = await route(cur, dep, date, t);

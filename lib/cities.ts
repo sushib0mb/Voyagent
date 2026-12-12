@@ -1,5 +1,6 @@
 import { haversineKm } from "./distance";
 import { addDays } from "./time";
+import type { MovesBy } from "./rules";
 import type { CityStop, DaySetting, Draft, DraftDay, Intake, MealPick, Place, Registry, Shortlist, ShortlistItem } from "./types";
 
 // a trip that visits several cities (Las Vegas, then San Francisco) is planned as one city at a time: each city is
@@ -38,6 +39,34 @@ export function cityLegs(intake: Intake): CityLeg[] {
     return legs;
 }
 
+const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth"];
+const sameName = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase();
+
+// a stay's name: the city, and which visit when the trip comes back to it ("Rome (second stay)")
+export function stayLabel(intake: Intake, k: number): string {
+    const legs = cityLegs(intake);
+    const name = legs[k]?.destination ?? "";
+    const visits = legs.filter((l) => sameName(l.destination, name));
+    if (visits.length < 2) return name;
+    const n = visits.findIndex((l) => l.index === k);
+    return `${name} (${ORDINAL[n] ?? `${n + 1}th`} stay)`;
+}
+
+// the stays a traveler's words name: "Rome (second stay)" or "Rome 2" one stay, plain "Rome" every visit to it,
+// in trip order; [] when no city has that name
+export function staysNamed(intake: Intake, text: string): number[] {
+    const legs = cityLegs(intake);
+    const exact = legs.filter((l) => sameName(stayLabel(intake, l.index), text)).map((l) => l.index);
+    if (exact.length) return exact;
+    const m = text.trim().match(/^(.*?)\s*(?:#|\(|,)?\s*(\d+)\)?$/);
+    if (m) {
+        const visits = legs.filter((l) => sameName(l.destination, m[1]));
+        const v = visits[Number(m[2]) - 1];
+        if (v) return [v.index];
+    }
+    return legs.filter((l) => sameName(l.destination, text)).map((l) => l.index);
+}
+
 // "Las Vegas → San Francisco"
 export const tripCities = (intake: Intake) => [intake.destination, ...moreCities(intake).map((c) => c.destination)].join(" → ");
 
@@ -64,8 +93,9 @@ export function cityHotel(k: number, base: { hotel_place_id: string; hotels?: st
     return k === 0 ? base.hotel_place_id : (base.hotels?.[k - 1] ?? `HOTEL${k}`);
 }
 
-// city k's own request: its dates and nights, its stay's price, and the moves in and out as its flights
-export function legIntake(intake: Intake, k: number): Intake {
+// city k's own request: its dates and nights, its stay's price, and the moves in and out as its flights. it also
+// says how the city is reached and left (MovesBy in lib/rules.ts), so a train is not given an airport's two hours
+export function legIntake(intake: Intake, k: number): Intake & MovesBy {
     const more = moreCities(intake);
     const legs = cityLegs(intake);
     const leg = legs[k];
@@ -88,6 +118,9 @@ export function legIntake(intake: Intake, k: number): Intake {
         departureTime: out ? out.leaveTime : last ? intake.departureTime : "",
         // the car is counted once for the whole trip (lib/legs.ts)
         carDailyRate: intake.carDailyRate,
+        // the trip's own flights land in the first city and leave from the last
+        arriveBy: into ? into.travel : "flight",
+        leaveBy: out ? out.travel : "flight",
     };
 }
 
@@ -103,6 +136,15 @@ export function legRegistry(registry: Registry, intake: Intake, k: number, hotel
     if (arr) out.ARR = arr;
     if (dep) out.DEP = dep;
     return out;
+}
+
+// the hotel the traveler goes back to at the end of `date`: the city slept in that night, the last city on the
+// last day. one-city trips: the trip's hotel
+export function hotelOn(draft: { hotel_place_id: string; hotels?: string[] }, intake: Intake, date: string): string {
+    if (!isMultiCity(intake)) return draft.hotel_place_id;
+    const legs = cityLegs(intake);
+    const k = legs.findIndex((l) => date >= l.startDate && date < l.endDate);
+    return cityHotel(k < 0 ? (date < legs[0].startDate ? 0 : legs.length - 1) : k, draft);
 }
 
 // ---- splitting the trip's own data into cities --------------------------------------------------------------
@@ -129,7 +171,89 @@ export function cityOf(a: Anchors, place: { lat: number; lon: number } | undefin
     return pool.reduce((best, k) => (a.places[k] && haversineKm(place, a.places[k]) < haversineKm(place, a.places[best]) ? k : best), pool[0]);
 }
 
-export function splitShortlist(list: Shortlist, intake: Intake, registry: Registry): Shortlist[] {
+// ---- a city visited more than once (Rome, Florence, then Rome again) --------------------------------------------
+
+// two stays are the same city when the trip names it again ("Rome" then "Rome") and their bases are this close:
+// nearest-base alone would then split the city's sights by a few hundred metres, so they are shared out instead.
+// neighbouring cities (San Francisco and Oakland, Tokyo and Yokohama) are never merged, however close: their names
+// differ. the distance only keeps apart two places that share a name
+export const SAME_CITY_KM = 50;
+
+const cityName = (destination: string) => destination.split(",")[0].trim().toLowerCase();
+
+// the stays in the same city as stay k, k included, in trip order
+export function sameCity(a: Anchors, k: number): number[] {
+    const here = a.places[k];
+    const name = cityName(a.legs[k]?.destination ?? "");
+    if (!here || !name) return [k];
+    return a.legs
+        .map((l) => l.index)
+        .filter((j) => j === k || (cityName(a.legs[j].destination) === name && a.places[j] && haversineKm(here, a.places[j]) < SAME_CITY_KM));
+}
+
+// how many of a city's sights a stay should take: its nights, a stay of no nights (passing through) half a day
+const stayWeight = (leg: CityLeg) => Math.max(0.5, leg.nights);
+
+interface Unit {
+    // the shortlist items that go together (a `together` group), the first one's place standing for them
+    items: ShortlistItem[];
+    at: { lat: number; lon: number };
+    minutes: number;
+}
+
+// a city's sights shared out between its stays: ordered around the city's middle, then cut into runs, each stay
+// taking a run in proportion to its nights, the earlier stay first. a run is a part of town, so each stay's days
+// still group nearby places. units already placed (`fixed`, by the stay they were planned in) count toward their
+// stay's share and are not moved
+function shareOut(units: Unit[], stays: number[], legs: CityLeg[], fixed: Map<Unit, number>): Map<Unit, number> {
+    const out = new Map<Unit, number>(fixed);
+    const free = units.filter((u) => !fixed.has(u));
+    if (!free.length) return out;
+    const total = units.reduce((a, u) => a + u.minutes, 0);
+    const weights = stays.map((k) => stayWeight(legs[k]));
+    const wsum = weights.reduce((a, w) => a + w, 0);
+    // what each stay still needs to reach its share
+    const need = stays.map((k, i) => Math.max(0, (total * weights[i]) / wsum - [...fixed].filter(([, j]) => j === k).reduce((a, [u]) => a + u.minutes, 0)));
+    // around the middle, starting after the widest gap, so a run never wraps across the city
+    const mid = { lat: units.reduce((a, u) => a + u.at.lat, 0) / units.length, lon: units.reduce((a, u) => a + u.at.lon, 0) / units.length };
+    const angle = (u: Unit) => Math.atan2(u.at.lat - mid.lat, (u.at.lon - mid.lon) * Math.cos((mid.lat * Math.PI) / 180));
+    const sorted = free.map((u) => ({ u, a: angle(u) })).sort((x, y) => x.a - y.a);
+    let cut = 0;
+    let widest = -1;
+    for (const [i, x] of sorted.entries()) {
+        const next = sorted[(i + 1) % sorted.length];
+        const gap = (next.a - x.a + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
+        if (gap > widest) [widest, cut] = [gap, (i + 1) % sorted.length];
+    }
+    const ring = [...sorted.slice(cut), ...sorted.slice(0, cut)].map((x) => x.u);
+    const freeTotal = ring.reduce((a, u) => a + u.minutes, 0);
+    const needSum = need.reduce((a, n) => a + n, 0);
+    // the free sights cover what each stay still needs; with nothing needed, plain shares of nights
+    const goal = needSum > 0 ? need.map((n) => (freeTotal * n) / needSum) : weights.map((w) => (freeTotal * w) / wsum);
+    let i = 0;
+    let filled = 0;
+    for (const u of ring) {
+        // move on once this stay has its share; the last stay takes whatever is left
+        while (i < stays.length - 1 && filled + u.minutes / 2 > goal[i]) {
+            filled = 0;
+            i++;
+        }
+        out.set(u, stays[i]);
+        filled += u.minutes;
+    }
+    return out;
+}
+
+// the stay each place was planned in by an earlier draft, for keeping it there when the trip is built again
+function plannedIn(previous: Draft | undefined, intake: Intake, registry: Registry): Map<string, number> {
+    const out = new Map<string, number>();
+    if (!previous) return out;
+    for (const [k, part] of splitDraft(previous, intake, registry).entries()) for (const d of part.days) for (const st of d.stops) if (!out.has(st.place_id)) out.set(st.place_id, k);
+    return out;
+}
+
+// `previous`: the plan being rebuilt; a sight keeps the stay it was planned in when its city is visited twice
+export function splitShortlist(list: Shortlist, intake: Intake, registry: Registry, previous?: Draft): Shortlist[] {
     const a = anchors(intake, registry, list);
     const out: Shortlist[] = a.legs.map((l) => ({
         ...list,
@@ -141,12 +265,47 @@ export function splitShortlist(list: Shortlist, intake: Intake, registry: Regist
         days: [],
     }));
     const leg = new Map<string, number>();
+    const before = plannedIn(previous, intake, registry);
+    // a city visited more than once: its stays, and the sights that are only "nearest" to one of them by chance
+    const shared = new Map<string, { stays: number[]; units: Unit[]; fixed: Map<Unit, number> }>();
+    const groupOf = new Map<string, string[]>();
+    for (const g of list.together ?? []) for (const id of g) if (!groupOf.has(id)) groupOf.set(id, g);
+    const unitOf = new Map<string, Unit>();
     for (const i of list.items) {
         // a pin to a day only one city has decides; otherwise the nearest city
-        const k = cityOf(a, registry[i.place_id], i.day && a.legs.filter((l) => inLeg(l, i.day!)).length === 1 ? i.day : undefined);
+        const pinned = i.day && a.legs.filter((l) => inLeg(l, i.day!)).length === 1 ? i.day : undefined;
+        const k = cityOf(a, registry[i.place_id], pinned);
+        const stays = sameCity(a, k);
+        if (!pinned && !i.meal && stays.length > 1) {
+            const key = stays.join(",");
+            const city = shared.get(key) ?? { stays, units: [], fixed: new Map<Unit, number>() };
+            shared.set(key, city);
+            // a `together` group is one unit, so it lands in one stay
+            const group = groupOf.get(i.place_id);
+            const lead = group?.find((id) => unitOf.has(id));
+            const unit = lead ? unitOf.get(lead)! : { items: [], at: registry[i.place_id] ?? a.places[k], minutes: 0 };
+            if (!lead) city.units.push(unit);
+            unit.items.push(i as ShortlistItem);
+            unit.minutes += Math.max(30, i.duration_min);
+            unitOf.set(i.place_id, unit);
+            const was = before.get(i.place_id);
+            if (was !== undefined && stays.includes(was) && !city.fixed.has(unit)) city.fixed.set(unit, was);
+            continue;
+        }
         leg.set(i.place_id, k);
         out[k].items.push(i as ShortlistItem);
     }
+    for (const city of shared.values()) {
+        for (const [unit, k] of shareOut(city.units, city.stays, a.legs, city.fixed)) {
+            for (const i of unit.items) {
+                leg.set(i.place_id, k);
+                out[k].items.push(i);
+            }
+        }
+    }
+    // each city's items in the shortlist's own order
+    const order = new Map(list.items.map((i, n) => [i, n]));
+    for (const part of out) part.items.sort((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0));
     for (const key of ["together", "apart"] as const) {
         for (const group of list[key] ?? []) {
             const k = leg.get(group[0]);

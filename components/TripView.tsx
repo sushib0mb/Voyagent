@@ -10,13 +10,13 @@ import { announceDates, announceSaved, useHeadActions } from "@/components/TripP
 import BudgetEditor from "@/components/BudgetEditor";
 import ChangePlan from "@/components/ChangePlan";
 import ChooseBase from "@/components/ChooseBase";
-import { isMultiCity } from "@/lib/cities";
+import { stayLabel } from "@/lib/cities";
 import FlightsCard, { type Flights } from "@/components/FlightsCard";
 import type { Focus } from "@/components/TripMap";
 import { listExpenses } from "@/components/moneyClient";
 import { checkPlan, failureText, revisePlan, statusText, streamPlan, type Plan } from "@/components/planClient";
 import { useSavedTrips } from "@/components/useSavedTrips";
-import { hotelChosen, withHotel, type HotelOptions } from "@/lib/hotels";
+import { cityBaseId, citiesWithoutHotel, withHotel, type HotelOptions } from "@/lib/hotels";
 import { plannedTotal, withBudget, type Expense } from "@/lib/money";
 import { watchTrip } from "@/lib/supabase/browser";
 import type { Draft, Place, TripState } from "@/lib/types";
@@ -215,11 +215,12 @@ export default function TripView({ id, initial }: Props) {
 
     // the traveler picked a place to stay: the request names it and the days are arranged around it again, with
     // real transit and no model, then saved like any other change (with the version check)
-    function chooseHotel(place: Place) {
+    // city: on a trip of several cities, the one the hotel is in (0 the first)
+    function chooseHotel(place: Place, city = 0) {
         if (!plan) return;
-        const next = withHotel(plan, place);
+        const next = withHotel(plan, place, city);
         // the planner's own base kept as the hotel: the days already start there, so only the request changes
-        if (place.id === plan.draft.hotel_place_id) {
+        if (place.id === cityBaseId(plan.draft, city)) {
             setPlan({ ...plan, intake: next.intake, registry: next.registry, draft: next.draft });
             setHotels(null);
             return;
@@ -330,7 +331,15 @@ export default function TripView({ id, initial }: Props) {
             ) : (
                 <div className="trip-body" ref={body}>
                     <div className="trip-main">
-                        {!viewer && !hotelChosen(plan.intake) && !isMultiCity(plan.intake) && <ChooseBase plan={plan} busy={busy} onOptions={setHotels} onPick={chooseHotel} />}
+                        {!viewer && citiesWithoutHotel(plan.intake).length > 0 && (
+                            <ChooseBase
+                                plan={plan}
+                                busy={busy}
+                                cities={citiesWithoutHotel(plan.intake).map((k) => ({ k, name: stayLabel(plan.intake, k) }))}
+                                onOptions={setHotels}
+                                onPick={chooseHotel}
+                            />
+                        )}
                         {!viewer && <FlightsCard key={`${plan.intake.arrivalTime}|${plan.intake.departureTime}`} intake={plan.intake} busy={busy} onSave={changeFlights} />}
                         <Itinerary
                             reasons={Object.fromEntries(plan.draft.days.map((d) => [d.date, d.reason ?? ""]))}

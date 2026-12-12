@@ -217,7 +217,7 @@ function citiesNote(intake: Intake) {
     const legs = cityLegs(intake)
         .map((l) => `${l.destination} ${l.startDate} to ${l.endDate}${l.index ? ` (centre CITY${l.index}, hotel HOTEL${l.index})` : ""}`)
         .join("; ");
-    return `\n\nSeveral cities: ${legs}. A moving day has the morning in one city and the evening in the next. Find each later city's sights with geocode near_place_id CITY<k>, and put every city's sights in one shortlist with enough for each city's own days; each sight is planned in its nearest city. hotel_place_id is the first city's hotel; the later cities' hotels are fixed.`;
+    return `\n\nSeveral cities: ${legs}. A moving day has the morning in one city and the evening in the next. Find each later city's sights with geocode near_place_id CITY<k>, and put every city's sights in one shortlist with enough for each city's own days; each sight is planned in its nearest city; a city visited more than once shares its sights between its stays by nights, a part of town each (set a sight's day to put it in one stay). hotel_place_id is the first city's hotel; the later cities' hotels are fixed.`;
 }
 
 // the request and the places known so far, the start of the first message
