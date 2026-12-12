@@ -1,7 +1,7 @@
 # Voyagent
 
 A city trip planner that checks its plans against public transit timetables and opening hours. Live at
-[voyagent.vercel.app](https://voyagent.vercel.app).
+[voyagent-chi.vercel.app](https://voyagent-chi.vercel.app).
 
 ![Voyagent's landing page, a photo of Kyoto with the headline "Get to each sight while it's open."](docs/screenshots/landing.webp)
 
@@ -147,7 +147,7 @@ spending. Changes show up on the open trip page within a few seconds.
 Create a token on the Account page. It shows the setup for Claude Code, Claude Desktop and Codex. For Claude Code:
 
 ```bash
-claude mcp add --transport http voyagent https://voyagent.vercel.app/api/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http voyagent https://voyagent-chi.vercel.app/api/mcp --header "Authorization: Bearer <token>"
 ```
 
 Then ask something like *"Plan me four days in Tokyo in December, I like museums and food"* or *"Move the Skytree to
