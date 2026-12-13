@@ -54,3 +54,11 @@ export const agentLimiter = createLimiter(envInt("AGENT_REQUESTS_PER_HOUR", 600)
 // guest. a report is one quick insert, so these only stop floods
 export const reportLimiter = createLimiter(envInt("REPORTS_PER_HOUR", 5), envInt("REPORTS_MAX_CONCURRENT", 20));
 export const reportAddressLimiter = createLimiter(envInt("REPORTS_PER_ADDRESS_PER_HOUR", 20), envInt("REPORTS_MAX_CONCURRENT", 20));
+// connecting an agent by signing in (lib/oauth.ts): registering an app and trading a code need no sign-in, so they
+// are counted per address. connecting takes a handful of requests; this only stops floods
+export const oauthLimiter = createLimiter(envInt("OAUTH_PER_ADDRESS_PER_HOUR", 60), envInt("OAUTH_MAX_CONCURRENT", 20));
+
+// the visitor's address as the host reports it (vercel puts the client first); only used as a limiter key
+export function addressOf(req: Request): string {
+    return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip")?.trim() || "unknown";
+}

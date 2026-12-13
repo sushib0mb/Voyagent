@@ -19,10 +19,14 @@ export function newToken(): { token: string; hash: string; prefix: string } {
 // the user behind a request's agent token; anything else is a 401
 export async function requireAgent(req: Request, store: () => Store): Promise<User> {
     const token = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
-    if (!token) throw new ApiError(401, "send your Voyagent agent token as 'Authorization: Bearer voy_...'; create one on the Connect page");
-    if (!TOKEN.test(token)) throw new ApiError(401, "that is not a Voyagent agent token; create one on the Connect page");
+    if (!token)
+        throw new ApiError(
+            401,
+            "this is Voyagent's MCP server, for AI apps rather than browsers: add this address to your AI app (in Claude: Plugins in the sidebar, Add, Add custom connector) and sign in when it asks, or send an agent token from your profile as 'Authorization: Bearer voy_...'",
+        );
+    if (!TOKEN.test(token)) throw new ApiError(401, "that is not a Voyagent agent token; connect your AI app again, or create a token on your profile");
     if (!supabaseConfigured()) throw new ApiError(503, "accounts are not set up on this server (Supabase is not configured)");
     const userId = await store().tokenUser(hashToken(token));
-    if (!userId) throw new ApiError(401, "this agent token was revoked or does not exist; create a new one on the Connect page");
+    if (!userId) throw new ApiError(401, "this agent token was revoked or does not exist; connect your AI app again, or create a new token on your profile");
     return { id: userId };
 }

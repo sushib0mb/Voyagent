@@ -93,6 +93,10 @@ The planning pipeline, in order:
   (`components/TravelerProfile.tsx`).
 - `lib/planSession.ts`: the planning tools (schedule, meals, finalize), shared by the planner and MCP.
 - `lib/mcp/server.ts` + `app/api/mcp`: the MCP server for the user's own agent; `lib/agentTokens.ts` its tokens.
+  `lib/oauth.ts`: connecting an agent by signing in (MCP authorization: OAuth 2.1, PKCE, dynamic client registration;
+  migration 0009). Discovery under `app/.well-known/`, `app/api/oauth/{register,token,authorize}`, the consent page
+  `/oauth/authorize` (`components/ConnectAgent.tsx`). The token it hands out is an ordinary agent token, one per app
+  (reconnecting replaces it), so revoking on the profile disconnects it.
 - `lib/hotels.ts` (pure) + `lib/hotelSearch.ts` (server) + `app/api/hotels`: "Choose your base" when no hotel is given: three
   hotels near the plan's sights from the free map search, scored by average transit minutes to them (`transitDurations`);
   picking one rebuilds the plan with `buildTrip` (no Claude). Card: `components/ChooseBase.tsx`; MCP: `hotel_options`, `choose_hotel`.

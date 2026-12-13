@@ -1,16 +1,11 @@
 import { ApiError, errorResponse, readJson, requireUser, type User } from "@/lib/auth";
-import { reportAddressLimiter, reportLimiter } from "@/lib/limits";
+import { addressOf, reportAddressLimiter, reportLimiter } from "@/lib/limits";
 import { BugReportSchema, tripStore } from "@/lib/store";
 
 // "Report a problem": POST saves what a visitor sends from the form in the top bar (components/ReportProblem.tsx).
 // a guest or signed-in visitor has their user id recorded and is limited per user; someone whose sign-in is missing
 // or broken (it may be the very problem) can still report, limited by address. every report also counts against its
 // address, since anyone can become a new guest. reports are read in the supabase dashboard
-
-// the visitor's address as the host reports it (vercel puts the client first); only used as a limiter key
-function addressOf(req: Request): string {
-    return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip")?.trim() || "unknown";
-}
 
 // the signed-in user if the request carries a valid sign-in; no sign-in or an expired one is no user
 async function optionalUser(req: Request): Promise<User | null> {

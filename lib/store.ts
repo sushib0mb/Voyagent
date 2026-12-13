@@ -312,6 +312,8 @@ export function createStore(db: SupabaseClient) {
     const activity = () => db.from("trip_activity");
     const payments = () => db.from("trip_payments");
     const reports = () => db.from("bug_reports");
+    const oauthClients = () => db.from("oauth_clients");
+    const oauthCodes = () => db.from("oauth_codes");
 
     // the people given on an expense must be on its trip
     async function checkPeople(tripId: string, input: ExpenseInput) {
@@ -964,11 +966,20 @@ export function createStore(db: SupabaseClient) {
             return (data as TokenRow[]).map(tokenOut);
         },
 
-        async createToken(userId: string, name: string, hash: string, prefix: string): Promise<AgentToken> {
+        // clientId: the agent app that got it by signing in (OAuth). connecting that app again replaces the token it
+        // had, so reconnecting never piles up tokens
+        async createToken(userId: string, name: string, hash: string, prefix: string, clientId?: string): Promise<AgentToken> {
+            if (clientId) {
+                const { error: replacing } = await tokens().update({ revoked_at: new Date().toISOString() }).eq("user_id", userId).eq("client_id", clientId).is("revoked_at", null);
+                if (replacing) throw dbError(replacing);
+            }
             const { count, error: counting } = await tokens().select("id", { count: "exact", head: true }).eq("user_id", userId).is("revoked_at", null);
             if (counting) throw dbError(counting);
-            if ((count ?? 0) >= MAX_TOKENS) throw new ApiError(409, `you already have ${MAX_TOKENS} agent tokens; revoke one first`);
-            const { data, error } = await tokens().insert({ user_id: userId, name, token_hash: hash, prefix }).select(TOKEN_FIELDS).single();
+            if ((count ?? 0) >= MAX_TOKENS) throw new ApiError(409, `you already have ${MAX_TOKENS} agent tokens; revoke one on your profile first`);
+            const { data, error } = await tokens()
+                .insert({ user_id: userId, name, token_hash: hash, prefix, ...(clientId ? { client_id: clientId } : {}) })
+                .select(TOKEN_FIELDS)
+                .single();
             if (error) throw dbError(error);
             return tokenOut(data as TokenRow);
         },
@@ -990,6 +1001,52 @@ export function createStore(db: SupabaseClient) {
             // when it was last used, for the /connect page; a failure here must not block the request
             void tokens().update({ last_used_at: new Date().toISOString() }).eq("id", row.id).then(({ error: e }) => e && console.error("supabase:", e.code, e.message));
             return row.user_id;
+        },
+
+        // ---- connecting an agent by signing in (OAuth, lib/oauth.ts) ----
+
+        // an agent app registering itself. clients are not anyone's: an app registers before anyone signs in
+        async registerClient(name: string, redirectUris: string[]): Promise<OAuthClient> {
+            const { data, error } = await oauthClients().insert({ name, redirect_uris: redirectUris }).select("id, name, redirect_uris").single();
+            if (error) throw dbError(error);
+            return clientOut(data as ClientRow);
+        },
+
+        async oauthClient(id: string): Promise<OAuthClient | null> {
+            if (!UUID.test(id)) return null;
+            const { data, error } = await oauthClients().select("id, name, redirect_uris").eq("id", id).maybeSingle();
+            if (error) throw dbError(error);
+            return data ? clientOut(data as ClientRow) : null;
+        },
+
+        // a one-time code for the user's consent, kept by its hash
+        async createCode(userId: string, code: { hash: string; clientId: string; redirectUri: string; challenge: string; expiresAt: Date }): Promise<void> {
+            const { error } = await oauthCodes().insert({
+                code_hash: code.hash,
+                client_id: code.clientId,
+                user_id: userId,
+                redirect_uri: code.redirectUri,
+                code_challenge: code.challenge,
+                expires_at: code.expiresAt.toISOString(),
+            });
+            if (error) throw dbError(error);
+        },
+
+        // uses up a code: one statement marks it used only if it is unused and unexpired, so two requests racing
+        // with the same code cannot both get a token. null for an unknown, used or expired code
+        async useCode(hash: string): Promise<OAuthCode | null> {
+            const now = new Date().toISOString();
+            const { data, error } = await oauthCodes()
+                .update({ used_at: now })
+                .eq("code_hash", hash)
+                .is("used_at", null)
+                .gt("expires_at", now)
+                .select("client_id, user_id, redirect_uri, code_challenge");
+            if (error) throw dbError(error);
+            const row = (data as { client_id: string; user_id: string; redirect_uri: string; code_challenge: string }[] | null)?.[0];
+            // old codes are of no use to anyone; clear them now and then, without holding up the request
+            void oauthCodes().delete().lt("expires_at", new Date(Date.now() - 86_400_000).toISOString()).then(({ error: e }) => e && console.error("supabase:", e.code, e.message));
+            return row ? { clientId: row.client_id, userId: row.user_id, redirectUri: row.redirect_uri, challenge: row.code_challenge } : null;
         },
 
         // the name and email behind an agent token, so what the user's agent does is credited to them by name
@@ -1153,6 +1210,29 @@ interface TokenRow {
 const TOKEN_FIELDS = "id, name, prefix, created_at, last_used_at";
 
 const tokenOut = (r: TokenRow): AgentToken => ({ id: r.id, name: r.name, prefix: r.prefix, createdAt: r.created_at, lastUsedAt: r.last_used_at });
+
+// ---- OAuth clients and codes ------------------------------------------------------------------------------
+
+export interface OAuthClient {
+    id: string;
+    name: string;
+    redirectUris: string[];
+}
+
+export interface OAuthCode {
+    clientId: string;
+    userId: string;
+    redirectUri: string;
+    challenge: string;
+}
+
+interface ClientRow {
+    id: string;
+    name: string;
+    redirect_uris: string[];
+}
+
+const clientOut = (r: ClientRow): OAuthClient => ({ id: r.id, name: r.name, redirectUris: r.redirect_uris });
 
 export type Store = ReturnType<typeof createStore>;
 

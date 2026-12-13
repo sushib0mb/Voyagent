@@ -23,8 +23,14 @@ We left our dev tools in so you can see every part of a trip without waiting for
 
 **To plan your own trip,** add a Claude API key on the Account page first. Nothing above needs one.
 
-**To use it from your own agent,** create a token on the Account page and paste the command it gives you into Claude
-Code. Then ask it to plan or change a trip.
+**To use it from your own agent,** stay signed in from the demo and run this in a terminal:
+
+```bash
+claude mcp add --transport http voyagent http://localhost:3000/api/mcp
+```
+
+Then type `/mcp` in Claude Code, pick voyagent and choose Authenticate. A Voyagent page opens where you press Allow. After
+that, ask it to plan or change a trip.
 
 The Tokyo plan in the demo is a recording, so it finishes in seconds. A real plan takes a few minutes. The map and
 transit services are free and slow, so a button on `/dev` can take a minute or two.
