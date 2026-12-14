@@ -1,3 +1,17 @@
+# Guest accounts cleaned up every 15 days (main)
+
+**Why.** Every browser that needs a sign-in gets a guest (anonymous) account, and Supabase never deletes them: they
+pile up for good and count toward the plan's monthly active users.
+
+**How.** `supabase/migrations/0010_guest_cleanup.sql`: `public.delete_stale_guests()` deletes guests over 30 days old
+with no trip changed in the last 30 days (their trips, expenses and tokens go with them; accounts with an email are
+never touched), and a pg_cron job, `delete-stale-guests`, runs it at 04:00 UTC on the 1st and 16th of each month.
+Only the job may call the function: execute is revoked from `anon` and `authenticated`, so the API cannot reach it.
+
+**To deploy.** Run the migration in the SQL Editor. To check: `select * from cron.job;` lists the job,
+`select * from cron.job_run_details order by start_time desc limit 5;` its runs, and
+`select public.delete_stale_guests();` runs it now and returns how many guests it deleted.
+
 # Connecting an agent by signing in (main)
 
 **Why.** Adding Voyagent to an AI app meant making a token on the profile and pasting it into a command, a JSON config

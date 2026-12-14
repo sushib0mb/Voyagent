@@ -214,10 +214,11 @@ You need Node.js 20 or newer and a Supabase project.
    | `CACHE_DIR` | no | Where API responses are cached |
    | `PLAN_RUNS_PER_HOUR` and the other `*_PER_HOUR`, `*_MAX_CONCURRENT` limits | no | Per-user rate limits, see `lib/limits.ts` |
 
-3. Run each file in `supabase/migrations` in order (`0001` to `0009`) in the Supabase SQL Editor. Each is safe to run
+3. Run each file in `supabase/migrations` in order (`0001` to `0010`) in the Supabase SQL Editor. Each is safe to run
    again. `0008_bug_reports.sql` adds the `bug_reports` table behind the "Report a problem" link in the top bar;
    only the secret key can read it, so read the reports in the Supabase dashboard (Table Editor, `bug_reports`).
    `0009_oauth.sql` adds the tables for connecting an agent by signing in.
+   `0010_guest_cleanup.sql` deletes guest accounts unused for 30 days, on the 1st and 16th of each month (pg_cron).
 4. In Supabase, under Authentication and then URL Configuration, add `http://localhost:3000/account`,
    `http://localhost:3000/join` and `http://localhost:3000/oauth/authorize` to the redirect URLs.
 5. Start it.
