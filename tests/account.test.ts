@@ -22,7 +22,7 @@ describe("accountOf", () => {
 describe("authMessage", () => {
     it("explains known codes and keeps the message of unknown ones", () => {
         expect(authMessage({ code: "email_exists", message: "raw" })).toMatch(/sign in/);
-        expect(authMessage({ code: "invalid_credentials", message: "raw" })).toMatch(/wrong email or password/);
+        expect(authMessage({ code: "invalid_credentials", message: "raw" })).toMatch(/Wrong email or password/);
         expect(authMessage({ code: "validation_failed", message: "Unsupported provider: provider is not enabled" })).toMatch(/Google/);
         expect(authMessage({ code: "something_new", message: "raw" })).toBe("raw");
         expect(authMessage({ message: "raw" })).toBe("raw");

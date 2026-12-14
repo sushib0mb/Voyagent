@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Unfold from "@/components/Unfold";
 import { startOver, useAccount } from "@/components/useAccount";
 import { MAX_NAME, passwordProblem } from "@/lib/account";
@@ -26,11 +26,15 @@ type Mode = "signin" | "signup" | "reset";
 // (components/AccountNav.tsx). a guest's trips can come along (lib/guestCarry.ts)
 // back: where to go once signed in (and where google and the confirmation email lead back to); the invite page
 // passes /join, so someone invited to a trip never wanders into the rest of the app first
-export default function AccountPanel({ back }: { back?: string } = {}) {
+// onWaiting: told when the panel is waiting for a new account's email to be confirmed, so the page can hide the rest
+export default function AccountPanel({ back, onWaiting }: { back?: string; onWaiting?: (waiting: boolean) => void } = {}) {
     const [account] = useAccount();
     const [mode, setMode] = useState<Mode>(back ? "signup" : "signin");
     // set once an account is made and supabase wants the email confirmed before the first sign-in
     const [confirmSent, setConfirmSent] = useState<string | null>(null);
+    // the new account's email and password, kept in memory only, so this tab can sign in by itself once the link is
+    // opened (here, in another tab, or on a phone) instead of asking for the password again
+    const pendingLogin = useRef<{ email: string; password: string } | null>(null);
     // arrived from a password-reset link: the user is signed in and must choose a new password
     const [recovering, setRecovering] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
@@ -64,6 +68,47 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
         if (reason) setError(`signing in did not work: ${reason}`);
     }, []);
 
+    const waiting = !!confirmSent && account?.kind !== "member";
+    useEffect(() => onWaiting?.(waiting), [waiting, onWaiting]);
+
+    // while waiting for the confirmation: try the new account's sign-in when the visitor comes back to this tab and
+    // every 20 seconds while it is in front, for 15 minutes. until the link is opened supabase answers "confirm your
+    // email first"; the first success signs in and opens the trips. sparing, because sign-ins are rate limited per address
+    useEffect(() => {
+        if (!confirmSent || !pendingLogin.current) return;
+        const login = pendingLogin.current;
+        const until = Date.now() + 15 * 60_000;
+        let trying = false;
+        let done = false;
+        const attempt = async () => {
+            if (done || trying || document.visibilityState !== "visible" || Date.now() > until) return;
+            trying = true;
+            try {
+                await signInWithPassword(login.email, login.password);
+                done = true;
+                pendingLogin.current = null;
+                // a brand-new account made from this guest: its trips come along without asking
+                const carry = pendingCarry();
+                if (carry) await claimCarry(carry.pass).catch(() => undefined);
+                startOver(back ?? "/trips");
+            } catch {
+                // not confirmed yet (or a brief failure): the next try will tell
+            } finally {
+                trying = false;
+            }
+        };
+        const timer = window.setInterval(attempt, 20_000);
+        const onBack = () => void attempt();
+        document.addEventListener("visibilitychange", onBack);
+        window.addEventListener("focus", onBack);
+        return () => {
+            done = true;
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onBack);
+            window.removeEventListener("focus", onBack);
+        };
+    }, [confirmSent, back]);
+
     function act(work: () => Promise<string | void>) {
         setBusy(true);
         setError(null);
@@ -94,6 +139,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
             await keepGuestTrips();
             const result = await signUpWithPassword(email, password, name, back);
             if (result === "confirm") {
+                pendingLogin.current = { email, password };
                 setMode("signin");
                 setConfirmSent(email);
                 return;
@@ -161,12 +207,17 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                     We sent a confirmation link to <strong>{confirmSent}</strong>. Open it to confirm your email before you sign in; signing in
                     first will not work. It can take a minute, and it may land in spam.
                 </p>
-                <p className="muted">{back === "/join" ? "The link brings you back here and opens the shared trip." : "The link signs you in and brings you back here."}</p>
+                <p className="muted">
+                    {back === "/join"
+                        ? "Once you open it, this page signs you in by itself and opens the shared trip; there is no need to sign in again."
+                        : "Once you open it, this page signs you in by itself; there is no need to sign in again."}
+                </p>
                 <p>
                     <button
                         type="button"
                         className="link"
                         onClick={() => {
+                            pendingLogin.current = null;
                             setConfirmSent(null);
                             setMode("signin");
                         }}
@@ -266,7 +317,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                             <PasswordForm key="signin" button="Sign in" busy={busy} onSubmit={signIn} existing />
                             <p>
                                 <button type="button" className="link" onClick={() => setMode("reset")}>
-                                    forgot your password?
+                                    Forgot your password?
                                 </button>
                             </p>
                         </>
@@ -275,7 +326,7 @@ export default function AccountPanel({ back }: { back?: string } = {}) {
                     {mode === "reset" && (
                         <>
                             <h3>Reset your password</h3>
-                            <p>We will email you a link that signs you in to choose a new password. It also works for accounts made with an emailed code.</p>
+                            <p>We will email you a link that signs you in to choose a new password.</p>
                             <EmailOnlyForm busy={busy} onSubmit={reset} />
                             <p>
                                 <button type="button" className="link" onClick={() => setMode("signin")}>

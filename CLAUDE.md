@@ -129,7 +129,7 @@ The planning pipeline, in order:
 
 ## Pages (`app/`)
 
-`/` landing, `/account` the profile (sign-in, name, email, password, a short "what Voyagent knows about you" with the full page at `/account/learned`, agent tokens and MCP setup, API key), `/trips` saved and shared trips, `/trips/new` form,
+`/` landing, `/account` the profile (sign-in, name, email, password, a short "what Voyagent knows about you" with the full page at `/account/learned`, agent tokens and MCP setup, API key; signed out or waiting for an email confirmation it shows only sign-in, a line on what MCP adds, and the API key: `components/ProfileSections.tsx`), `/trips` saved and shared trips, `/trips/new` form,
 `/trips/[id]` the trip with tabs Plan, `/prepare` (named Prepare, Today or Wrap up by the trip's phase), `/expenses` (labelled Money) and `/people` (people, invite links, members, then the History; `/history` redirects there), `/join` an invite link (sign-in only),
 `/connect` forwards to `/account#connect`, `/dev` sample trips and tools, `/demo` the class demo's switch (not linked); both only in development and on previews.
 
